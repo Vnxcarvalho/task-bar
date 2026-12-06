@@ -2,6 +2,7 @@
 name = "taskdock"
 version = "0.1.0"
 description = "Dock flutuante para Windows"
+license = "MIT"
 edition = "2021"
 
 [build-dependencies]

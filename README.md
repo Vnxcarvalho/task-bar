@@ -102,3 +102,7 @@ quando algo mudou; o frontend apenas desenha e chama os comandos `tile_click`,
   do lugar, o laço de 300 ms o recoloca).
 - Ideias de widgets: clima (Open-Meteo), volume, Wi-Fi/Bluetooth, lixeira, "manter acordado",
   iniciar com o Windows, reordenar itens arrastando.
+
+## Licença
+
+[MIT](LICENSE) — use, modifique e distribua à vontade, mantendo o aviso de copyright.
