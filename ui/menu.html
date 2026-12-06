@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>taskdock menu</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html,
+      body {
+        height: 100%;
+        background: transparent;
+        overflow: hidden;
+        user-select: none;
+        cursor: default;
+        font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+        color: #f4f4f6;
+      }
+      .panel {
+        height: 100%;
+        padding: 6px;
+        background: #1b1b1d;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 10px;
+        display: flex;
+        flex-direction: column;
+      }
+      .item {
+        height: 28px;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 0 9px;
+        border-radius: 6px;
+        font-size: 12.5px;
+        font-weight: 600;
+      }
+      .item:hover {
+        background: rgba(255, 255, 255, 0.08);
+      }
+      .item:active {
+        background: rgba(255, 255, 255, 0.12);
+      }
+      .item svg {
+        width: 15px;
+        height: 15px;
+        flex: none;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.6;
+        color: rgba(244, 244, 246, 0.8);
+      }
+      /* Itens sem icone alinham o texto com os que tem */
+      .item.plain {
+        padding-left: 33px;
+      }
+      .item.danger {
+        color: #ff453a;
+      }
+      .item.danger:hover {
+        background: rgba(255, 69, 58, 0.12);
+      }
+      .sep {
+        height: 1px;
+        margin: 4px 4px;
+        background: rgba(255, 255, 255, 0.1);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="panel">
+      <div class="item" data-action="widgets">
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <circle cx="4.5" cy="4.5" r="2.6" /><circle cx="11.5" cy="4.5" r="2.6" />
+          <circle cx="4.5" cy="11.5" r="2.6" /><circle cx="11.5" cy="11.5" r="2.6" />
+        </svg>
+        Widgets...
+      </div>
+      <div class="item" data-action="settings">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.3" /><circle cx="8" cy="8" r="2.4" /></svg>
+        Configurações
+      </div>
+      <div class="sep"></div>
+      <div class="item plain" data-action="taskmgr">Gerenciador de Tarefas</div>
+      <div class="item plain danger" data-action="quit">Fechar</div>
+    </div>
+    <script src="menu.js"></script>
+  </body>
+</html>

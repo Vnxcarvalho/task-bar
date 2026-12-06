@@ -25,6 +25,53 @@
         "closable": false,
         "focusable": false,
         "visible": false
+      },
+      {
+        "label": "menu",
+        "title": "taskdock menu",
+        "url": "menu.html",
+        "width": 204,
+        "height": 136,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "maximizable": false,
+        "minimizable": false,
+        "visible": false
+      },
+      {
+        "label": "settings",
+        "title": "Configurações do taskdock",
+        "url": "settings.html",
+        "width": 540,
+        "height": 720,
+        "resizable": true,
+        "maximizable": false,
+        "center": true,
+        "visible": false,
+        "skipTaskbar": false,
+        "minWidth": 480,
+        "minHeight": 400
+      },
+      {
+        "label": "preview",
+        "title": "taskdock preview",
+        "url": "preview.html",
+        "width": 236,
+        "height": 174,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "maximizable": false,
+        "minimizable": false,
+        "focusable": false,
+        "visible": false
       }
     ],
     "security": {

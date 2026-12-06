@@ -26,7 +26,7 @@ use windows::Win32::System::Threading::{
     OpenProcess, WaitForSingleObject, INFINITE, PROCESS_SYNCHRONIZE,
 };
 use windows::Win32::UI::Shell::{
-    DefSubclassProc, SHAppBarMessage, SetWindowSubclass, ABE_BOTTOM, ABM_GETSTATE, ABM_NEW,
+    DefSubclassProc, SHAppBarMessage, SetWindowSubclass, ABE_BOTTOM, ABE_TOP, ABM_GETSTATE, ABM_NEW,
     ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS, ABM_SETSTATE, ABS_AUTOHIDE, APPBARDATA,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -39,8 +39,12 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// Este processo escondeu a barra e ainda nao restaurou?
 static ENGAGED: AtomicBool = AtomicBool::new(false);
 static WATCHDOG_STARTED: AtomicBool = AtomicBool::new(false);
-static BAR_REGISTERED: AtomicBool = AtomicBool::new(false);
-static LAST_RESERVE: Mutex<Option<(i32, i32, i32, i32)>> = Mutex::new(None);
+/// Faixas registradas: (hwnd da barra, ultima reserva). Uma por monitor com barra.
+type ReserveKey = (i32, i32, i32, i32, i32, bool);
+static BARS: Mutex<Vec<(isize, Option<ReserveKey>)>> = Mutex::new(Vec::new());
+/// Esconder a barra nativa de vez (true) ou so deixa-la em "ocultar automaticamente"
+/// (false: ela aparece ao encostar o mouse na borda).
+static HIDE_NATIVE: AtomicBool = AtomicBool::new(true);
 
 #[derive(Serialize, Deserialize)]
 struct Saved {
@@ -97,6 +101,28 @@ fn taskbar_hwnd() -> Option<HWND> {
     }
 }
 
+/// Barras dos monitores secundarios (`Shell_SecondaryTrayWnd`) do shell de verdade.
+fn secondary_taskbars() -> Vec<HWND> {
+    let mut out = Vec::new();
+    unsafe {
+        let mut shell_pid = 0u32;
+        let shell = GetShellWindow();
+        if !shell.is_invalid() {
+            GetWindowThreadProcessId(shell, Some(&mut shell_pid));
+        }
+        let mut prev: Option<HWND> = None;
+        while let Ok(h) = FindWindowExW(None, prev, w!("Shell_SecondaryTrayWnd"), None) {
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(h, Some(&mut pid));
+            if shell_pid == 0 || pid == shell_pid {
+                out.push(h);
+            }
+            prev = Some(h);
+        }
+    }
+    out
+}
+
 fn appbar_data() -> APPBARDATA {
     APPBARDATA {
         cbSize: size_of::<APPBARDATA>() as u32,
@@ -120,8 +146,10 @@ fn set_appbar_state(state: u32) {
     }
 }
 
+/// Mostra/esconde a barra do Windows em todos os monitores.
 fn set_taskbar_visible(visible: bool) {
-    if let Some(h) = taskbar_hwnd() {
+    let all = taskbar_hwnd().into_iter().chain(secondary_taskbars());
+    for h in all {
         unsafe {
             let _ = ShowWindow(h, if visible { SW_SHOW } else { SW_HIDE });
         }
@@ -146,7 +174,17 @@ pub fn engage(dir: &Path) {
     }
     ENGAGED.store(true, Ordering::SeqCst);
     set_appbar_state(state | ABS_AUTOHIDE);
-    set_taskbar_visible(false);
+    if HIDE_NATIVE.load(Ordering::SeqCst) {
+        set_taskbar_visible(false);
+    }
+}
+
+/// "hidden" (true) ou "autohide" (false). Aplica na hora se a barra ja foi substituida.
+pub fn set_hide_native(hide: bool) {
+    HIDE_NATIVE.store(hide, Ordering::SeqCst);
+    if ENGAGED.load(Ordering::SeqCst) {
+        set_taskbar_visible(!hide);
+    }
 }
 
 /// Devolve a barra nativa. Pode ser chamada varias vezes sem problema.
@@ -183,10 +221,12 @@ pub fn release_if_engaged(dir: &Path) {
 /// Chamada periodicamente: se o Explorer reapareceu com a barra (hover na borda,
 /// app piscando, Explorer reiniciado), esconde de novo.
 pub fn enforce() {
-    if let Some(h) = taskbar_hwnd() {
-        unsafe {
-            if IsWindowVisible(h).as_bool() {
-                let _ = ShowWindow(h, SW_HIDE);
+    if HIDE_NATIVE.load(Ordering::SeqCst) {
+        for h in taskbar_hwnd().into_iter().chain(secondary_taskbars()) {
+            unsafe {
+                if IsWindowVisible(h).as_bool() {
+                    let _ = ShowWindow(h, SW_HIDE);
+                }
             }
         }
     }
@@ -200,46 +240,72 @@ pub fn enforce() {
 // Faixa reservada (AppBar) para o dock
 // ---------------------------------------------------------------------------
 
-/// Reserva `strip` pixels na base do monitor (`area` = retangulo fisico do monitor).
-pub fn reserve(hwnd: isize, area: RECT, strip: i32) {
-    let key = (area.left, area.top, area.right, area.bottom);
-    {
-        let mut last = LAST_RESERVE.lock().unwrap();
-        if *last == Some(key) && BAR_REGISTERED.load(Ordering::SeqCst) {
-            return; // nada mudou
+/// Reserva `strip` pixels na base (ou no topo, `top`) do monitor
+/// (`area` = retangulo fisico do monitor).
+pub fn reserve(hwnd: isize, area: RECT, strip: i32, top: bool) {
+    let key = (area.left, area.top, area.right, area.bottom, strip, top);
+    let is_new = {
+        let mut bars = BARS.lock().unwrap();
+        match bars.iter_mut().find(|(h, _)| *h == hwnd) {
+            Some((_, last)) if *last == Some(key) => return, // nada mudou
+            Some((_, last)) => {
+                *last = Some(key);
+                false
+            }
+            None => {
+                bars.push((hwnd, Some(key)));
+                true
+            }
         }
-        *last = Some(key);
-    }
+    };
 
     let mut abd = appbar_data();
     abd.hWnd = HWND(hwnd as *mut c_void);
     abd.uCallbackMessage = unsafe { RegisterWindowMessageW(w!("taskdock_appbar")) };
-    abd.uEdge = ABE_BOTTOM;
+    abd.uEdge = if top { ABE_TOP } else { ABE_BOTTOM };
     unsafe {
-        if !BAR_REGISTERED.swap(true, Ordering::SeqCst) {
+        if is_new {
             SHAppBarMessage(ABM_NEW, &mut abd);
         }
-        abd.rc = RECT {
-            left: area.left,
-            top: area.bottom - strip,
-            right: area.right,
-            bottom: area.bottom,
+        abd.rc = if top {
+            RECT {
+                left: area.left,
+                top: area.top,
+                right: area.right,
+                bottom: area.top + strip,
+            }
+        } else {
+            RECT {
+                left: area.left,
+                top: area.bottom - strip,
+                right: area.right,
+                bottom: area.bottom,
+            }
         };
         SHAppBarMessage(ABM_QUERYPOS, &mut abd);
-        abd.rc.top = abd.rc.bottom - strip;
+        if top {
+            abd.rc.bottom = abd.rc.top + strip;
+        } else {
+            abd.rc.top = abd.rc.bottom - strip;
+        }
         SHAppBarMessage(ABM_SETPOS, &mut abd);
     }
 }
 
 pub fn unreserve(hwnd: isize) {
-    if BAR_REGISTERED.swap(false, Ordering::SeqCst) {
+    let registered = {
+        let mut bars = BARS.lock().unwrap();
+        let before = bars.len();
+        bars.retain(|(h, _)| *h != hwnd);
+        bars.len() != before
+    };
+    if registered {
         let mut abd = appbar_data();
         abd.hWnd = HWND(hwnd as *mut c_void);
         unsafe {
             SHAppBarMessage(ABM_REMOVE, &mut abd);
         }
     }
-    *LAST_RESERVE.lock().unwrap() = None;
 }
 
 // ---------------------------------------------------------------------------

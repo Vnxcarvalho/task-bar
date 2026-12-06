@@ -1,7 +1,15 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permissoes da janela do dock",
-  "windows": ["dock"],
-  "permissions": ["core:default"]
+  "description": "Permissoes das janelas do taskdock",
+  "windows": [
+    "dock",
+    "dock-*",
+    "menu",
+    "settings",
+    "preview"
+  ],
+  "permissions": [
+    "core:default"
+  ]
 }

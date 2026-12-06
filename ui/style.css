@@ -1,8 +1,11 @@
 :root {
-  --bar-h: 56px;
   --pill-h: 46px;
+  /* Ajustaveis nas configuracoes (o JS sobrescreve) */
+  --zoom: 1;
   --radius: 14px;
   --gap: 4px;
+  --pad: 5px;
+  --edge: 0px;
 
   --bar-bg: #0b0b0c;
   --pill-bg: #161617;
@@ -43,6 +46,18 @@ body {
   color: var(--text);
 }
 
+/* A janela = barra + distancia da borda. Barra embaixo: ela fica no topo da janela e a
+   folga embaixo (junto da borda da tela); barra em cima: o contrario. */
+body {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+}
+
+body.pos-top {
+  justify-content: flex-end;
+}
+
 button {
   font: inherit;
   color: inherit;
@@ -68,11 +83,17 @@ svg .fill {
    --------------------------------------------------------------------------- */
 
 #bar {
-  height: var(--bar-h);
+  flex: none;
+  zoom: var(--zoom);
+  height: calc(var(--pill-h) + 2 * var(--pad) + 1px);
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 4px;
+  /* Sem vaos: todos os itens colados; a sobra vai para os widgets elasticos e, se ainda
+     sobrar, se divide igualmente nas pontas. */
+  justify-content: center;
+  gap: var(--gap);
+  padding: 0 calc(var(--pad) + 2px);
+  overflow: hidden;
   background: var(--bar-bg);
   border-top: 1px solid rgba(255, 255, 255, 0.05);
   transition: transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -80,16 +101,38 @@ svg .fill {
 }
 
 /* App em tela cheia: a barra desce para fora da tela (a janela some logo depois). */
-#bar.slid-down {
-  transform: translateY(100%);
+#bar.slid-out {
+  transform: translateY(calc(100% + 60px));
   transition: transform 0.24s cubic-bezier(0.4, 0, 1, 1);
 }
 
-.group {
-  display: flex;
-  align-items: center;
-  gap: var(--gap);
-  flex: none;
+.pos-top #bar {
+  border-top: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.pos-top #bar.slid-out {
+  transform: translateY(calc(-100% - 60px));
+}
+
+/* "Largura total" desligada: so do tamanho do conteudo, centralizada e arredondada */
+.compact #bar {
+  align-self: center;
+  width: max-content;
+  max-width: 100%;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: calc(var(--radius) + var(--pad));
+}
+
+.setting-hidden {
+  display: none !important;
+}
+
+/* As zonas (esquerda, apps, direita) so definem a ordem: os itens delas viram filhos
+   diretos da barra, para ficarem todos colados com o mesmo espacamento. */
+.group,
+#tiles {
+  display: contents;
 }
 
 .pill {
@@ -102,8 +145,9 @@ svg .fill {
   flex: none;
 }
 
-.pill[hidden] {
-  display: none;
+.pill[hidden],
+.user-hidden {
+  display: none !important;
 }
 
 /* Botao redondo cinza (microfone, fone, hotspot...) */
@@ -189,10 +233,41 @@ svg .fill {
    Esquerda
    --------------------------------------------------------------------------- */
 
+/* Botao Iniciar (raio): mesmo tamanho de um app, para caber em qualquer lugar da barra */
 .start {
-  width: 54px;
+  position: relative;
+  width: 48px;
   justify-content: center;
   transition: background 0.12s ease;
+}
+
+/* ---------------------------------------------------------------------------
+   Arrastar e soltar (qualquer item da barra)
+   --------------------------------------------------------------------------- */
+
+/* Sendo arrastado: segue o cursor por cima dos outros itens */
+.dragging {
+  position: relative;
+  z-index: 10;
+  background: #1f1f21;
+  border-color: rgba(255, 45, 85, 0.7) !important;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55), 0 0 10px rgba(255, 45, 85, 0.25);
+  transition: none !important;
+}
+
+#bar.arranging,
+#bar.arranging * {
+  cursor: grabbing !important;
+}
+
+/* Sem hover nos outros itens enquanto arrasta */
+#bar.arranging .tile:not(.dragging) .icon,
+#bar.arranging .tile:not(.dragging) .fallback {
+  transform: none;
+}
+
+.dropping {
+  transition: transform 0.2s ease, background 0.12s ease !important;
 }
 
 .start:hover {
@@ -219,7 +294,10 @@ svg .fill {
 
 /* App em foco */
 .focus {
-  width: 158px;
+  /* Elastico: cresce para ocupar a sobra da barra */
+  flex: 1 1 158px;
+  min-width: 158px;
+  max-width: 340px;
   padding: 0 8px 0 5px;
   gap: 8px;
 }
@@ -300,7 +378,10 @@ svg .fill {
 
 /* Programas que mais usam memoria */
 .procs {
-  width: 146px;
+  /* Elastico: cresce para ocupar a sobra da barra */
+  flex: 1 1 146px;
+  min-width: 146px;
+  max-width: 300px;
   padding: 0 7px;
   flex-direction: column;
   justify-content: center;
@@ -352,17 +433,6 @@ svg .fill {
 /* ---------------------------------------------------------------------------
    Apps
    --------------------------------------------------------------------------- */
-
-#tiles {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  overflow: hidden;
-}
 
 .tile {
   position: relative;
@@ -469,7 +539,10 @@ svg .fill {
 
 /* Midia */
 .media {
-  width: 176px;
+  /* Elastico: cresce para ocupar a sobra da barra */
+  flex: 1 1 176px;
+  min-width: 176px;
+  max-width: 420px;
   padding: 0 10px;
   flex-direction: column;
   justify-content: center;
@@ -522,7 +595,10 @@ svg .fill {
 
 /* Brilho */
 .bright {
-  width: 176px;
+  /* Elastico: cresce para ocupar a sobra da barra */
+  flex: 1 1 176px;
+  min-width: 176px;
+  max-width: 360px;
   padding: 0 9px;
   flex-direction: column;
   justify-content: center;
@@ -790,4 +866,84 @@ svg .fill {
   .media {
     display: none;
   }
+}
+
+/* ---------------------------------------------------------------------------
+   Opcoes dos apps (configuracoes)
+   --------------------------------------------------------------------------- */
+
+/* Tamanho dos icones (o padrao, "large", e o que esta acima: 48px / 32px) */
+.icons-medium .tile {
+  width: 44px;
+}
+
+.icons-medium .icon,
+.icons-medium .fallback {
+  width: 28px;
+  height: 28px;
+}
+
+.icons-small .tile {
+  width: 40px;
+}
+
+.icons-small .icon,
+.icons-small .fallback {
+  width: 24px;
+  height: 24px;
+  font-size: 13px;
+}
+
+/* Sem "cartao" atras de cada app */
+.no-cards .tile {
+  background: transparent;
+  border-color: transparent;
+}
+
+.no-cards .tile:hover,
+.no-cards .tile.active {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: transparent;
+}
+
+.no-badges .badge {
+  display: none !important;
+}
+
+/* Indicador de app aberto: "large" (ponto maior) e "line" (traco) */
+.ind-large .dot {
+  width: 6px;
+  height: 6px;
+  bottom: 1px;
+}
+
+.ind-large .tile.active .dot {
+  width: 16px;
+}
+
+.ind-line .dot {
+  width: 16px;
+  height: 3px;
+  bottom: 1px;
+}
+
+.ind-line .tile.active .dot {
+  width: 28px;
+}
+
+/* Ampliacao: o JS controla a escala; sem o "pulinho" padrao do hover */
+.magnify .tile:hover .icon,
+.magnify .tile:hover .fallback {
+  transform: none;
+}
+
+.magnify .icon,
+.magnify .fallback {
+  transition: transform 0.08s linear;
+  transform-origin: 50% 70%;
+}
+
+.pos-top .magnify .icon,
+.pos-top.magnify .icon {
+  transform-origin: 50% 30%;
 }

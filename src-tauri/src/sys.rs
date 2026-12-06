@@ -30,7 +30,7 @@ use windows::Win32::UI::Shell::{
     IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    DestroyIcon, EnumWindows, GetWindowRect, GetClassNameW, GetForegroundWindow, GetIconInfo, GetWindow,
+    DestroyIcon, EnumWindows, GetCursorPos, GetWindowRect, GetClassNameW, GetForegroundWindow, GetIconInfo, GetWindow,
     GetWindowLongW, HICON, ICONINFO, PrivateExtractIconsW,
     GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
     PostMessageW, SetForegroundWindow, ShowWindow, GWL_EXSTYLE, GW_OWNER, SW_MINIMIZE, SW_RESTORE,
@@ -262,6 +262,15 @@ pub fn fullscreen_on_primary() -> Option<bool> {
         let m = mi.rcMonitor;
         Some(r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom)
     }
+}
+
+/// Posicao do cursor (px fisicos da tela).
+pub fn cursor_pos() -> (i32, i32) {
+    let mut p = windows::Win32::Foundation::POINT::default();
+    unsafe {
+        let _ = GetCursorPos(&mut p);
+    }
+    (p.x, p.y)
 }
 
 /// Pede educadamente para a janela fechar (como o botao X).

@@ -1,0 +1,316 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+:root {
+  --bg: #121213;
+  --card: #1c1c1e;
+  --line: rgba(255, 255, 255, 0.07);
+  --text: #f4f4f6;
+  --muted: rgba(244, 244, 246, 0.5);
+  --accent: #ff375f; /* sliders e botoes de monitor */
+  --on: #30d158; /* interruptores ligados */
+}
+
+html,
+body {
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-size: 13px;
+  user-select: none;
+  cursor: default;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+/* ----- Abas ----- */
+
+.tabs {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  gap: 4px;
+  padding: 12px 16px 10px;
+  background: var(--bg);
+}
+
+.tab {
+  padding: 6px 14px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.tab:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.tab.active {
+  background: #2a2a2d;
+  color: var(--text);
+}
+
+.page {
+  display: none;
+  padding: 0 14px 18px;
+}
+
+.page.active {
+  display: block;
+}
+
+h2 {
+  margin: 14px 4px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* ----- Cartoes e linhas ----- */
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.row {
+  min-height: 45px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+}
+
+.row + .row {
+  border-top: 1px solid var(--line);
+}
+
+.row.col {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 12px;
+}
+
+.label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  font-weight: 600;
+}
+
+.value {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.hint {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.foot {
+  margin: 10px 4px 0;
+}
+
+/* (i) com a explicacao no tooltip */
+.info {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  border: 1.3px solid rgba(244, 244, 246, 0.55);
+  color: rgba(244, 244, 246, 0.7);
+  display: grid;
+  place-items: center;
+  font-size: 9.5px;
+  font-weight: 700;
+  font-family: Georgia, serif;
+  cursor: help;
+}
+
+.info:hover {
+  border-color: var(--text);
+  color: var(--text);
+}
+
+/* ----- Slider ----- */
+
+.slider {
+  flex: none;
+  width: 160px;
+  height: 20px;
+  appearance: none;
+  border-radius: 999px;
+  outline: none;
+  background: linear-gradient(90deg, var(--accent) var(--p, 50%), #3a3a3d var(--p, 50%));
+  cursor: pointer;
+}
+
+.slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 0;
+  height: 20px;
+}
+
+/* ----- Interruptor ----- */
+
+.switch {
+  appearance: none;
+  flex: none;
+  width: 44px;
+  height: 26px;
+  border-radius: 999px;
+  background: #3a3a3d;
+  position: relative;
+  transition: background 0.15s ease;
+  cursor: pointer;
+}
+
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  transition: transform 0.15s ease;
+}
+
+.switch:checked {
+  background: var(--on);
+}
+
+.switch:checked::after {
+  transform: translateX(18px);
+}
+
+/* ----- Botoes segmentados ----- */
+
+.seg {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: #141415;
+  border: 1px solid var(--line);
+}
+
+.seg button {
+  min-width: 40px;
+  padding: 4px 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.seg button:hover {
+  color: var(--text);
+}
+
+.seg button.active {
+  background: #3a3a3d;
+  color: var(--text);
+  font-weight: 700;
+}
+
+/* ----- Botoes ----- */
+
+.btn {
+  flex: none;
+  padding: 6px 14px;
+  border: none;
+  border-radius: 999px;
+  background: #2f2f32;
+  font-weight: 600;
+}
+
+.btn:hover {
+  background: #3a3a3d;
+}
+
+.btn:active {
+  transform: scale(0.97);
+}
+
+/* Escolha do monitor: bolinhas vermelhas */
+.dots {
+  flex: none;
+  display: flex;
+  gap: 6px;
+}
+
+.dots button {
+  min-width: 30px;
+  height: 30px;
+  padding: 0 9px;
+  border: 1.5px solid var(--accent);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.dots button.active {
+  background: var(--accent);
+  color: #fff;
+}
+
+/* ----- Clima ----- */
+
+.coords {
+  display: flex;
+  gap: 6px;
+}
+
+.coords input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: var(--bg);
+  outline: none;
+  user-select: text;
+}
+
+.coords input:focus {
+  border-color: var(--accent);
+}
+
+.status {
+  font-size: 11.5px;
+  min-height: 14px;
+  color: var(--muted);
+}
+
+.status.error {
+  color: #ff5f6d;
+}
+
+.row.disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}

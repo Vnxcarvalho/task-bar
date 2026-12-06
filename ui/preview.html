@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>taskdock preview</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html,
+      body {
+        height: 100%;
+        background: transparent;
+        overflow: hidden;
+        user-select: none;
+        cursor: default;
+        font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+        color: #f4f4f6;
+      }
+      /* Fundo da janela inteira (as miniaturas sao desenhadas por cima pelo Windows) */
+      .panel {
+        position: absolute;
+        inset: 0;
+        background: rgba(22, 22, 23, 0.97);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 12px;
+      }
+      .cell {
+        position: absolute;
+        border-radius: 8px;
+        transition: background 0.12s ease;
+      }
+      .cell:hover {
+        background: rgba(255, 255, 255, 0.07);
+      }
+      .head {
+        height: 26px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 0 4px 0 8px;
+      }
+      .title {
+        flex: 1;
+        min-width: 0;
+        font-size: 11.5px;
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .close {
+        width: 20px;
+        height: 20px;
+        border: none;
+        border-radius: 5px;
+        background: transparent;
+        color: rgba(244, 244, 246, 0.7);
+        display: grid;
+        place-items: center;
+        opacity: 0;
+      }
+      .cell:hover .close {
+        opacity: 1;
+      }
+      .close:hover {
+        background: #ff2d55;
+        color: #fff;
+      }
+      .close svg {
+        width: 10px;
+        height: 10px;
+        stroke: currentColor;
+        stroke-width: 1.8;
+        stroke-linecap: round;
+      }
+      /* Aparece quando a janela esta minimizada (o Windows nao entrega miniatura) */
+      .empty {
+        position: absolute;
+        left: 6px;
+        right: 6px;
+        top: 26px;
+        bottom: 6px;
+        display: grid;
+        place-items: center;
+        border-radius: 6px;
+        background: rgba(255, 255, 255, 0.03);
+        font-size: 11px;
+        color: rgba(244, 244, 246, 0.35);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="panel"></div>
+    <div id="cells"></div>
+    <script src="preview.js"></script>
+  </body>
+</html>

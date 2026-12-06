@@ -2,12 +2,15 @@
 
 mod config;
 mod extras;
+mod hotkeys;
+mod preview;
+mod startup;
 mod sys;
 mod taskbar;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -20,10 +23,13 @@ use tauri::{
 };
 use windows::Win32::Foundation::RECT;
 
-/// Altura da barra (px logicos). A janela ocupa a largura toda do monitor e, substituindo
-/// a barra do Windows, reserva exatamente essa faixa (tooltips sao nativos e podem sair
-/// da janela, entao nao precisa de folga em cima).
-const BAR_HEIGHT: f64 = 56.0;
+/// Altura da janela da barra (px logicos): a barra + a distancia da borda. Quem calcula e o
+/// frontend (depende de tamanho, padding etc.) e avisa por `set_bar_height`. A janela ocupa
+/// a largura toda do monitor e, substituindo a barra do Windows, reserva essa faixa.
+static BAR_HEIGHT: Mutex<f64> = Mutex::new(57.0);
+
+/// Chaves dos apps na ordem em que aparecem na barra (o frontend manda; usado no Win+N).
+static TILE_ORDER: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 /// O dock esta substituindo a barra de tarefas do Windows?
 static REPLACE: AtomicBool = AtomicBool::new(false);
@@ -99,6 +105,8 @@ struct Inner {
     tiles: Vec<Tile>,
     /// tile key -> janelas (mais ao topo primeiro)
     windows: HashMap<String, Vec<isize>>,
+    /// hwnd -> titulo da janela (para a previa)
+    titles: HashMap<isize, String>,
     /// Ordem estavel dos apps em execucao que nao estao fixados.
     order: Vec<String>,
     /// exe (minusculo) -> nome amigavel
@@ -177,6 +185,32 @@ fn make_tile(
     }
 }
 
+/// Itens para um app: um so (agrupado) ou um por janela. Com "agrupar" desligado, a
+/// primeira janela (por hwnd, para a ordem nao pular) fica com a chave do app, para o
+/// fixado continuar sendo o mesmo; as outras viram `win:<hwnd>`.
+#[allow(clippy::type_complexity)]
+fn split_group<'a>(
+    key: &str,
+    g: Option<&Vec<&'a sys::OpenWindow>>,
+    group_on: bool,
+) -> Vec<(String, Option<Vec<&'a sys::OpenWindow>>)> {
+    match g {
+        None => vec![(key.to_string(), None)],
+        Some(g) if group_on || g.len() <= 1 => vec![(key.to_string(), Some(g.clone()))],
+        Some(g) => {
+            let mut ws = g.clone();
+            ws.sort_by_key(|w| w.hwnd);
+            ws.iter()
+                .enumerate()
+                .map(|(i, w)| {
+                    let k = if i == 0 { key.to_string() } else { format!("win:{}", w.hwnd) };
+                    (k, Some(vec![*w]))
+                })
+                .collect()
+        }
+    }
+}
+
 /// Recalcula os itens do dock e avisa o frontend se algo mudou.
 fn refresh(app: &AppHandle) {
     let shared = app.state::<Shared>();
@@ -217,21 +251,27 @@ fn refresh(app: &AppHandle) {
         }
 
         let mut tiles: Vec<Tile> = Vec::new();
+        let mut windows: HashMap<String, Vec<isize>> = HashMap::new();
 
+        let group_on = st.config.group_windows;
         let pinned = st.config.pinned.clone();
         for exe in &pinned {
             let key = exe.to_lowercase();
             let name = friendly_name(&mut st, exe);
-            let tile = make_tile(
-                key.clone(),
-                name,
-                Some(exe.clone()),
-                Some(exe.clone()),
-                true,
-                groups.get(&key),
-                active,
-            );
-            tiles.push(tile);
+            for (k, ws) in split_group(&key, groups.get(&key), group_on) {
+                if let Some(ws) = &ws {
+                    windows.insert(k.clone(), ws.iter().map(|w| w.hwnd).collect());
+                }
+                tiles.push(make_tile(
+                    k,
+                    name.clone(),
+                    Some(exe.clone()),
+                    Some(exe.clone()),
+                    true,
+                    ws.as_ref(),
+                    active,
+                ));
+            }
         }
 
         let order = st.order.clone();
@@ -245,21 +285,24 @@ fn refresh(app: &AppHandle) {
                 Some(e) => (first.title.clone(), None, Some(e.clone())),
                 None => (first.title.clone(), None, None),
             };
-            tiles.push(make_tile(
-                key.clone(),
-                name,
-                exe,
-                icon,
-                false,
-                Some(group),
-                active,
-            ));
+            for (k, ws) in split_group(key, Some(group), group_on) {
+                if let Some(ws) = &ws {
+                    windows.insert(k.clone(), ws.iter().map(|w| w.hwnd).collect());
+                }
+                tiles.push(make_tile(
+                    k,
+                    name.clone(),
+                    exe.clone(),
+                    icon.clone(),
+                    false,
+                    ws.as_ref(),
+                    active,
+                ));
+            }
         }
 
-        st.windows = groups
-            .iter()
-            .map(|(k, v)| (k.clone(), v.iter().map(|w| w.hwnd).collect()))
-            .collect();
+        st.windows = windows;
+        st.titles = wins.iter().map(|w| (w.hwnd, w.title.clone())).collect();
 
         if st.tiles != tiles {
             st.tiles = tiles.clone();
@@ -278,41 +321,143 @@ fn refresh(app: &AppHandle) {
 // Posicao da janela
 // ---------------------------------------------------------------------------
 
-/// Onde a barra deve ficar: posicao e tamanho (px fisicos) e, se estiver substituindo a
-/// barra do Windows, o retangulo do monitor e a altura da faixa a reservar.
+/// Onde a barra deve ficar: posicao e tamanho (px fisicos) e, se precisar reservar espaco
+/// na tela, o retangulo do monitor, a altura da faixa e se e no topo.
 struct Layout {
     x: i32,
     y: i32,
     w: u32,
     h: u32,
-    /// (retangulo do monitor, altura da faixa) - so quando substitui a barra.
-    strip: Option<(RECT, i32)>,
+    strip: Option<(RECT, i32, bool)>,
 }
 
-/// Calcula o `Layout`: largura toda do monitor principal, colada na base.
+/// O monitor escolhido nas configuracoes (0 = principal; 1, 2... da esquerda para a direita).
+fn pick_monitor(window: &WebviewWindow, display: u32) -> tauri::Result<Option<tauri::Monitor>> {
+    if display > 0 {
+        let mut mons = window.available_monitors()?;
+        mons.sort_by_key(|m| (m.position().x, m.position().y));
+        if let Some(m) = mons.into_iter().nth(display as usize - 1) {
+            return Ok(Some(m));
+        }
+    }
+    window.primary_monitor()
+}
+
+/// Monitores da esquerda para a direita.
+fn sorted_monitors(window: &WebviewWindow) -> Vec<tauri::Monitor> {
+    let mut mons = window.available_monitors().unwrap_or_default();
+    mons.sort_by_key(|m| (m.position().x, m.position().y));
+    mons
+}
+
+/// Monitor de cada barra. Em "todos os monitores", a janela "dock" fica no principal e as
+/// "dock-1", "dock-2"... nos outros, da esquerda para a direita.
+fn window_monitor(window: &WebviewWindow, cfg: &config::Config) -> tauri::Result<Option<tauri::Monitor>> {
+    if !cfg.all_displays {
+        return pick_monitor(window, cfg.display);
+    }
+    let primary = window.primary_monitor()?;
+    let Some(k) = window.label().strip_prefix("dock-").and_then(|k| k.parse::<usize>().ok()) else {
+        return Ok(primary);
+    };
+    let primary_pos = primary.as_ref().map(|m| *m.position());
+    Ok(sorted_monitors(window)
+        .into_iter()
+        .filter(|m| Some(*m.position()) != primary_pos)
+        .nth(k - 1))
+}
+
+/// Todas as janelas de barra ("dock" e, com varios monitores, "dock-1", "dock-2"...).
+fn docks(app: &AppHandle) -> Vec<WebviewWindow> {
+    app.webview_windows()
+        .into_iter()
+        .filter(|(label, _)| label == "dock" || label.starts_with("dock-"))
+        .map(|(_, w)| w)
+        .collect()
+}
+
+/// Uma criacao de barras extras ja esta em andamento?
+static SYNCING_DOCKS: AtomicBool = AtomicBool::new(false);
+
+/// Cria/fecha as barras extras conforme "todos os monitores" e quantos monitores ha.
+/// Chamado ao mudar a opcao e de tempos em tempos (monitor conectado/desconectado).
+fn sync_dock_windows(app: &AppHandle) {
+    if SYNCING_DOCKS.load(Ordering::SeqCst) {
+        return;
+    }
+    let all = app.state::<Shared>().0.lock().unwrap().config.all_displays;
+    let Some(main) = app.get_webview_window("dock") else {
+        return;
+    };
+    let want = if all { sorted_monitors(&main).len().saturating_sub(1) } else { 0 };
+
+    for w in docks(app) {
+        let k = w.label().strip_prefix("dock-").and_then(|k| k.parse::<usize>().ok());
+        if k.is_some_and(|k| k > want) {
+            if let Ok(hwnd) = w.hwnd() {
+                taskbar::unreserve(hwnd.0 as isize);
+            }
+            let _ = w.destroy();
+        }
+    }
+    let missing: Vec<String> = (1..=want)
+        .map(|k| format!("dock-{k}"))
+        .filter(|l| app.get_webview_window(l).is_none())
+        .collect();
+    if missing.is_empty() {
+        return;
+    }
+    // Criar janela na thread principal (comandos sincronos) trava no Windows: cria em outra.
+    SYNCING_DOCKS.store(true, Ordering::SeqCst);
+    let app = app.clone();
+    std::thread::spawn(move || {
+        for label in missing {
+            let _ = tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::App("index.html".into()))
+                .title("taskdock")
+                .inner_size(1280.0, 57.0)
+                .decorations(false)
+                .transparent(true)
+                .shadow(false)
+                .always_on_top(true)
+                .skip_taskbar(true)
+                .resizable(false)
+                .maximizable(false)
+                .minimizable(false)
+                .closable(false)
+                .focusable(false)
+                .visible(false)
+                .build();
+        }
+        SYNCING_DOCKS.store(false, Ordering::SeqCst);
+    });
+}
+
+/// Calcula o `Layout`: largura toda do monitor, colada na base (ou no topo).
 ///
-/// Com a barra do Windows visivel, fica logo acima dela (base da area de trabalho).
-/// Substituindo a barra, usa o monitor inteiro: a area de trabalho ja desconta a nossa
-/// propria faixa, entao nao serve de referencia.
+/// Com a barra do Windows visivel, fica dentro da area de trabalho. Substituindo a barra,
+/// usa o monitor inteiro: a area de trabalho ja desconta a nossa propria faixa, entao nao
+/// serve de referencia. Com "ocultar automaticamente", nao reserva faixa.
 fn layout(window: &WebviewWindow) -> tauri::Result<Option<Layout>> {
-    let Some(mon) = window.primary_monitor()? else {
+    let cfg = window.app_handle().state::<Shared>().0.lock().unwrap().config.clone();
+    let Some(mon) = window_monitor(window, &cfg)? else {
         return Ok(None);
     };
     let scale = mon.scale_factor();
     let replace = REPLACE.load(Ordering::SeqCst);
+    let top = cfg.position == "top";
     let (ax, ay, aw, ah) = if replace {
         (mon.position().x, mon.position().y, mon.size().width, mon.size().height)
     } else {
         let a = mon.work_area();
         (a.position.x, a.position.y, a.size.width, a.size.height)
     };
-    let h = (BAR_HEIGHT * scale).round() as i32;
+    let h = (*BAR_HEIGHT.lock().unwrap() * scale).round() as i32;
     Ok(Some(Layout {
         x: ax,
-        y: ay + ah as i32 - h,
+        y: if top { ay } else { ay + ah as i32 - h },
         w: aw,
         h: h as u32,
-        strip: replace.then(|| {
+        strip: (replace && !cfg.auto_hide).then(|| {
             (
                 RECT {
                     left: ax,
@@ -321,37 +466,47 @@ fn layout(window: &WebviewWindow) -> tauri::Result<Option<Layout>> {
                     bottom: ay + ah as i32,
                 },
                 h,
+                top,
             )
         }),
     }))
 }
 
-/// Dimensiona a janela e a posiciona na base da tela.
+/// Dimensiona a janela e a posiciona na borda da tela.
 fn place(window: &WebviewWindow) -> tauri::Result<()> {
     let Some(l) = layout(window)? else {
         return Ok(());
     };
     // 1) reserva a faixa primeiro: ao mudar a area de trabalho, o Windows pode empurrar
     //    a janela; 2) so depois fixa tamanho e posicao finais.
-    if let (Some((area, strip)), Ok(hwnd)) = (l.strip, window.hwnd()) {
-        taskbar::reserve(hwnd.0 as isize, area, strip);
+    if let Ok(hwnd) = window.hwnd() {
+        match l.strip {
+            Some((area, strip, top)) => taskbar::reserve(hwnd.0 as isize, area, strip, top),
+            None => taskbar::unreserve(hwnd.0 as isize),
+        }
     }
     window.set_size(PhysicalSize::new(l.w, l.h))?;
     window.set_position(PhysicalPosition::new(l.x, l.y))
 }
 
+/// Reposiciona todas as barras.
+fn place_dock(app: &AppHandle) {
+    for w in docks(app) {
+        let _ = place(&w);
+    }
+}
+
 /// Rede de seguranca: se algo (o Windows, troca de resolucao...) tirou a barra do lugar,
 /// coloca de volta. Chamado no laco de 300 ms.
 fn keep_in_place(app: &AppHandle) {
-    let Some(w) = app.get_webview_window("dock") else {
-        return;
-    };
-    if !w.is_visible().unwrap_or(false) {
-        return;
-    }
-    if let (Ok(Some(l)), Ok(pos), Ok(size)) = (layout(&w), w.outer_position(), w.outer_size()) {
-        if pos.x != l.x || pos.y != l.y || size.width != l.w || size.height != l.h {
-            let _ = place(&w);
+    for w in docks(app) {
+        if !w.is_visible().unwrap_or(false) {
+            continue;
+        }
+        if let (Ok(Some(l)), Ok(pos), Ok(size)) = (layout(&w), w.outer_position(), w.outer_size()) {
+            if pos.x != l.x || pos.y != l.y || size.width != l.w || size.height != l.h {
+                let _ = place(&w);
+            }
         }
     }
 }
@@ -366,7 +521,6 @@ fn apply_taskbar_mode(app: &AppHandle) {
         .config
         .replace_taskbar;
     let dir = config::config_dir();
-    let window = app.get_webview_window("dock");
 
     if on {
         taskbar::engage(&dir);
@@ -374,16 +528,16 @@ fn apply_taskbar_mode(app: &AppHandle) {
         REPLACE.store(true, Ordering::SeqCst);
     } else {
         REPLACE.store(false, Ordering::SeqCst);
-        if let Some(Ok(hwnd)) = window.as_ref().map(|w| w.hwnd()) {
-            taskbar::unreserve(hwnd.0 as isize);
+        for w in docks(app) {
+            if let Ok(hwnd) = w.hwnd() {
+                taskbar::unreserve(hwnd.0 as isize);
+            }
         }
         taskbar::release(&dir, None);
     }
 
     // Reposiciona (e, se for o caso, reserva a faixa).
-    if let Some(w) = window {
-        let _ = place(&w);
-    }
+    place_dock(app);
 
     // Mantem o check da bandeja em sincronia quando a troca vem do menu do dock.
     if let Some(t) = app.try_state::<TrayCheck>() {
@@ -391,58 +545,114 @@ fn apply_taskbar_mode(app: &AppHandle) {
     }
 }
 
-/// A barra foi escondida automaticamente por causa de um app em tela cheia?
-static FULLSCREEN_HIDDEN: AtomicBool = AtomicBool::new(false);
+// ---------------------------------------------------------------------------
+// Esconder/mostrar com animacao (tela cheia e "ocultar automaticamente")
+// ---------------------------------------------------------------------------
+
+/// Motivos para a barra estar escondida (bits). Ela so aparece com nenhum motivo.
+const HIDE_FULLSCREEN: u8 = 1;
+const HIDE_AUTO: u8 = 2;
+static HIDE_MASK: AtomicU8 = AtomicU8::new(0);
 /// Muda a cada esconder/mostrar: o "esconder depois da animacao" so vale se nada mudou.
-static FULLSCREEN_GEN: AtomicU64 = AtomicU64::new(0);
-/// Duracao da animacao de descer (igual a transicao do CSS, com uma folga).
+static HIDE_GEN: AtomicU64 = AtomicU64::new(0);
+/// Duracao da animacao de sair (igual a transicao do CSS, com uma folga).
 const SLIDE_MS: u64 = 300;
+/// Ultima vez que o mouse esteve na barra (ou num menu dela), para o "ocultar automaticamente".
+static LAST_INSIDE: Mutex<Option<Instant>> = Mutex::new(None);
+const AUTO_HIDE_DELAY: Duration = Duration::from_millis(700);
+
+/// Liga/desliga um motivo de esconder. A barra desliza para fora da tela quando o primeiro
+/// motivo aparece e volta quando o ultimo some.
+fn set_hidden(app: &AppHandle, reason: u8, on: bool) {
+    let old = if on {
+        HIDE_MASK.fetch_or(reason, Ordering::SeqCst)
+    } else {
+        HIDE_MASK.fetch_and(!reason, Ordering::SeqCst)
+    };
+    let new = HIDE_MASK.load(Ordering::SeqCst);
+    let ws = docks(app);
+    if old == 0 && new != 0 {
+        let gen = HIDE_GEN.fetch_add(1, Ordering::SeqCst) + 1;
+        hide_preview_now(app);
+        // O frontend desliza a barra para fora; a janela some quando a animacao acaba.
+        let _ = app.emit("bar-hidden", true);
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(SLIDE_MS));
+            if HIDE_GEN.load(Ordering::SeqCst) == gen && HIDE_MASK.load(Ordering::SeqCst) != 0 {
+                for w in &ws {
+                    let _ = w.hide();
+                }
+            }
+        });
+    } else if old != 0 && new == 0 {
+        HIDE_GEN.fetch_add(1, Ordering::SeqCst);
+        // Mostra a janela com a barra ainda fora da tela e entao ela entra.
+        for w in &ws {
+            let _ = place(w);
+            let _ = w.show();
+        }
+        let _ = app.emit("bar-hidden", false);
+    }
+}
 
 /// Esconde a barra enquanto o app em foco estiver em tela cheia e a mostra de volta
 /// quando ele sair (ou perder o foco). Chamado no laco de 300 ms.
-fn auto_hide_fullscreen(app: &AppHandle) {
-    let Some(fs) = sys::fullscreen_on_primary() else {
+fn auto_hide_fullscreen(app: &AppHandle, enabled: bool) {
+    // Desligado nas configuracoes: se estava escondida, volta.
+    let fs = if enabled { sys::fullscreen_on_primary() } else { Some(false) };
+    if let Some(fs) = fs {
+        set_hidden(app, HIDE_FULLSCREEN, fs);
+    }
+}
+
+/// "Ocultar automaticamente": some quando o mouse sai da barra; volta ao encostar o mouse
+/// na borda da tela. Chamado no laco (rapido, para a borda responder bem).
+fn auto_hide_tick(app: &AppHandle, enabled: bool) {
+    if !enabled {
+        set_hidden(app, HIDE_AUTO, false);
         return;
-    };
-    let Some(w) = app.get_webview_window("dock") else {
-        return;
-    };
-    if fs {
-        if !FULLSCREEN_HIDDEN.load(Ordering::SeqCst) && w.is_visible().unwrap_or(false) {
-            FULLSCREEN_HIDDEN.store(true, Ordering::SeqCst);
-            let gen = FULLSCREEN_GEN.fetch_add(1, Ordering::SeqCst) + 1;
-            // O frontend desliza a barra para baixo; a janela some quando a animacao acaba.
-            let _ = app.emit("fullscreen", true);
-            std::thread::spawn(move || {
-                std::thread::sleep(Duration::from_millis(SLIDE_MS));
-                if FULLSCREEN_GEN.load(Ordering::SeqCst) == gen
-                    && FULLSCREEN_HIDDEN.load(Ordering::SeqCst)
-                {
-                    let _ = w.hide();
-                }
-            });
+    }
+    let top = app.state::<Shared>().0.lock().unwrap().config.position == "top";
+    let (cx, cy) = sys::cursor_pos();
+    // Em qualquer uma das barras (uma por monitor em "todos os monitores").
+    let (mut inside, mut at_edge) = (false, false);
+    for w in docks(app) {
+        let Ok(Some(l)) = layout(&w) else {
+            continue;
+        };
+        let in_x = cx >= l.x && cx < l.x + l.w as i32;
+        inside |= in_x && cy >= l.y && cy < l.y + l.h as i32;
+        at_edge |= in_x && if top { cy <= l.y + 1 } else { cy >= l.y + l.h as i32 - 2 };
+    }
+    let popup_open = ["menu", "preview"]
+        .iter()
+        .any(|lbl| app.get_webview_window(lbl).is_some_and(|m| m.is_visible().unwrap_or(false)));
+
+    let mut last = LAST_INSIDE.lock().unwrap();
+    if HIDE_MASK.load(Ordering::SeqCst) & HIDE_AUTO != 0 {
+        if at_edge {
+            *last = Some(Instant::now());
+            drop(last);
+            set_hidden(app, HIDE_AUTO, false);
         }
-    } else if FULLSCREEN_HIDDEN.swap(false, Ordering::SeqCst) {
-        FULLSCREEN_GEN.fetch_add(1, Ordering::SeqCst);
-        // Mostra a janela com a barra ainda la embaixo e entao ela sobe.
-        let _ = place(&w);
-        let _ = w.show();
-        let _ = app.emit("fullscreen", false);
+    } else if inside || popup_open {
+        *last = Some(Instant::now());
+    } else if last.is_none_or(|t| t.elapsed() > AUTO_HIDE_DELAY) {
+        drop(last);
+        set_hidden(app, HIDE_AUTO, true);
     }
 }
 
 fn toggle_dock(app: &AppHandle) {
     // Mostrar/ocultar manual vence o automatico.
-    if FULLSCREEN_HIDDEN.swap(false, Ordering::SeqCst) {
-        FULLSCREEN_GEN.fetch_add(1, Ordering::SeqCst);
-        let _ = app.emit("fullscreen", false);
+    if HIDE_MASK.swap(0, Ordering::SeqCst) != 0 {
+        HIDE_GEN.fetch_add(1, Ordering::SeqCst);
+        let _ = app.emit("bar-hidden", false);
     }
-    if let Some(w) = app.get_webview_window("dock") {
-        if w.is_visible().unwrap_or(false) {
-            let _ = w.hide();
-        } else {
-            let _ = w.show();
-        }
+    let ws = docks(app);
+    let any_visible = ws.iter().any(|w| w.is_visible().unwrap_or(false));
+    for w in ws {
+        let _ = if any_visible { w.hide() } else { w.show() };
     }
 }
 
@@ -512,7 +722,15 @@ fn start_click() {
 
 /// Clique esquerdo: abre, traz para frente, alterna entre janelas ou minimiza.
 #[tauri::command]
-fn tile_click(state: State<Shared>, key: String) {
+fn tile_click(app: AppHandle, key: String) {
+    hide_preview_now(&app);
+    click_tile(&app, &key);
+}
+
+/// O mesmo que clicar no item (usado tambem pelo Win+1...0).
+fn click_tile(app: &AppHandle, key: &str) {
+    let state = app.state::<Shared>();
+    let key = key.to_string();
     let (mut hwnds, exe) = {
         let st = state.0.lock().unwrap();
         let hwnds = st.windows.get(&key).cloned().unwrap_or_default();
@@ -607,26 +825,324 @@ fn tile_menu(
 /// Clique direito no fundo do dock: opcoes gerais. Fica aqui (e nao so na bandeja)
 /// porque, com a barra do Windows escondida, a bandeja some junto.
 #[tauri::command]
-fn dock_menu(app: AppHandle, window: Window) -> Result<(), String> {
+fn dock_menu(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
+    // Menu proprio (janela "menu", ui/menu.html): o nativo nao deixa ter icones e o
+    // "Fechar" em vermelho. Abre com o canto de baixo no cursor, por cima da barra.
+    let Some(menu) = app.get_webview_window("menu") else {
+        return Ok(());
+    };
     let e = |e: tauri::Error| e.to_string();
-    let replace = CheckMenuItem::with_id(
-        &app,
-        "replace|",
-        "Substituir a barra de tarefas do Windows",
-        true,
-        REPLACE.load(Ordering::SeqCst),
-        None::<&str>,
-    )
-    .map_err(e)?;
-    let quit = MenuItem::with_id(&app, "quit|", "Sair do taskdock", true, None::<&str>).map_err(e)?;
-    let menu = Menu::with_items(&app, &[&replace, &quit]).map_err(e)?;
+    hide_preview_now(&app);
+    let (cx, cy) = sys::cursor_pos();
+    let size = menu.outer_size().map_err(e)?;
+    let (w, h) = (size.width as i32, size.height as i32);
+    let mut x = cx;
+    let mon = window.current_monitor().ok().flatten();
+    if let Some(mon) = mon {
+        let right = mon.position().x + mon.size().width as i32;
+        x = x.min(right - w - 4).max(mon.position().x + 4);
+    }
+    // Barra embaixo: o menu abre para cima do cursor; barra em cima: para baixo.
+    let top = app.state::<Shared>().0.lock().unwrap().config.position == "top";
+    let y = if top { cy + 6 } else { cy - h - 6 };
+    menu.set_position(PhysicalPosition::new(x, y)).map_err(e)?;
+    menu.show().map_err(e)?;
+    let _ = menu.set_focus();
+    if let Ok(hwnd) = menu.hwnd() {
+        sys::activate(hwnd.0 as isize);
+    }
+    let _ = menu.emit("menu-open", ());
+    Ok(())
+}
 
-    let before = sys::foreground_hwnd();
-    menu.popup(window).map_err(e)?;
-    if before != 0 && sys::window_pid(before) != std::process::id() {
-        sys::activate(before);
+/// O menu perdeu o foco ou um item foi escolhido.
+#[tauri::command]
+fn hide_menu(app: AppHandle) {
+    if let Some(m) = app.get_webview_window("menu") {
+        let _ = m.hide();
+    }
+}
+
+/// Abre a janela de configuracoes, na aba `section` ("geral" ou "widgets").
+fn show_settings(app: &AppHandle, section: Option<String>) {
+    if let Some(w) = app.get_webview_window("settings") {
+        let _ = w.center();
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+        if let Ok(hwnd) = w.hwnd() {
+            sys::activate(hwnd.0 as isize);
+        }
+        let _ = w.emit("settings-section", section.unwrap_or_else(|| "geral".into()));
+    }
+}
+
+#[tauri::command]
+fn open_settings(app: AppHandle, section: Option<String>) {
+    hide_menu(app.clone());
+    show_settings(&app, section);
+}
+
+#[tauri::command]
+fn app_quit(app: AppHandle) {
+    app.exit(0);
+}
+
+/// Todas as configuracoes (o "abrir com o Windows" vem do registro, que e o que vale).
+#[tauri::command]
+fn get_settings(state: State<Shared>) -> serde_json::Value {
+    let mut cfg = state.0.lock().unwrap().config.clone();
+    cfg.launch_at_startup = startup::enabled();
+    serde_json::to_value(cfg).unwrap_or_default()
+}
+
+/// Muda uma configuracao e aplica na hora. `key` e o nome do campo no config.json;
+/// "location" recebe `{ latitude, longitude }` juntos.
+#[tauri::command]
+fn set_setting(app: AppHandle, key: String, value: serde_json::Value) -> Result<serde_json::Value, String> {
+    if key == "pinned" {
+        return Err("use o menu dos apps para fixar".into());
+    }
+    let shared = app.state::<Shared>();
+    let (old, new) = {
+        let mut st = shared.0.lock().unwrap();
+        let old = st.config.clone();
+        let mut v = serde_json::to_value(&st.config).map_err(|e| e.to_string())?;
+        if key == "display_choice" {
+            // "all" = todos os monitores; numero = um monitor so (0 = principal).
+            if value.as_str() == Some("all") {
+                v["all_displays"] = true.into();
+            } else {
+                let n = value.as_u64().ok_or("esperava \"all\" ou o numero do monitor")?;
+                v["display"] = n.into();
+                v["all_displays"] = false.into();
+            }
+        } else if key == "location" {
+            let lat = value.get("latitude").cloned().unwrap_or_default();
+            let lon = value.get("longitude").cloned().unwrap_or_default();
+            if lat.is_null() != lon.is_null() {
+                return Err("informe latitude e longitude".into());
+            }
+            v["latitude"] = lat;
+            v["longitude"] = lon;
+        } else {
+            let slot = v
+                .get_mut(&key)
+                .ok_or_else(|| format!("configuracao desconhecida: {key}"))?;
+            *slot = value;
+        }
+        let mut c: config::Config =
+            serde_json::from_value(v).map_err(|e| format!("valor invalido para {key}: {e}"))?;
+        c.sanitize();
+        st.config = c.clone();
+        config::save(&st.config_dir, &st.config);
+        (old, c)
+    };
+
+    if old.launch_at_startup != new.launch_at_startup && !startup::set(new.launch_at_startup) {
+        return Err("nao consegui mudar o \"abrir com o Windows\"".into());
+    }
+    if old.taskbar_mode != new.taskbar_mode {
+        taskbar::set_hide_native(new.taskbar_mode == "hidden");
+    }
+    if old.win_hotkeys != new.win_hotkeys {
+        hotkeys::set_enabled(new.win_hotkeys);
+    }
+    let display_changed = old.display != new.display || old.all_displays != new.all_displays;
+    if display_changed {
+        sync_dock_windows(&app);
+    }
+    if old.replace_taskbar != new.replace_taskbar {
+        apply_taskbar_mode(&app);
+    } else if old.position != new.position || display_changed || old.auto_hide != new.auto_hide {
+        place_dock(&app);
+    }
+    if old.auto_hide && !new.auto_hide {
+        set_hidden(&app, HIDE_AUTO, false);
+    }
+    if old.group_windows != new.group_windows {
+        refresh(&app);
+    }
+    if key == "location" {
+        let _ = app.emit("weather-config", ());
+    }
+    let out = serde_json::to_value(&new).unwrap_or_default();
+    let _ = app.emit("settings-changed", out.clone());
+    Ok(out)
+}
+
+/// A barra mudou de altura (tamanho, padding, distancia da borda).
+#[tauri::command]
+fn set_bar_height(app: AppHandle, height: f64) {
+    let h = height.clamp(20.0, 300.0);
+    let changed = {
+        let mut cur = BAR_HEIGHT.lock().unwrap();
+        let changed = (*cur - h).abs() > 0.5;
+        *cur = h;
+        changed
+    };
+    if changed {
+        place_dock(&app);
+    }
+}
+
+/// Ordem dos apps como aparecem na barra (para o Win+1...0).
+#[tauri::command]
+fn set_tile_order(keys: Vec<String>) {
+    *TILE_ORDER.lock().unwrap() = keys;
+}
+
+#[derive(Serialize)]
+struct MonitorInfo {
+    /// 1, 2... da esquerda para a direita (o mesmo numero do config "display").
+    index: u32,
+    name: String,
+    primary: bool,
+    width: u32,
+    height: u32,
+}
+
+#[tauri::command]
+fn get_monitors(app: AppHandle) -> Vec<MonitorInfo> {
+    let Some(w) = app.get_webview_window("dock") else {
+        return Vec::new();
+    };
+    let primary = w.primary_monitor().ok().flatten().map(|m| *m.position());
+    let mut mons = w.available_monitors().unwrap_or_default();
+    mons.sort_by_key(|m| (m.position().x, m.position().y));
+    mons.iter()
+        .enumerate()
+        .map(|(i, m)| MonitorInfo {
+            index: i as u32 + 1,
+            name: m.name().cloned().unwrap_or_default(),
+            primary: Some(*m.position()) == primary,
+            width: m.size().width,
+            height: m.size().height,
+        })
+        .collect()
+}
+
+// ---------------------------------------------------------------------------
+// Previa das janelas
+// ---------------------------------------------------------------------------
+
+/// Muda a cada abrir/fechar: um "esconder daqui a pouco" so vale se nada mudou.
+static PREVIEW_GEN: AtomicU64 = AtomicU64::new(0);
+/// O mouse esta em cima da previa?
+static PREVIEW_HOVER: AtomicBool = AtomicBool::new(false);
+
+#[derive(Serialize, Clone)]
+struct PreviewData {
+    key: String,
+    cells: Vec<preview::Cell>,
+}
+
+/// Mostra as miniaturas das janelas do app `key`. `x` = centro do item, em px CSS da
+/// janela da barra.
+#[tauri::command]
+fn show_preview(app: AppHandle, window: WebviewWindow, key: String, x: f64) -> Result<(), String> {
+    let (enabled, top, sources) = {
+        let st = app.state::<Shared>();
+        let st = st.0.lock().unwrap();
+        let sources: Vec<(isize, String)> = st
+            .windows
+            .get(&key)
+            .map(|v| {
+                v.iter()
+                    .map(|h| (*h, st.titles.get(h).cloned().unwrap_or_default()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        (st.config.window_previews, st.config.position == "top", sources)
+    };
+    if !enabled || sources.is_empty() || HIDE_MASK.load(Ordering::SeqCst) != 0 {
+        hide_preview_now(&app);
+        return Ok(());
+    }
+    let dock = window;
+    let Some(pw) = app.get_webview_window("preview") else {
+        return Ok(());
+    };
+    let e = |e: tauri::Error| e.to_string();
+    PREVIEW_GEN.fetch_add(1, Ordering::SeqCst);
+
+    let scale = dock.scale_factor().map_err(e)?;
+    let cells = preview::cells(&sources);
+    let (lw, lh) = preview::popup_size(cells.len());
+    let (w, h) = ((lw * scale).round() as i32, (lh * scale).round() as i32);
+    let pos = dock.outer_position().map_err(e)?;
+    let dock_h = dock.outer_size().map_err(e)?.height as i32;
+    let mut px = pos.x + (x * scale).round() as i32 - w / 2;
+    if let Ok(Some(mon)) = dock.current_monitor() {
+        let left = mon.position().x + 6;
+        let right = mon.position().x + mon.size().width as i32 - 6;
+        px = px.min(right - w).max(left);
+    }
+    let gap = (6.0 * scale).round() as i32;
+    let py = if top { pos.y + dock_h + gap } else { pos.y - h - gap };
+
+    pw.set_size(PhysicalSize::new(w as u32, h as u32)).map_err(e)?;
+    pw.set_position(PhysicalPosition::new(px, py)).map_err(e)?;
+    let _ = pw.emit(
+        "preview-data",
+        PreviewData {
+            key,
+            cells: cells.clone(),
+        },
+    );
+    pw.show().map_err(e)?;
+    if let Ok(hwnd) = pw.hwnd() {
+        preview::show(hwnd.0 as isize, &cells, scale);
     }
     Ok(())
+}
+
+fn hide_preview_now(app: &AppHandle) {
+    PREVIEW_GEN.fetch_add(1, Ordering::SeqCst);
+    PREVIEW_HOVER.store(false, Ordering::SeqCst);
+    preview::clear();
+    if let Some(pw) = app.get_webview_window("preview") {
+        let _ = pw.hide();
+    }
+}
+
+/// Esconde a previa daqui a pouco (da tempo de o mouse ir do item para a previa).
+#[tauri::command]
+fn hide_preview(app: AppHandle, now: Option<bool>) {
+    if now.unwrap_or(false) {
+        hide_preview_now(&app);
+        return;
+    }
+    let gen = PREVIEW_GEN.load(Ordering::SeqCst);
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(280));
+        if PREVIEW_GEN.load(Ordering::SeqCst) == gen && !PREVIEW_HOVER.load(Ordering::SeqCst) {
+            hide_preview_now(&app);
+        }
+    });
+}
+
+/// O mouse entrou/saiu da previa.
+#[tauri::command]
+fn preview_hover(app: AppHandle, inside: bool) {
+    PREVIEW_HOVER.store(inside, Ordering::SeqCst);
+    if !inside {
+        hide_preview(app, None);
+    }
+}
+
+/// Clique numa miniatura: traz a janela.
+#[tauri::command]
+fn preview_activate(app: AppHandle, hwnd: isize) {
+    hide_preview_now(&app);
+    sys::activate(hwnd);
+}
+
+/// Botao X de uma miniatura: fecha a janela.
+#[tauri::command]
+fn preview_close(app: AppHandle, hwnd: isize) {
+    hide_preview_now(&app);
+    sys::close(hwnd);
 }
 
 // ---------------------------------------------------------------------------
@@ -761,10 +1277,12 @@ static SHOWN: AtomicBool = AtomicBool::new(false);
 #[tauri::command]
 fn dock_ready(window: WebviewWindow) -> Result<(), String> {
     place(&window).map_err(|e| e.to_string())?;
-    // Mostra so na primeira vez (evita piscar com tamanho errado).
-    if !SHOWN.swap(true, Ordering::SeqCst) {
+    // So mostra depois de desenhar (evita piscar com tamanho errado), e nao se a barra
+    // estiver escondida agora (tela cheia, ocultar automaticamente).
+    if HIDE_MASK.load(Ordering::SeqCst) == 0 && !window.is_visible().unwrap_or(false) {
         window.show().map_err(|e| e.to_string())?;
     }
+    SHOWN.store(true, Ordering::SeqCst);
     Ok(())
 }
 
@@ -816,15 +1334,67 @@ fn handle_menu(app: &AppHandle, id: &str) {
         }
         "toggle" => toggle_dock(app),
         "replace" => {
-            {
+            let cfg = {
                 let mut st = shared.0.lock().unwrap();
                 st.config.replace_taskbar = !st.config.replace_taskbar;
                 config::save(&st.config_dir, &st.config);
-            }
+                st.config.clone()
+            };
             apply_taskbar_mode(app);
+            let _ = app.emit("settings-changed", cfg);
         }
+        "settings" => show_settings(app, None),
         "quit" => app.exit(0),
         _ => {}
+    }
+}
+
+/// Win+1...0: o N-esimo app da barra (como clicar nele). Win+T: o proximo app aberto.
+fn on_hotkey(app: &AppHandle, h: hotkeys::Hotkey) {
+    let order = {
+        let o = TILE_ORDER.lock().unwrap().clone();
+        if o.is_empty() {
+            app.state::<Shared>().0.lock().unwrap().tiles.iter().map(|t| t.key.clone()).collect()
+        } else {
+            o
+        }
+    };
+    match h {
+        hotkeys::Hotkey::Nth(i) => {
+            if let Some(key) = order.get(i) {
+                click_tile(app, key);
+            }
+        }
+        hotkeys::Hotkey::Cycle => {
+            let (running, active): (Vec<String>, Option<String>) = {
+                let shared = app.state::<Shared>();
+                let st = shared.0.lock().unwrap();
+                let running = order
+                    .iter()
+                    .filter(|k| st.tiles.iter().any(|t| &t.key == *k && t.running))
+                    .cloned()
+                    .collect();
+                (running, st.tiles.iter().find(|t| t.active).map(|t| t.key.clone()))
+            };
+            if running.is_empty() {
+                return;
+            }
+            let next = match active.and_then(|a| running.iter().position(|k| *k == a)) {
+                Some(i) => (i + 1) % running.len(),
+                None => 0,
+            };
+            let top = app
+                .state::<Shared>()
+                .0
+                .lock()
+                .unwrap()
+                .windows
+                .get(&running[next])
+                .and_then(|v| v.first().copied());
+            if let Some(h) = top {
+                sys::activate(h);
+            }
+        }
     }
 }
 
@@ -861,7 +1431,7 @@ fn main() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(w) = app.get_webview_window("dock") {
+            for w in docks(app) {
                 let _ = w.show();
             }
         }))
@@ -869,12 +1439,25 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_tiles, get_icon, tile_click, tile_menu, dock_menu, dock_ready, start_pressed,
             start_click, get_extras, audio_toggle, set_volume, media_control, set_brightness,
-            radio_toggle, shell_action, get_location
+            radio_toggle, shell_action, get_location, hide_menu, open_settings, app_quit,
+            get_settings, set_setting, set_bar_height, set_tile_order, get_monitors,
+            show_preview, hide_preview, preview_hover, preview_activate, preview_close
         ])
+        .on_window_event(|window, event| {
+            // Fechar a janela de configuracoes so a esconde (ela e reaproveitada).
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "settings" {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
         .setup(|app| {
             let config_dir = config::config_dir();
             let config = config::load(&config_dir);
             let replace = config.replace_taskbar;
+            taskbar::set_hide_native(config.taskbar_mode == "hidden");
+            hotkeys::set_enabled(config.win_hotkeys);
             app.manage(Shared(Mutex::new(Inner {
                 config_dir,
                 config,
@@ -892,8 +1475,9 @@ fn main() {
                 replace,
                 None::<&str>,
             )?;
+            let settings = MenuItem::with_id(app, "settings|", "Configurações", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit|", "Sair", true, None::<&str>)?;
-            let tray_menu = Menu::with_items(app, &[&toggle, &replace_item, &quit])?;
+            let tray_menu = Menu::with_items(app, &[&toggle, &settings, &replace_item, &quit])?;
             let mut tray = TrayIconBuilder::new().tooltip("taskdock").menu(&tray_menu);
             if let Some(icon) = app.default_window_icon() {
                 tray = tray.icon(icon.clone());
@@ -909,21 +1493,43 @@ fn main() {
             // Esconde a barra nativa (se configurado) e posiciona o dock.
             apply_taskbar_mode(app.handle());
 
-            // Laco que acompanha as janelas abertas.
+            // Win+1...0 e Win+T.
             let handle = app.handle().clone();
-            std::thread::spawn(move || loop {
-                refresh(&handle);
-                if SHOWN.load(Ordering::SeqCst) {
-                    auto_hide_fullscreen(&handle);
+            hotkeys::start(move |h| on_hotkey(&handle, h));
+
+            // Laco que acompanha as janelas abertas (300 ms) e o "ocultar automaticamente"
+            // (100 ms, para a borda da tela responder rapido).
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                let mut tick: u32 = 0;
+                loop {
+                    let (fs_on, auto_on) = {
+                        let st = handle.state::<Shared>();
+                        let c = &st.0.lock().unwrap().config;
+                        (c.hide_in_fullscreen, c.auto_hide)
+                    };
+                    if SHOWN.load(Ordering::SeqCst) {
+                        auto_hide_tick(&handle, auto_on);
+                    }
+                    if tick % 3 == 0 {
+                        refresh(&handle);
+                        if SHOWN.load(Ordering::SeqCst) {
+                            auto_hide_fullscreen(&handle, fs_on);
+                        }
+                        if sys::start_menu_open() {
+                            *START_SEEN.lock().unwrap() = Some(Instant::now());
+                        }
+                        if REPLACE.load(Ordering::SeqCst) {
+                            taskbar::enforce();
+                        }
+                        keep_in_place(&handle);
+                    }
+                    if tick % 30 == 0 {
+                        sync_dock_windows(&handle);
+                    }
+                    tick = tick.wrapping_add(1);
+                    std::thread::sleep(Duration::from_millis(100));
                 }
-                if sys::start_menu_open() {
-                    *START_SEEN.lock().unwrap() = Some(Instant::now());
-                }
-                if REPLACE.load(Ordering::SeqCst) {
-                    taskbar::enforce();
-                    keep_in_place(&handle);
-                }
-                std::thread::sleep(Duration::from_millis(300));
             });
 
             // Laco dos widgets de sistema (audio, midia, brilho, radios).
@@ -969,8 +1575,10 @@ fn main() {
         .run(|app, event| {
             // Saida normal (menu "Sair"): devolve a barra de tarefas do Windows.
             if let RunEvent::Exit = event {
-                if let Some(Ok(hwnd)) = app.get_webview_window("dock").map(|w| w.hwnd()) {
-                    taskbar::unreserve(hwnd.0 as isize);
+                for w in docks(app) {
+                    if let Ok(hwnd) = w.hwnd() {
+                        taskbar::unreserve(hwnd.0 as isize);
+                    }
                 }
                 taskbar::release_if_engaged(&config::config_dir());
             }

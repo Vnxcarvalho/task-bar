@@ -27,6 +27,323 @@ startEl.addEventListener("mousedown", (e) => {
 startEl.addEventListener("click", () => invoke("start_click"));
 
 // ---------------------------------------------------------------------------
+// Arrastar e soltar: qualquer item da barra (Iniciar, widgets e apps) pode ir para
+// qualquer lugar. A barra tem tres zonas (esquerda, apps, direita) que so definem a
+// ordem - na tela os itens ficam todos colados. A ordem de cada zona fica salva como
+// lista de ids. Widgets usam o id do elemento; apps, "app:<chave>".
+// ---------------------------------------------------------------------------
+
+const zones = {
+  left: document.querySelector(".group.left"),
+  tiles: tilesEl,
+  right: document.querySelector(".group.right"),
+};
+const LAYOUT_KEY = "barLayout";
+
+// O raio comeca depois do microfone/fone, como no print original.
+zones.left.appendChild(startEl);
+
+// Widgets fixos (tudo o que ja esta nas zonas no HTML) e sua zona original.
+const widgets = new Map(); // id -> elemento
+const widgetHome = new Map(); // id -> zona padrao
+for (const [zone, el] of Object.entries(zones)) {
+  for (const child of el.children) {
+    child.dataset.id = child.id;
+    widgets.set(child.id, child);
+    widgetHome.set(child.id, zone);
+  }
+}
+
+let layout = loadLayout();
+
+// Widgets que o usuario escondeu (aba "Widgets" das configuracoes).
+const HIDDEN_KEY = "hiddenWidgets";
+
+function applyHiddenWidgets() {
+  let hidden = [];
+  try {
+    hidden = JSON.parse(localStorage.getItem(HIDDEN_KEY)) || [];
+  } catch {}
+  for (const [id, el] of widgets) el.classList.toggle("user-hidden", hidden.includes(id));
+}
+applyHiddenWidgets();
+let drag = null;
+let suppressClick = false;
+
+// ---------------------------------------------------------------------------
+// Configuracoes (janela de configuracoes -> config.json -> evento "settings-changed")
+// ---------------------------------------------------------------------------
+
+let cfg = {
+  size: 100,
+  spacing: 4,
+  padding: 5,
+  radius: 14,
+  edge_distance: 0,
+  full_width: true,
+  names_on_hover: true,
+  window_previews: true,
+  start_button: true,
+  app_cards: true,
+  app_badges: true,
+  icon_size: "large",
+  indicator: "dot",
+  magnification: false,
+  lock_dock: false,
+  clock_24h: true,
+  position: "bottom",
+};
+
+function applySettings(next) {
+  cfg = { ...cfg, ...next };
+  const root = document.documentElement.style;
+  root.setProperty("--zoom", String(cfg.size / 100));
+  root.setProperty("--gap", `${cfg.spacing}px`);
+  root.setProperty("--pad", `${cfg.padding}px`);
+  root.setProperty("--radius", `${cfg.radius}px`);
+  root.setProperty("--edge", `${cfg.edge_distance}px`);
+
+  const b = document.body.classList;
+  b.toggle("pos-top", cfg.position === "top");
+  b.toggle("compact", !cfg.full_width);
+  b.toggle("no-cards", !cfg.app_cards);
+  b.toggle("no-badges", !cfg.app_badges);
+  b.toggle("magnify", cfg.magnification);
+  b.toggle("locked", cfg.lock_dock);
+  for (const s of ["small", "medium", "large"]) b.toggle(`icons-${s}`, cfg.icon_size === s);
+  for (const s of ["dot", "large", "line"]) b.toggle(`ind-${s}`, cfg.indicator === s);
+  startEl.classList.toggle("setting-hidden", !cfg.start_button);
+
+  // Nomes ao passar o mouse: o tooltip dos apps.
+  for (const t of tiles) {
+    const el = els.get(t.key);
+    if (el) el.title = cfg.names_on_hover ? t.tip : "";
+  }
+  if (!cfg.magnification) resetMagnify();
+  renderClock();
+  requestAnimationFrame(reportHeight);
+}
+
+/** Avisa o backend da altura da janela (barra + distancia da borda). */
+let lastHeight = 0;
+function reportHeight() {
+  const h = Math.ceil(bar.getBoundingClientRect().height + cfg.edge_distance);
+  if (h && h !== lastHeight) {
+    lastHeight = h;
+    invoke("set_bar_height", { height: h });
+  }
+}
+
+/** Ordem dos apps como aparecem na barra (o Win+1...0 usa). */
+function sendTileOrder() {
+  const keys = Object.values(zones)
+    .flatMap((z) => [...z.children])
+    .filter((c) => c.classList.contains("tile"))
+    .map((c) => c.dataset.key);
+  invoke("set_tile_order", { keys });
+}
+
+function loadLayout() {
+  try {
+    const v = JSON.parse(localStorage.getItem(LAYOUT_KEY));
+    if (v && Array.isArray(v.left) && Array.isArray(v.tiles) && Array.isArray(v.right)) return v;
+  } catch {}
+  return null; // sem layout salvo: ordem do HTML e dos apps como vem do backend
+}
+
+function saveLayout() {
+  const ids = (z) => [...z.children].map((c) => c.dataset.id).filter(Boolean);
+  // Mantem apps que estao fechados agora, para voltarem ao mesmo lugar quando abrirem.
+  const present = new Set(Object.values(zones).flatMap(ids));
+  const keepClosed = (zone) =>
+    (layout?.[zone] || []).filter((id) => id.startsWith("app:") && !id.startsWith("app:win:") && !present.has(id));
+  layout = {};
+  for (const [zone, el] of Object.entries(zones)) {
+    // Fechados vao para o fim da zona em que estavam (a posicao exata nao da para saber).
+    layout[zone] = [...ids(el), ...keepClosed(zone)];
+  }
+  localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
+}
+
+/** Coloca cada item na zona e na ordem salvas. Itens novos: widgets na zona padrao,
+ *  apps no fim da zona de apps (na ordem do backend). */
+function arrange(appEls) {
+  const all = new Map([...widgets, ...appEls.map((el) => [el.dataset.id, el])]);
+  const placed = new Set();
+  const order = { left: [], tiles: [], right: [] };
+  if (layout) {
+    for (const zone of Object.keys(order)) {
+      for (const id of layout[zone]) {
+        if (all.has(id) && !placed.has(id)) {
+          order[zone].push(all.get(id));
+          placed.add(id);
+        }
+      }
+    }
+  }
+  for (const [id, el] of widgets) {
+    if (!placed.has(id)) order[widgetHome.get(id)].push(el);
+  }
+  for (const el of appEls) {
+    if (!placed.has(el.dataset.id)) order.tiles.push(el);
+  }
+  for (const [zone, list] of Object.entries(order)) {
+    const z = zones[zone];
+    list.forEach((el, i) => {
+      if (z.children[i] !== el) z.insertBefore(el, z.children[i] || null);
+    });
+  }
+  sendTileOrder();
+}
+
+/** Item arrastavel sob o ponteiro (filho direto de uma zona). */
+function itemAt(target) {
+  for (let el = target; el && el !== bar; el = el.parentElement) {
+    if (el.parentElement && zoneOfEl(el.parentElement)) return el;
+  }
+  return null;
+}
+
+function zoneOfEl(el) {
+  return Object.keys(zones).find((k) => zones[k] === el);
+}
+
+/** Itens visiveis de todas as zonas, menos o que esta sendo arrastado. */
+function dropCandidates() {
+  return Object.values(zones)
+    .flatMap((z) => [...z.children])
+    .filter((c) => c !== drag?.el && c.getBoundingClientRect().width > 0);
+}
+
+/** Anima (FLIP) os itens da barra de onde estavam para onde `mutate` os deixou. */
+function flip(mutate) {
+  const items = dropCandidates();
+  const before = new Map(items.map((el) => [el, el.getBoundingClientRect().left]));
+  mutate();
+  for (const el of items) {
+    const dx = before.get(el) - el.getBoundingClientRect().left;
+    if (Math.abs(dx) < 0.5) continue;
+    el.style.transition = "none";
+    el.style.transform = `translateX(${dx}px)`;
+    requestAnimationFrame(() => {
+      el.style.transition = "transform 0.18s ease";
+      el.style.transform = "";
+      clearTimeout(el._flipTimer);
+      el._flipTimer = setTimeout(() => (el.style.transition = ""), 200);
+    });
+  }
+}
+
+/** Move o item arrastado para o vao mais perto de `x`. */
+function moveDragTo(x) {
+  const el = drag.el;
+  let best = null;
+  let bestRect = null;
+  let bestD = Infinity;
+  for (const c of dropCandidates()) {
+    const r = c.getBoundingClientRect();
+    const d = Math.abs(x - (r.left + r.width / 2));
+    if (d < bestD) {
+      best = c;
+      bestRect = r;
+      bestD = d;
+    }
+  }
+  if (!best) return;
+  const parent = best.parentElement;
+  const ref = x < bestRect.left + bestRect.width / 2 ? best : best.nextElementSibling;
+  if (ref === el || (el.parentElement === parent && el.nextElementSibling === ref)) return;
+  flip(() => parent.insertBefore(el, ref));
+}
+
+/** Faz o item seguir o cursor a partir de onde ele esta no layout. */
+function followPointer(x) {
+  const el = drag.el;
+  el.style.transform = "none";
+  const left = el.getBoundingClientRect().left;
+  el.style.transform = `translateX(${x - drag.grab - left}px) scale(1.06)`;
+}
+
+bar.addEventListener("pointerdown", (e) => {
+  hidePreview(true);
+  if (cfg.lock_dock) return; // "Travar a barra"
+  if (e.button !== 0 || e.target.closest(".slider")) return; // o slider de brilho tem arrasto proprio
+  const el = itemAt(e.target);
+  if (!el) return;
+  drag = { el, id: e.pointerId, x: e.clientX, grab: e.clientX - el.getBoundingClientRect().left, active: false };
+});
+
+window.addEventListener("pointermove", (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  if (!drag.active) {
+    if (Math.abs(e.clientX - drag.x) < 6) return; // ainda e um clique
+    drag.active = true;
+    drag.el.setPointerCapture(e.pointerId);
+    drag.el.classList.add("dragging");
+    bar.classList.add("arranging");
+  }
+  moveDragTo(e.clientX);
+  followPointer(e.clientX);
+});
+
+function endDrag(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const { el, active } = drag;
+  drag = null;
+  if (!active) return;
+  // O clique que vem logo apos soltar nao deve acionar o item.
+  suppressClick = true;
+  setTimeout(() => (suppressClick = false), 300);
+  el.classList.remove("dragging");
+  bar.classList.remove("arranging");
+  el.classList.add("dropping");
+  el.style.transform = "";
+  setTimeout(() => el.classList.remove("dropping"), 220);
+  saveLayout();
+  sendTileOrder();
+}
+
+window.addEventListener("pointerup", endDrag);
+window.addEventListener("pointercancel", endDrag);
+window.addEventListener(
+  "click",
+  (e) => {
+    if (!suppressClick) return;
+    suppressClick = false;
+    e.stopPropagation();
+    e.preventDefault();
+  },
+  true,
+);
+
+// ---------------------------------------------------------------------------
+// Ampliacao: os icones perto do cursor crescem (como no Dock do macOS)
+// ---------------------------------------------------------------------------
+
+const MAG_MAX = 0.3; // +30% no icone sob o cursor
+const MAG_RANGE = 110; // px ate onde o efeito chega
+
+function resetMagnify() {
+  for (const el of els.values()) {
+    const icon = el.querySelector(".icon, .fallback");
+    if (icon) icon.style.transform = "";
+  }
+}
+
+bar.addEventListener("mousemove", (e) => {
+  if (!cfg.magnification || drag?.active) return;
+  for (const el of els.values()) {
+    const icon = el.querySelector(".icon, .fallback");
+    if (!icon) continue;
+    const r = el.getBoundingClientRect();
+    const d = Math.abs(e.clientX - (r.left + r.width / 2));
+    const s = 1 + MAG_MAX * Math.max(0, 1 - d / MAG_RANGE);
+    icon.style.transform = s > 1.001 ? `scale(${s.toFixed(3)})` : "";
+  }
+});
+bar.addEventListener("mouseleave", resetMagnify);
+
+// ---------------------------------------------------------------------------
 // Icones (cache por executavel)
 // ---------------------------------------------------------------------------
 
@@ -79,6 +396,7 @@ function createTile(t) {
   const el = document.createElement("div");
   el.className = "tile";
   el.dataset.key = t.key;
+  el.dataset.id = `app:${t.key}`;
 
   const fb = document.createElement("div");
   fb.className = "fallback";
@@ -96,15 +414,41 @@ function createTile(t) {
   el.addEventListener("click", () => invoke("tile_click", { key: el.dataset.key }));
   el.addEventListener("contextmenu", (e) => {
     e.preventDefault();
+    hidePreview(true);
     invoke("tile_menu", { key: el.dataset.key });
   });
+  // Previa das janelas: depois de um instante com o mouse em cima de um app aberto.
+  el.addEventListener("mouseenter", () => {
+    clearTimeout(previewTimer);
+    if (!cfg.window_previews || drag?.active || !el.classList.contains("running")) return;
+    previewTimer = setTimeout(() => {
+      const r = el.getBoundingClientRect();
+      invoke("show_preview", { key: el.dataset.key, x: r.left + r.width / 2 });
+    }, previewOpen ? 60 : 450);
+    previewOpen = true;
+  });
+  el.addEventListener("mouseleave", () => {
+    clearTimeout(previewTimer);
+    hidePreview(false);
+  });
   return el;
+}
+
+let previewTimer = null;
+let previewOpen = false; // ja tem uma previa aberta? (passar para o vizinho e instantaneo)
+let previewCloseTimer = null;
+
+function hidePreview(now) {
+  clearTimeout(previewTimer);
+  invoke("hide_preview", { now: !!now });
+  clearTimeout(previewCloseTimer);
+  previewCloseTimer = setTimeout(() => (previewOpen = false), now ? 0 : 400);
 }
 
 function updateTile(el, t) {
   el.classList.toggle("running", t.running);
   el.classList.toggle("active", t.active);
-  el.title = t.tip;
+  el.title = cfg.names_on_hover ? t.tip : "";
 
   const badge = el.querySelector(".badge");
   badge.hidden = t.count < 2;
@@ -122,7 +466,7 @@ function updateTile(el, t) {
 function renderTiles(list) {
   tiles = list;
   const seen = new Set();
-  list.forEach((t, i) => {
+  const appEls = list.map((t) => {
     let el = els.get(t.key);
     if (!el) {
       el = createTile(t);
@@ -130,15 +474,20 @@ function renderTiles(list) {
     }
     updateTile(el, t);
     seen.add(t.key);
-    if (tilesEl.children[i] !== el) {
-      tilesEl.insertBefore(el, tilesEl.children[i] || null);
-    }
+    return el;
   });
   for (const [key, el] of els) {
     if (!seen.has(key)) {
+      if (drag?.el === el) drag = null;
       el.remove();
       els.delete(key);
     }
+  }
+  // Durante um arrasto nao reorganiza (so atualiza estados); apps novos entram no fim.
+  if (drag?.active) {
+    for (const el of appEls) if (!el.isConnected) tilesEl.appendChild(el);
+  } else {
+    arrange(appEls);
   }
   renderFocus();
 }
@@ -474,7 +823,11 @@ function renderClock() {
   $("clock-wday").textContent = now.toLocaleDateString([], { weekday: "long" }).toUpperCase();
   const month = now.toLocaleDateString([], { month: "short" }).replace(".", "");
   $("clock-day").textContent = `${now.getDate()} ${month.charAt(0).toUpperCase()}${month.slice(1)}`;
-  $("clock-time").textContent = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  $("clock-time").textContent = now.toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: !cfg.clock_24h,
+  });
   $("clock").title = now.toLocaleDateString([], { dateStyle: "full" });
 }
 
@@ -531,24 +884,39 @@ async function start() {
   await listen("tiles", (e) => renderTiles(e.payload));
   await listen("stats", (e) => renderStats(e.payload));
   await listen("extras", (e) => renderExtras(e.payload));
-  // App em tela cheia: desce a barra (true) ou sobe de volta (false).
-  await listen("fullscreen", (e) => {
+  // Mudancas feitas na janela de configuracoes.
+  await listen("widgets-changed", applyHiddenWidgets);
+  await listen("reset-layout", () => {
+    localStorage.removeItem(LAYOUT_KEY);
+    layout = null;
+    arrange(tiles.map((t) => els.get(t.key)).filter(Boolean));
+  });
+  await listen("weather-config", () => {
+    geo = null;
+    $("weather").hidden = true;
+    updateWeather();
+  });
+  await listen("settings-changed", (e) => applySettings(e.payload));
+  // Tela cheia ou "ocultar automaticamente": a barra sai da tela (true) ou volta (false).
+  await listen("bar-hidden", (e) => {
     if (e.payload) {
-      bar.classList.add("slid-down");
+      bar.classList.add("slid-out");
     } else {
-      // Garante um quadro com a barra la embaixo antes de subir (a janela acabou de reaparecer).
-      requestAnimationFrame(() => requestAnimationFrame(() => bar.classList.remove("slid-down")));
+      // Garante um quadro com a barra fora da tela antes de entrar (a janela acabou de reaparecer).
+      requestAnimationFrame(() => requestAnimationFrame(() => bar.classList.remove("slid-out")));
     }
   });
 
-  renderClock();
+  applySettings(await invoke("get_settings"));
   setInterval(renderClock, 5000);
+  new ResizeObserver(reportHeight).observe(bar);
 
   renderTiles(await invoke("get_tiles"));
   const x = await invoke("get_extras");
   if (x) renderExtras(x);
   else renderMedia(null);
 
+  reportHeight();
   await invoke("dock_ready");
 
   updateWeather();
