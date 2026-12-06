@@ -104,6 +104,18 @@
         ],
         "displayLanguageSelector": false
       }
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQ5MTUxODM3MEZFQzlCRDUKUldUVm0rd1BOeGdWU2VvS2NrRXBQRWR2bnkxZ01BbkpoYVpyOEExK21YSkxYYUk2aUhRQzhpcDUK",
+      "endpoints": [
+        "https://github.com/Vnxcarvalho/task-bar/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }

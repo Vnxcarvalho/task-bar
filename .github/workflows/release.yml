@@ -1,0 +1,107 @@
+# Publica uma versao nova: ao enviar uma tag "v*" (ex.: v0.2.0), compila no Windows, cria a
+# release no GitHub com o instalador, a versao portatil e o latest.json que o atualizador
+# do app consulta. Para soltar uma versao use `npm run release -- <versao> "<notas>"`.
+#
+# Secrets necessarios (Settings > Secrets and variables > Actions):
+#   TAURI_SIGNING_PRIVATE_KEY           conteudo de ~/.tauri/taskdock.key
+#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  senha dessa chave
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag já existente para (re)publicar, ex.: v0.2.0"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Conferir versão (tag x tauri.conf.json)
+        shell: bash
+        run: |
+          conf=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          echo "VERSION=$conf" >> "$GITHUB_ENV"
+          if [ "v$conf" != "$TAG" ]; then
+            echo "::error::A tag $TAG não bate com a versão $conf do tauri.conf.json"
+            exit 1
+          fi
+
+      - name: Notas da versão (mensagem da tag)
+        shell: bash
+        run: |
+          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+          notes=$(git tag -l --format='%(contents)' "$TAG" | sed '/^-----BEGIN PGP/,$d')
+          if [ -z "$(echo "$notes" | tr -d '[:space:]')" ] || [ "$notes" = "$(git log -1 --format=%B "$TAG")" ]; then
+            notes="Versão $VERSION do taskdock."
+          fi
+          {
+            echo "$notes"
+            echo
+            echo "## Como instalar"
+            echo
+            echo "- **\`taskdock_${VERSION}_x64-setup.exe\`** (recomendado): instala para o seu usuário, sem pedir administrador."
+            echo "- **\`taskdock_${VERSION}_x64_portable.exe\`**: roda sem instalar."
+            echo
+            echo "Quem já tem o taskdock instalado recebe o aviso de atualização na própria barra."
+            echo
+            echo "> O Windows SmartScreen pode avisar porque o executável não tem assinatura digital. Clique em **Mais informações → Executar assim mesmo**."
+          } > "$RUNNER_TEMP/notes.md"
+          {
+            echo "NOTES<<__EOF__"
+            echo "$notes"
+            echo "__EOF__"
+          } >> "$GITHUB_ENV"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - run: npm ci
+
+      - name: Compilar, assinar e publicar
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ env.TAG }}
+          releaseName: taskdock ${{ env.VERSION }}
+          # Vai para o latest.json: e o texto que o app mostra no aviso de atualizacao.
+          releaseBody: ${{ env.NOTES }}
+          releaseDraft: false
+          prerelease: false
+          includeUpdaterJson: true
+
+      - name: Notas completas e versão portátil
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+          cp src-tauri/target/release/taskdock.exe "taskdock_${VERSION}_x64_portable.exe"
+          gh release upload "$TAG" "taskdock_${VERSION}_x64_portable.exe" --clobber

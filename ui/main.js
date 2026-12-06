@@ -892,6 +892,21 @@ async function invokeReady(cmd, args) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Atualizacao: aviso na barra; o clique abre as configuracoes na parte "Atualizacoes"
+// ---------------------------------------------------------------------------
+
+const updatePill = $("update-pill");
+
+function showUpdate(info) {
+  if (!info) return;
+  updatePill.hidden = false;
+  $("update-text").textContent = `Atualizar para ${info.version}`;
+  updatePill.title = `Versão ${info.version} disponível (você tem a ${info.current})`;
+}
+
+updatePill.addEventListener("click", () => invoke("open_settings", { section: "atualizacoes" }));
+
 async function start() {
   // Primeiro escuta, depois pede o estado atual (evita perder o primeiro evento).
   await listen("tiles", (e) => renderTiles(e.payload));
@@ -910,6 +925,7 @@ async function start() {
     updateWeather();
   });
   await listen("settings-changed", (e) => applySettings(e.payload));
+  await listen("update-available", (e) => showUpdate(e.payload));
   // Tela cheia ou "ocultar automaticamente": a barra sai da tela (true) ou volta (false).
   await listen("bar-hidden", (e) => {
     if (e.payload) {
@@ -929,6 +945,7 @@ async function start() {
   if (x) renderExtras(x);
   else renderMedia(null);
 
+  showUpdate((await invokeReady("get_update")).update);
   reportHeight();
   await invoke("dock_ready");
 

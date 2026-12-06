@@ -7,6 +7,7 @@ mod preview;
 mod startup;
 mod sys;
 mod taskbar;
+mod update;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -883,6 +884,38 @@ fn open_settings(app: AppHandle, section: Option<String>) {
     show_settings(&app, section);
 }
 
+/// Antes de fechar (sair, ou o instalador de uma atualizacao): tira as faixas reservadas e
+/// devolve a barra de tarefas do Windows.
+fn exit_cleanup(app: &AppHandle) {
+    for w in docks(app) {
+        if let Ok(hwnd) = w.hwnd() {
+            taskbar::unreserve(hwnd.0 as isize);
+        }
+    }
+    taskbar::release_if_engaged(&config::config_dir());
+}
+
+/// Versao instalada e atualizacao encontrada (se houver).
+#[tauri::command]
+fn get_update() -> serde_json::Value {
+    serde_json::json!({
+        "current": env!("CARGO_PKG_VERSION"),
+        "update": update::pending(),
+    })
+}
+
+/// "Procurar atualizacoes" nas configuracoes.
+#[tauri::command]
+async fn check_update(app: AppHandle) -> Result<Option<update::Info>, String> {
+    update::check(&app).await
+}
+
+/// Baixa e instala; o app fecha e a versao nova abre sozinha.
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<(), String> {
+    update::install(&app).await
+}
+
 #[tauri::command]
 fn app_quit(app: AppHandle) {
     app.exit(0);
@@ -1435,13 +1468,15 @@ fn main() {
                 let _ = w.show();
             }
         }))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .on_menu_event(|app, event| handle_menu(app, event.id().as_ref()))
         .invoke_handler(tauri::generate_handler![
             get_tiles, get_icon, tile_click, tile_menu, dock_menu, dock_ready, start_pressed,
             start_click, get_extras, audio_toggle, set_volume, media_control, set_brightness,
             radio_toggle, shell_action, get_location, hide_menu, open_settings, app_quit,
             get_settings, set_setting, set_bar_height, set_tile_order, get_monitors,
-            show_preview, hide_preview, preview_hover, preview_activate, preview_close
+            show_preview, hide_preview, preview_hover, preview_activate, preview_close,
+            get_update, check_update, install_update
         ])
         .on_window_event(|window, event| {
             // Fechar a janela de configuracoes so a esconde (ela e reaproveitada).
@@ -1536,6 +1571,9 @@ fn main() {
             let handle = app.handle().clone();
             std::thread::spawn(move || extras_loop(handle));
 
+            // Procura atualizacoes no GitHub (logo depois de abrir e a cada poucas horas).
+            update::spawn_checker(app.handle().clone());
+
             // Laco das estatisticas (CPU, RAM, bateria, memoria por app).
             let handle = app.handle().clone();
             std::thread::spawn(move || {
@@ -1575,12 +1613,7 @@ fn main() {
         .run(|app, event| {
             // Saida normal (menu "Sair"): devolve a barra de tarefas do Windows.
             if let RunEvent::Exit = event {
-                for w in docks(app) {
-                    if let Ok(hwnd) = w.hwnd() {
-                        taskbar::unreserve(hwnd.0 as isize);
-                    }
-                }
-                taskbar::release_if_engaged(&config::config_dir());
+                exit_cleanup(app);
             }
         });
 }

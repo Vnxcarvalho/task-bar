@@ -22,6 +22,16 @@ instalador baixa se faltar).
 > Windows pode mostrar "O Windows protegeu o computador". Clique em **Mais informações →
 > Executar assim mesmo**. O código-fonte completo está neste repositório.
 
+## Atualizações
+
+O taskdock procura versões novas sozinho (ao abrir e a cada 6 horas). Quando sai uma,
+aparece o botão **Atualizar** na barra: clique para ver as novidades e em **Baixar e
+instalar**. Ele fecha, atualiza e abre de novo. Também dá para procurar na hora em
+Configurações → **Sobre**.
+
+As atualizações são assinadas digitalmente: o app só instala pacotes publicados por este
+repositório.
+
 ## Recursos
 
 - **Apps**: janelas abertas (agrupadas por programa ou uma por janela), apps fixados,
@@ -85,6 +95,25 @@ npm run build      # gera o .exe e o instalador em src-tauri\target\release\
 Feche o taskdock antes de rodar de novo: com ele aberto, o `taskdock.exe` fica travado e
 a compilação falha com "Acesso negado".
 
+## Publicar uma versão nova
+
+O GitHub Actions ([`release.yml`](.github/workflows/release.yml)) compila, assina e publica
+a release sempre que chega uma tag `v*`. Para soltar uma versão:
+
+```powershell
+npm run release -- 0.2.0 "- Novidade 1\n- Correção 2"
+```
+
+O script atualiza o número da versão, faz o commit, cria a tag com as notas e envia. Em
+poucos minutos a release aparece com o instalador, a versão portátil e o `latest.json`, e
+quem já tem o app recebe o aviso.
+
+Configuração única: o workflow precisa dos *secrets* `TAURI_SIGNING_PRIVATE_KEY` (o
+conteúdo da chave privada) e `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` em **Settings →
+Secrets and variables → Actions**. A chave pública fica em `tauri.conf.json`. Guarde a
+chave privada com cuidado: sem ela não dá para publicar atualizações que os apps
+instalados aceitem.
+
 ## Estrutura
 
 ```
@@ -101,6 +130,7 @@ src-tauri/
   src/preview.rs        miniaturas DWM das janelas
   src/hotkeys.rs        Win+1…0 e Win+T (hook de teclado)
   src/startup.rs        abrir com o Windows
+  src/update.rs         procurar, baixar e instalar atualizações
   src/config.rs         config.json
 ```
 

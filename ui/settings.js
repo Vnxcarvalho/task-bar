@@ -302,7 +302,8 @@ async function reload() {
 }
 
 listen("settings-section", (e) => {
-  showTab(e.payload === "widgets" ? "widgets" : "geral");
+  const tab = { widgets: "widgets", atualizacoes: "sobre", sobre: "sobre" }[e.payload] || "geral";
+  showTab(tab);
   reload();
 });
 listen("settings-changed", (e) => {
@@ -312,3 +313,85 @@ listen("settings-changed", (e) => {
 
 showTab("geral");
 reload();
+
+// ---------------------------------------------------------------------------
+// Aba Sobre: versao e atualizacoes
+// ---------------------------------------------------------------------------
+
+/** Notas da release em texto simples (tira a marcacao mais comum do Markdown). */
+function plainNotes(md) {
+  return (md || "")
+    .replace(/\r/g, "")
+    .replace(/^#+\s*/gm, "")
+    .replace(/\*\*(.+?)\*\*/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/^>\s?/gm, "")
+    .replace(/^\s*[-*]\s+/gm, "• ")
+    .trim();
+}
+
+function showUpdateInfo(u) {
+  $("upd-box").hidden = !u;
+  $("tab-dot").hidden = !u;
+  if (!u) return;
+  $("upd-version").textContent = u.version;
+  $("upd-notes").textContent = plainNotes(u.notes);
+}
+
+async function loadUpdate() {
+  const r = await invoke("get_update");
+  $("upd-current").textContent = `versão ${r.current}`;
+  showUpdateInfo(r.update);
+}
+
+$("btn-check").addEventListener("click", async () => {
+  const btn = $("btn-check");
+  const status = $("upd-status");
+  btn.disabled = true;
+  status.classList.remove("error");
+  status.textContent = "Procurando...";
+  try {
+    const u = await invoke("check_update");
+    showUpdateInfo(u);
+    status.textContent = u ? "" : "Você já tem a versão mais recente.";
+  } catch (err) {
+    status.textContent = `Não deu para verificar agora: ${err}`;
+    status.classList.add("error");
+  }
+  btn.disabled = false;
+});
+
+$("btn-install").addEventListener("click", async () => {
+  const btn = $("btn-install");
+  const status = $("upd-status");
+  btn.disabled = true;
+  $("btn-check").disabled = true;
+  $("upd-bar").hidden = false;
+  status.classList.remove("error");
+  status.textContent = "Baixando...";
+  try {
+    await invoke("install_update");
+    // Em geral o app fecha antes de chegar aqui (o instalador assume).
+    status.textContent = "Instalando... o taskdock vai reabrir sozinho.";
+  } catch (err) {
+    status.textContent = `Falha ao atualizar: ${err}`;
+    status.classList.add("error");
+    btn.disabled = false;
+    $("btn-check").disabled = false;
+  }
+});
+
+listen("update-available", (e) => showUpdateInfo(e.payload));
+listen("update-progress", (e) => {
+  const { downloaded, total } = e.payload;
+  const mb = (b) => (b / 1048576).toFixed(1);
+  if (total) {
+    $("upd-fill").style.width = `${Math.min(100, (downloaded / total) * 100)}%`;
+    $("upd-status").textContent = `Baixando... ${mb(downloaded)} de ${mb(total)} MB`;
+    if (downloaded >= total) $("upd-status").textContent = "Instalando... o taskdock vai reabrir sozinho.";
+  } else {
+    $("upd-status").textContent = `Baixando... ${mb(downloaded)} MB`;
+  }
+});
+
+loadUpdate();

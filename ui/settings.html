@@ -9,6 +9,7 @@
     <nav class="tabs">
       <button class="tab" data-tab="geral">Geral</button>
       <button class="tab" data-tab="widgets">Widgets</button>
+      <button class="tab" data-tab="sobre">Sobre<span class="tab-dot" id="tab-dot" hidden></span></button>
     </nav>
 
     <!-- As linhas de cada secao sao montadas pelo settings.js a partir de uma lista. -->
@@ -40,6 +41,31 @@
       <h2>Mostrar na barra</h2>
       <div class="card" id="widget-list"></div>
       <p class="hint foot">Dica: arraste qualquer item da barra para mudar de lugar.</p>
+    </main>
+
+    <main class="page" id="page-sobre">
+      <h2>Atualizações</h2>
+      <div class="card">
+        <div class="row">
+          <span class="label">taskdock <span class="value" id="upd-current"></span></span>
+          <button class="btn" id="btn-check">Procurar atualizações</button>
+        </div>
+        <div class="row col" id="upd-box" hidden>
+          <div class="upd-head">
+            <span class="label">Versão <span id="upd-version"></span> disponível</span>
+            <button class="btn primary" id="btn-install">Baixar e instalar</button>
+          </div>
+          <div class="upd-notes" id="upd-notes"></div>
+          <div class="upd-bar" id="upd-bar" hidden><div id="upd-fill"></div></div>
+        </div>
+        <div class="row">
+          <span class="status" id="upd-status"></span>
+        </div>
+      </div>
+      <p class="hint foot">
+        O taskdock procura atualizações sozinho ao abrir e a cada 6 horas. Ao instalar, ele
+        fecha, atualiza e abre de novo.
+      </p>
     </main>
 
     <script src="settings.js"></script>

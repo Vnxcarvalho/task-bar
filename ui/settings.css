@@ -314,3 +314,75 @@ h2 {
   opacity: 0.45;
   pointer-events: none;
 }
+
+/* ----- Atualizacoes ----- */
+
+.tab {
+  position: relative;
+}
+
+.tab-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--on);
+}
+
+.tab-dot[hidden] {
+  display: none;
+}
+
+.btn.primary {
+  background: var(--on);
+  color: #06290f;
+}
+
+.btn.primary:hover {
+  background: #4be070;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.upd-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.upd-notes {
+  max-height: 180px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: 12px;
+  line-height: 1.45;
+  color: rgba(244, 244, 246, 0.75);
+  user-select: text;
+}
+
+.upd-notes:empty {
+  display: none;
+}
+
+.upd-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: #3a3a3d;
+  overflow: hidden;
+}
+
+.upd-bar[hidden] {
+  display: none;
+}
+
+#upd-fill {
+  height: 100%;
+  width: 0;
+  background: var(--on);
+  transition: width 0.15s linear;
+}
