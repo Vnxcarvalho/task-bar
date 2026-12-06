@@ -879,6 +879,19 @@ async function updateWeather() {
 // Inicio
 // ---------------------------------------------------------------------------
 
+/** O backend registra o estado logo depois de criar as janelas: nas primeiras chamadas ele
+ *  pode ainda nao estar pronto ("state not managed"). Tenta de novo por alguns segundos. */
+async function invokeReady(cmd, args) {
+  for (let i = 0; ; i++) {
+    try {
+      return await invoke(cmd, args);
+    } catch (err) {
+      if (i >= 100 || !String(err).includes("state not managed")) throw err;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  }
+}
+
 async function start() {
   // Primeiro escuta, depois pede o estado atual (evita perder o primeiro evento).
   await listen("tiles", (e) => renderTiles(e.payload));
@@ -907,12 +920,12 @@ async function start() {
     }
   });
 
-  applySettings(await invoke("get_settings"));
+  applySettings(await invokeReady("get_settings"));
   setInterval(renderClock, 5000);
   new ResizeObserver(reportHeight).observe(bar);
 
-  renderTiles(await invoke("get_tiles"));
-  const x = await invoke("get_extras");
+  renderTiles(await invokeReady("get_tiles"));
+  const x = await invokeReady("get_extras");
   if (x) renderExtras(x);
   else renderMedia(null);
 

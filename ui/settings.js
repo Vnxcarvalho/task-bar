@@ -286,7 +286,16 @@ for (const t of document.querySelectorAll(".tab")) {
 }
 
 async function reload() {
-  cfg = await invoke("get_settings");
+  // Na abertura do app o backend pode ainda nao estar pronto: tenta de novo.
+  for (let i = 0; ; i++) {
+    try {
+      cfg = await invoke("get_settings");
+      break;
+    } catch (err) {
+      if (i >= 100) throw err;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  }
   refreshControls();
   renderWidgets();
   $("coords-status").textContent = "";
