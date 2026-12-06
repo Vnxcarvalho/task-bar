@@ -1,17 +1,26 @@
 :root {
-  --icon: 44px;
-  --hover-lift: -2px;
-  --hover-scale: 1.07;
-  --hover-time: 0.12s;
-  --pill-h: 60px;
-  --bg: rgba(24, 26, 33, 0.82);
-  --border: rgba(255, 255, 255, 0.14);
-  --text: #f2f4f8;
-  --muted: rgba(242, 244, 248, 0.62);
-  --accent: #7cc4ff;
+  --bar-h: 56px;
+  --pill-h: 46px;
+  --radius: 14px;
+  --gap: 4px;
+
+  --bar-bg: #0b0b0c;
+  --pill-bg: #161617;
+  --pill-border: rgba(255, 255, 255, 0.075);
+  --btn-bg: #242426;
+  --btn-hover: #2f2f32;
+  --track: #2a2a2d;
+
+  --text: #f4f4f6;
+  --muted: rgba(244, 244, 246, 0.5);
+  --dim: rgba(244, 244, 246, 0.72);
+
+  --accent: #ff2d55; /* vermelho/rosa do print */
+  --cpu: #4fc3f7;
+  --ram: #2f7bff;
   --ok: #7ee2a0;
   --warn: #ffb86b;
-  --bad: #ff7b7b;
+  --bad: #ff5f6d;
 }
 
 * {
@@ -23,124 +32,406 @@
 html,
 body {
   height: 100%;
+  /* Transparente: quem pinta o fundo e a #bar, para ela poder deslizar para fora. */
   background: transparent;
   overflow: hidden;
   user-select: none;
   -webkit-user-select: none;
   cursor: default;
-  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  font-size: 11px;
   color: var(--text);
 }
 
-/* A janela tem 96px: 28px de folga no topo (tooltip/zoom) + barra de 60px + 8px de margem. */
-#stage {
-  position: absolute;
-  inset: 0;
-  padding: 0 8px 8px 8px;
-  display: flex;
-  align-items: flex-end;
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  outline: none;
 }
 
-#dock {
-  display: inline-flex;
+svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+svg .fill {
+  fill: currentColor;
+}
+
+/* ---------------------------------------------------------------------------
+   Estrutura: esquerda | apps (centro, ocupa o resto) | direita
+   --------------------------------------------------------------------------- */
+
+#bar {
+  height: var(--bar-h);
+  display: flex;
   align-items: center;
   gap: 10px;
-  height: var(--pill-h);
-  padding: 0 12px;
-  width: max-content;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 22px;
-  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  backdrop-filter: blur(18px);
+  padding: 0 4px;
+  background: var(--bar-bg);
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  transition: transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: transform;
 }
 
-/* ---------- Itens (apps) ---------- */
+/* App em tela cheia: a barra desce para fora da tela (a janela some logo depois). */
+#bar.slid-down {
+  transform: translateY(100%);
+  transition: transform 0.24s cubic-bezier(0.4, 0, 1, 1);
+}
 
-#tiles {
+.group {
   display: flex;
   align-items: center;
+  gap: var(--gap);
+  flex: none;
+}
+
+.pill {
+  height: var(--pill-h);
+  display: flex;
+  align-items: center;
+  background: var(--pill-bg);
+  border: 1px solid var(--pill-border);
+  border-radius: var(--radius);
+  flex: none;
+}
+
+.pill[hidden] {
+  display: none;
+}
+
+/* Botao redondo cinza (microfone, fone, hotspot...) */
+.round {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: var(--btn-bg);
+  display: grid;
+  place-items: center;
+  transition: background 0.12s ease, transform 0.08s ease;
+}
+
+.round svg,
+.cap-main svg,
+.cap-more svg {
+  width: 15px;
+  height: 15px;
+}
+
+.round:hover {
+  background: var(--btn-hover);
+}
+
+.round:active,
+.flat:active,
+.cap-main:active,
+.cap-more:active {
+  transform: scale(0.92);
+}
+
+.round.off {
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  background: rgba(255, 45, 85, 0.12);
+}
+
+/* O botao com contorno vermelho do print */
+.round.accent {
+  color: var(--accent);
+  background: rgba(255, 45, 85, 0.14);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.round.accent:hover {
+  background: rgba(255, 45, 85, 0.24);
+}
+
+.flat {
+  width: 26px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--text);
+}
+
+.flat svg {
+  width: 13px;
+  height: 13px;
+}
+
+.flat:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--track);
+  overflow: hidden;
+}
+
+.track .fill {
+  height: 100%;
+  width: 0%;
+  border-radius: inherit;
+  background: #f1f1f3;
+  transition: width 0.25s ease;
+}
+
+/* ---------------------------------------------------------------------------
+   Esquerda
+   --------------------------------------------------------------------------- */
+
+.start {
+  width: 54px;
+  justify-content: center;
+  transition: background 0.12s ease;
+}
+
+.start:hover {
+  background: #1e1e20;
+}
+
+/* Raio no lugar do logo do Windows */
+.winlogo {
+  width: 30px;
+  height: 30px;
+  stroke: none;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
+  transform: rotate(8deg);
+  transition: transform 0.12s ease;
+}
+
+.start:hover .winlogo {
+  transform: rotate(8deg) scale(1.1);
+}
+
+.start:active .winlogo {
+  transform: rotate(8deg) scale(0.92);
+}
+
+/* App em foco */
+.focus {
+  width: 158px;
+  padding: 0 8px 0 5px;
+  gap: 8px;
+}
+
+.focus-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: #e07a55;
+  overflow: hidden;
+}
+
+.focus-icon img {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+}
+
+.focus-icon.has-img {
+  background: #232325;
+}
+
+.focus-icon .letter {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.focus-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.focus-head {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.focus-name {
+  font-weight: 700;
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.focus-sub {
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--muted);
+  flex: none;
+}
+
+.focus-title {
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--dim);
+}
+
+.focus .track {
+  height: 4px;
+  margin-top: 1px;
+}
+
+.focus .track .fill {
+  background: var(--accent);
+}
+
+/* Programas que mais usam memoria */
+.procs {
+  width: 146px;
+  padding: 0 7px;
+  flex-direction: column;
+  justify-content: center;
+  align-items: stretch;
+  gap: 1px;
+}
+
+.proc {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 13px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.proc img,
+.proc .pi {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  border-radius: 3px;
+  object-fit: contain;
+}
+
+.proc .pi {
+  background: #3a3a3e;
+}
+
+.proc .pn {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.proc .pm {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Microfone e fone */
+.audio {
+  padding: 0 7px;
   gap: 6px;
+}
+
+/* ---------------------------------------------------------------------------
+   Apps
+   --------------------------------------------------------------------------- */
+
+#tiles {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  overflow: hidden;
 }
 
 .tile {
   position: relative;
-  width: calc(var(--icon) + 8px);
+  width: 48px;
   height: var(--pill-h);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 14px;
-  transition: background 0.12s ease;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: var(--pill-bg);
+  border: 1px solid var(--pill-border);
+  border-radius: var(--radius);
+  transition: background 0.12s ease, border-color 0.12s ease;
 }
 
 .tile:hover {
-  background: rgba(255, 255, 255, 0.09);
+  background: #1f1f21;
+}
+
+.tile.active {
+  border-color: rgba(255, 255, 255, 0.18);
+  background: #1d1d1f;
+}
+
+.icon,
+.fallback {
+  width: 32px;
+  height: 32px;
+  transition: transform 0.12s ease-out;
+  pointer-events: none;
 }
 
 .icon {
-  width: var(--icon);
-  height: var(--icon);
   object-fit: contain;
-  transform-origin: 50% 100%;
-  transition: transform var(--hover-time) ease-out;
-  pointer-events: none;
 }
 
-/* Icone ainda nao carregado / app sem icone */
 .fallback {
-  width: var(--icon);
-  height: var(--icon);
-  border-radius: 12px;
+  border-radius: 9px;
   display: grid;
   place-items: center;
-  font-size: 20px;
-  font-weight: 600;
+  font-size: 16px;
+  font-weight: 700;
   color: #fff;
   background: linear-gradient(135deg, #5b7cfa, #9a5bfa);
-  transform-origin: 50% 100%;
-  transition: transform var(--hover-time) ease-out;
-  pointer-events: none;
 }
 
-/* Botao Iniciar: logo do Windows no lugar do icone de app */
-.glyph {
-  width: 28px;
-  height: 28px;
-  transform-origin: 50% 100%;
-  transition: transform var(--hover-time) ease-out;
-  pointer-events: none;
-}
-
-/* Hover discreto: sobe um pouquinho e cresce quase nada. */
 .tile:hover .icon,
-.tile:hover .fallback,
-.tile:hover .glyph {
-  transform: translateY(var(--hover-lift)) scale(var(--hover-scale));
+.tile:hover .fallback {
+  transform: translateY(-1px) scale(1.06);
 }
 
-/* Vem depois do hover de proposito (mesma especificidade: a ultima regra vence). */
 .tile:active .icon,
-.tile:active .fallback,
-.tile:active .glyph {
-  transform: scale(0.97);
+.tile:active .fallback {
+  transform: scale(0.94);
 }
 
-/* Apps fixados mas fechados ficam um pouco mais discretos */
 .tile:not(.running) .icon,
 .tile:not(.running) .fallback {
-  opacity: 0.78;
+  opacity: 0.7;
 }
 
-/* Indicador embaixo: ponto = aberto, barrinha = em foco */
+/* Indicador vermelho embaixo: ponto = aberto, barrinha = em foco */
 .dot {
   position: absolute;
-  bottom: 3px;
+  bottom: 2px;
   left: 50%;
   width: 4px;
   height: 4px;
   border-radius: 999px;
-  background: var(--muted);
+  background: var(--accent);
   transform: translateX(-50%) scale(0);
   transition: all 0.15s ease;
 }
@@ -150,126 +441,353 @@ body {
 }
 
 .tile.active .dot {
-  width: 14px;
-  background: var(--accent);
-  box-shadow: 0 0 8px var(--accent);
+  width: 12px;
+  box-shadow: 0 0 6px var(--accent);
 }
 
-/* Contador quando ha varias janelas do mesmo app */
+/* Contador de janelas: bolinha no canto, como a notificacao do Chrome no print */
 .badge {
   position: absolute;
-  top: 5px;
+  top: 3px;
   right: 3px;
-  min-width: 15px;
-  height: 15px;
-  padding: 0 4px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
   border-radius: 999px;
-  font-size: 10px;
-  line-height: 15px;
+  font-size: 9px;
+  line-height: 14px;
   text-align: center;
-  font-weight: 600;
-  background: rgba(255, 255, 255, 0.92);
-  color: #14161c;
+  font-weight: 700;
+  background: rgba(196, 72, 72, 0.92);
+  color: #fff;
   pointer-events: none;
 }
 
-/* ---------- Separador e widgets ---------- */
+/* ---------------------------------------------------------------------------
+   Direita
+   --------------------------------------------------------------------------- */
 
-.sep {
-  width: 1px;
-  height: 34px;
-  background: var(--border);
-}
-
-#tiles:empty + .sep {
-  display: none;
-}
-
-#widgets {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
-.chip {
-  display: flex;
+/* Midia */
+.media {
+  width: 176px;
+  padding: 0 10px;
   flex-direction: column;
-  align-items: center;
-  gap: 1px;
-  min-width: 34px;
+  justify-content: center;
+  gap: 3px;
+  background: linear-gradient(180deg, #1b1b1d, #151516);
 }
 
-.chip[hidden] {
-  display: none;
-}
-
-.chip-label {
-  font-size: 9.5px;
-  letter-spacing: 0.08em;
-  color: var(--muted);
+.media-title {
+  width: 100%;
+  overflow: hidden;
   white-space: nowrap;
+  font-size: 10px;
+  font-weight: 700;
+  text-align: center;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
 }
 
-.chip-value {
-  font-size: 14px;
-  font-weight: 600;
+.media-title span {
+  display: inline-block;
+}
+
+.media-title.scroll span {
+  padding-left: 100%;
+  animation: marquee var(--marquee-time, 12s) linear infinite;
+}
+
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+.media-ctrl {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+.media.idle .media-title {
+  color: var(--muted);
+}
+
+.media.idle .media-ctrl {
+  opacity: 0.4;
+}
+
+/* Brilho */
+.bright {
+  width: 176px;
+  padding: 0 9px;
+  flex-direction: column;
+  justify-content: center;
+  align-items: stretch;
+  gap: 5px;
+}
+
+.bright-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 700;
+  font-size: 10px;
+}
+
+.bright-head .ico {
+  width: 13px;
+  height: 13px;
+  color: var(--dim);
+}
+
+.bright-label {
+  flex: 1;
+}
+
+.bright-value {
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 
-.chip-value.warn {
-  color: var(--warn);
+.slider {
+  height: 16px;
+  cursor: pointer;
 }
 
-.chip-value.bad {
-  color: var(--bad);
+.slider .fill {
+  transition: none;
 }
 
-.chip-value.ok {
-  color: var(--ok);
+.bright.disabled .slider {
+  cursor: default;
+  opacity: 0.4;
 }
 
+/* Medidores circulares */
+.gauge {
+  position: relative;
+  width: 47px;
+  justify-content: center;
+}
+
+.ring {
+  position: absolute;
+  width: 38px;
+  height: 38px;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%) rotate(-90deg);
+}
+
+.ring circle {
+  stroke-width: 2.6;
+  fill: none;
+}
+
+.ring-bg {
+  stroke: #2a2a2d;
+}
+
+.ring-fg {
+  stroke: var(--cpu);
+  stroke-dasharray: 0 100;
+  transition: stroke-dasharray 0.5s ease, stroke 0.3s ease;
+}
+
+.ram .ring-fg {
+  stroke: var(--ram);
+}
+
+.bat .ring-fg {
+  stroke: var(--ok);
+}
+
+.gauge .ring-fg.warn {
+  stroke: var(--warn);
+}
+
+.gauge .ring-fg.bad {
+  stroke: var(--bad);
+}
+
+.gauge-ico {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--dim);
+  stroke-width: 2;
+}
+
+.gauge-val {
+  position: relative;
+  top: 5px;
+  font-size: 10px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.bat .gauge-val {
+  top: 0;
+}
+
+.chevron {
+  width: 48px;
+  justify-content: center;
+  color: var(--dim);
+  transition: background 0.12s ease;
+}
+
+.chevron svg {
+  width: 14px;
+  height: 14px;
+}
+
+.chevron:hover {
+  background: #1e1e20;
+  color: var(--text);
+}
+
+/* Atalhos (Wi-Fi, notificacoes, Bluetooth, hotspot, ejetar) */
+.toggles {
+  padding: 0 7px;
+  gap: 6px;
+}
+
+.capsule {
+  height: 32px;
+  display: flex;
+  align-items: center;
+  border-radius: 999px;
+  background: var(--btn-bg);
+  overflow: hidden;
+}
+
+.cap-main,
+.cap-more {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  transition: background 0.12s ease;
+}
+
+.cap-main {
+  width: 34px;
+  padding-left: 4px;
+}
+
+.cap-more {
+  width: 28px;
+  padding-right: 4px;
+}
+
+.cap-main:hover,
+.cap-more:hover {
+  background: var(--btn-hover);
+}
+
+.cap-sep {
+  width: 1px;
+  height: 16px;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.capsule.off .cap-main {
+  color: var(--muted);
+}
+
+.capsule.on {
+  background: #2b2b2e;
+}
+
+/* Data / hora / clima */
 .clock {
+  width: 148px;
+  padding: 0 10px;
+  justify-content: space-between;
+}
+
+.clock-date {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.clock-wday {
+  color: var(--accent);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.clock-day {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.clock-sep {
+  width: 1px;
+  height: 26px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.clock-time-col {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   line-height: 1.15;
-  padding-left: 2px;
 }
 
 .clock-time {
-  font-size: 17px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
 
-.clock-date {
-  font-size: 10.5px;
-  color: var(--muted);
-  white-space: nowrap;
+.weather {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--dim);
 }
 
-/* ---------- Tooltip ---------- */
-
-#tip {
-  position: absolute;
-  top: 0;
-  left: 0;
-  max-width: 260px;
-  padding: 4px 9px;
-  border-radius: 8px;
-  font-size: 12px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  background: rgba(14, 15, 20, 0.94);
-  border: 1px solid var(--border);
-  opacity: 0;
-  transform: translateY(3px);
-  transition: opacity 0.1s ease, transform 0.1s ease;
-  pointer-events: none;
+.weather[hidden] {
+  display: none;
 }
 
-#tip.show {
-  opacity: 1;
-  transform: translateY(0);
+.weather-ico svg {
+  width: 12px;
+  height: 12px;
+  display: block;
+}
+
+/* ---------------------------------------------------------------------------
+   Telas menores: some primeiro o que e menos essencial
+   --------------------------------------------------------------------------- */
+
+@media (max-width: 1750px) {
+  .procs {
+    display: none;
+  }
+}
+
+@media (max-width: 1560px) {
+  .bright {
+    display: none;
+  }
+}
+
+@media (max-width: 1380px) {
+  .focus,
+  .media {
+    display: none;
+  }
 }

@@ -1,0 +1,453 @@
+//! Widgets extras da barra: audio (mute/volume), midia em reproducao, brilho do monitor,
+//! Wi-Fi/Bluetooth, localizacao (para o clima), memoria por app e atalhos do shell.
+//!
+//! Core Audio e WinRT exigem COM em modo MTA: tudo aqui roda em threads proprias
+//! (`in_mta`) ou na thread de sondagem, que inicializa o MTA uma vez.
+
+use std::collections::HashMap;
+use std::mem::size_of;
+use std::os::windows::process::CommandExt;
+use std::process::Command;
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::mpsc;
+use std::time::Duration;
+
+use serde::Serialize;
+use windows::core::{HSTRING, PCWSTR};
+use windows::Devices::Geolocation::Geolocator;
+use windows::Devices::Radios::{Radio, RadioAccessStatus, RadioKind, RadioState};
+use windows::Media::Control::{
+    GlobalSystemMediaTransportControlsSessionManager as MediaManager,
+    GlobalSystemMediaTransportControlsSessionPlaybackStatus as PlaybackStatus,
+};
+use windows::Win32::Devices::Display::{
+    DestroyPhysicalMonitors, GetMonitorBrightness, GetNumberOfPhysicalMonitorsFromHMONITOR,
+    GetPhysicalMonitorsFromHMONITOR, SetMonitorBrightness, PHYSICAL_MONITOR,
+};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, POINT};
+use windows::Win32::Graphics::Gdi::{MonitorFromPoint, MONITOR_DEFAULTTOPRIMARY};
+use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
+use windows::Win32::Media::Audio::{eCapture, eConsole, eRender, IMMDeviceEnumerator, MMDeviceEnumerator};
+use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED};
+use windows::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+};
+use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX};
+use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    keybd_event, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_LWIN,
+};
+use windows::Win32::UI::Shell::ShellExecuteW;
+use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// Inicializa COM em modo MTA na thread atual (ignora se ja estiver inicializado).
+pub fn init_mta() {
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+    }
+}
+
+/// Roda `f` numa thread nova, em MTA, e devolve o resultado.
+pub fn in_mta<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+    std::thread::spawn(move || {
+        init_mta();
+        f()
+    })
+    .join()
+    .ok()
+}
+
+// ---------------------------------------------------------------------------
+// Audio (microfone e saida padrao)
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize, Clone, PartialEq, Default, Debug)]
+pub struct Audio {
+    pub mic_muted: Option<bool>,
+    pub out_muted: Option<bool>,
+    /// Volume da saida, 0-100.
+    pub volume: Option<u8>,
+}
+
+fn endpoint(capture: bool) -> windows::core::Result<IAudioEndpointVolume> {
+    unsafe {
+        let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+        let flow = if capture { eCapture } else { eRender };
+        let dev = en.GetDefaultAudioEndpoint(flow, eConsole)?;
+        dev.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None)
+    }
+}
+
+pub fn audio() -> Audio {
+    let mic = endpoint(true).ok();
+    let out = endpoint(false).ok();
+    unsafe {
+        Audio {
+            mic_muted: mic.and_then(|m| m.GetMute().ok()).map(|b| b.as_bool()),
+            out_muted: out.as_ref().and_then(|o| o.GetMute().ok()).map(|b| b.as_bool()),
+            volume: out
+                .and_then(|o| o.GetMasterVolumeLevelScalar().ok())
+                .map(|v| (v * 100.0).round() as u8),
+        }
+    }
+}
+
+/// Alterna o mute do microfone (`capture`) ou da saida. Devolve o novo estado.
+pub fn toggle_mute(capture: bool) -> Option<bool> {
+    let ep = endpoint(capture).ok()?;
+    unsafe {
+        let now = !ep.GetMute().ok()?.as_bool();
+        ep.SetMute(now, std::ptr::null()).ok()?;
+        Some(now)
+    }
+}
+
+/// Volume da saida (0-100). Tirar do mudo ao mexer no volume, como o Windows faz.
+pub fn set_volume(v: u8) {
+    if let Ok(ep) = endpoint(false) {
+        unsafe {
+            let _ = ep.SetMasterVolumeLevelScalar(v.min(100) as f32 / 100.0, std::ptr::null());
+            let _ = ep.SetMute(false, std::ptr::null());
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Midia em reproducao (os controles de midia do Windows: Spotify, navegadores...)
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize, Clone, PartialEq, Default, Debug)]
+pub struct Media {
+    pub title: String,
+    pub artist: String,
+    pub playing: bool,
+}
+
+pub fn media_manager() -> Option<MediaManager> {
+    MediaManager::RequestAsync().ok()?.get().ok()
+}
+
+pub fn media(mgr: &MediaManager) -> Option<Media> {
+    let s = mgr.GetCurrentSession().ok()?;
+    let props = s.TryGetMediaPropertiesAsync().ok()?.get().ok()?;
+    let title = props.Title().ok()?.to_string_lossy();
+    if title.trim().is_empty() {
+        return None;
+    }
+    let artist = props.Artist().map(|a| a.to_string_lossy()).unwrap_or_default();
+    let playing = s
+        .GetPlaybackInfo()
+        .ok()
+        .and_then(|i| i.PlaybackStatus().ok())
+        == Some(PlaybackStatus::Playing);
+    Some(Media {
+        title,
+        artist,
+        playing,
+    })
+}
+
+pub fn media_action(action: &str) {
+    let Some(s) = media_manager().and_then(|m| m.GetCurrentSession().ok()) else {
+        return;
+    };
+    let op = match action {
+        "toggle" => s.TryTogglePlayPauseAsync(),
+        "next" => s.TrySkipNextAsync(),
+        "prev" => s.TrySkipPreviousAsync(),
+        _ => return,
+    };
+    if let Ok(op) = op {
+        let _ = op.get();
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Brilho: DDC/CI (monitores externos) com WMI como plano B (telas de notebook)
+// ---------------------------------------------------------------------------
+
+/// 0 = ainda nao sei, 1 = DDC/CI, 2 = WMI, 3 = nenhum funciona.
+static BRIGHTNESS_METHOD: AtomicU8 = AtomicU8::new(0);
+
+fn with_physical_monitors<T>(mut f: impl FnMut(&[PHYSICAL_MONITOR]) -> Option<T>) -> Option<T> {
+    unsafe {
+        let hmon = MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY);
+        let mut n = 0u32;
+        GetNumberOfPhysicalMonitorsFromHMONITOR(hmon, &mut n).ok()?;
+        if n == 0 {
+            return None;
+        }
+        let mut mons = vec![PHYSICAL_MONITOR::default(); n as usize];
+        GetPhysicalMonitorsFromHMONITOR(hmon, &mut mons).ok()?;
+        let r = f(&mons);
+        let _ = DestroyPhysicalMonitors(&mons);
+        r
+    }
+}
+
+fn ddc_get() -> Option<u8> {
+    with_physical_monitors(|mons| {
+        mons.iter().find_map(|m| unsafe {
+            let (mut min, mut cur, mut max) = (0u32, 0u32, 0u32);
+            let h: HANDLE = m.hPhysicalMonitor;
+            if GetMonitorBrightness(h, &mut min, &mut cur, &mut max) == 0 || max <= min {
+                return None;
+            }
+            Some(((cur.saturating_sub(min)) * 100 / (max - min)) as u8)
+        })
+    })
+}
+
+fn ddc_set(p: u8) -> bool {
+    with_physical_monitors(|mons| {
+        let mut any = false;
+        for m in mons {
+            unsafe {
+                let (mut min, mut cur, mut max) = (0u32, 0u32, 0u32);
+                if GetMonitorBrightness(m.hPhysicalMonitor, &mut min, &mut cur, &mut max) == 0
+                    || max <= min
+                {
+                    continue;
+                }
+                let v = min + (max - min) * p as u32 / 100;
+                if SetMonitorBrightness(m.hPhysicalMonitor, v) != 0 {
+                    any = true;
+                }
+            }
+        }
+        any.then_some(())
+    })
+    .is_some()
+}
+
+fn powershell(script: &str) -> Option<String> {
+    let out = Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+fn wmi_get() -> Option<u8> {
+    powershell(
+        "(Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness -ErrorAction Stop | Select-Object -First 1).CurrentBrightness",
+    )?
+    .parse()
+    .ok()
+}
+
+fn wmi_set(p: u8) -> bool {
+    powershell(&format!(
+        "Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods -ErrorAction Stop | Invoke-CimMethod -MethodName WmiSetBrightness -Arguments @{{Timeout=1;Brightness={p}}} | Out-Null"
+    ))
+    .is_some()
+}
+
+/// Brilho atual (0-100), ou `None` se o monitor nao permite controlar.
+pub fn brightness() -> Option<u8> {
+    match BRIGHTNESS_METHOD.load(Ordering::SeqCst) {
+        1 => ddc_get(),
+        2 => wmi_get(),
+        3 => None,
+        _ => {
+            let (m, v) = if let Some(v) = ddc_get() {
+                (1, Some(v))
+            } else if let Some(v) = wmi_get() {
+                (2, Some(v))
+            } else {
+                (3, None)
+            };
+            BRIGHTNESS_METHOD.store(m, Ordering::SeqCst);
+            v
+        }
+    }
+}
+
+pub fn set_brightness(p: u8) -> bool {
+    let p = p.min(100);
+    match BRIGHTNESS_METHOD.load(Ordering::SeqCst) {
+        1 => ddc_set(p),
+        2 => wmi_set(p),
+        _ => false,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Radios (Wi-Fi e Bluetooth)
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize, Clone, PartialEq, Default, Debug)]
+pub struct Radios {
+    pub wifi: Option<bool>,
+    pub bluetooth: Option<bool>,
+}
+
+pub fn request_radio_access() -> bool {
+    Radio::RequestAccessAsync()
+        .ok()
+        .and_then(|op| op.get().ok())
+        .is_some_and(|s| s == RadioAccessStatus::Allowed)
+}
+
+fn kind_of(name: &str) -> Option<RadioKind> {
+    match name {
+        "wifi" => Some(RadioKind::WiFi),
+        "bluetooth" => Some(RadioKind::Bluetooth),
+        _ => None,
+    }
+}
+
+pub fn radios() -> Radios {
+    let mut r = Radios::default();
+    let Some(list) = Radio::GetRadiosAsync().ok().and_then(|op| op.get().ok()) else {
+        return r;
+    };
+    for radio in list {
+        let (Ok(kind), Ok(state)) = (radio.Kind(), radio.State()) else {
+            continue;
+        };
+        let on = state == RadioState::On;
+        if kind == RadioKind::WiFi {
+            r.wifi = Some(r.wifi.unwrap_or(false) || on);
+        } else if kind == RadioKind::Bluetooth {
+            r.bluetooth = Some(r.bluetooth.unwrap_or(false) || on);
+        }
+    }
+    r
+}
+
+/// Liga/desliga o radio. Devolve o novo estado.
+pub fn toggle_radio(name: &str) -> Option<bool> {
+    let kind = kind_of(name)?;
+    request_radio_access();
+    let list = Radio::GetRadiosAsync().ok()?.get().ok()?;
+    let radios: Vec<Radio> = list.into_iter().filter(|r| r.Kind().ok() == Some(kind)).collect();
+    let any_on = radios.iter().any(|r| r.State().ok() == Some(RadioState::On));
+    let target = if any_on { RadioState::Off } else { RadioState::On };
+    for r in &radios {
+        if let Ok(op) = r.SetStateAsync(target) {
+            let _ = op.get();
+        }
+    }
+    (!radios.is_empty()).then_some(!any_on)
+}
+
+// ---------------------------------------------------------------------------
+// Localizacao (para o clima)
+// ---------------------------------------------------------------------------
+
+/// Posicao pelo servico de localizacao do Windows (precisa estar ligado e liberado
+/// para apps da area de trabalho). Desiste depois de 15 s.
+pub fn location() -> Option<(f64, f64)> {
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        init_mta();
+        let pos = (|| {
+            let g = Geolocator::new().ok()?;
+            let p = g.GetGeopositionAsync().ok()?.get().ok()?;
+            let b = p.Coordinate().ok()?.Point().ok()?.Position().ok()?;
+            Some((b.Latitude, b.Longitude))
+        })();
+        let _ = tx.send(pos);
+    });
+    rx.recv_timeout(Duration::from_secs(15)).ok().flatten()
+}
+
+// ---------------------------------------------------------------------------
+// Memoria por programa
+// ---------------------------------------------------------------------------
+
+/// Memoria privada somada por executavel: (caminho, bytes), maiores primeiro.
+pub fn memory_by_exe() -> Vec<(String, u64)> {
+    let own = std::process::id();
+    let mut map: HashMap<String, (String, u64)> = HashMap::new();
+    unsafe {
+        let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
+            return Vec::new();
+        };
+        let mut e = PROCESSENTRY32W {
+            dwSize: size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
+        let mut ok = Process32FirstW(snap, &mut e).is_ok();
+        while ok {
+            let pid = e.th32ProcessID;
+            if pid != 0 && pid != own {
+                if let Ok(h) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) {
+                    let mut c = PROCESS_MEMORY_COUNTERS_EX {
+                        cb: size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32,
+                        ..Default::default()
+                    };
+                    let got = GetProcessMemoryInfo(
+                        h,
+                        &mut c as *mut PROCESS_MEMORY_COUNTERS_EX as *mut PROCESS_MEMORY_COUNTERS,
+                        c.cb,
+                    )
+                    .is_ok();
+                    let _ = CloseHandle(h);
+                    if got {
+                        if let Some(exe) = crate::sys::process_exe(pid) {
+                            let entry = map.entry(exe.to_lowercase()).or_insert((exe, 0));
+                            entry.1 += c.PrivateUsage as u64;
+                        }
+                    }
+                }
+            }
+            ok = Process32NextW(snap, &mut e).is_ok();
+        }
+        let _ = CloseHandle(snap);
+    }
+    let mut v: Vec<(String, u64)> = map.into_values().collect();
+    v.sort_by(|a, b| b.1.cmp(&a.1));
+    v
+}
+
+// ---------------------------------------------------------------------------
+// Atalhos do shell
+// ---------------------------------------------------------------------------
+
+fn open(file: &str, params: Option<&str>) {
+    let file = HSTRING::from(file);
+    let params = params.map(HSTRING::from);
+    unsafe {
+        let _ = ShellExecuteW(
+            None,
+            &HSTRING::from("open"),
+            &file,
+            params.as_ref().map_or(PCWSTR::null(), |p| PCWSTR(p.as_ptr())),
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        );
+    }
+}
+
+/// Win + tecla (ex.: Win+D, Win+N, Win+A).
+fn win_combo(key: u8) {
+    unsafe {
+        keybd_event(VK_LWIN.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
+        keybd_event(key, 0, KEYBD_EVENT_FLAGS(0), 0);
+        keybd_event(key, 0, KEYEVENTF_KEYUP, 0);
+        keybd_event(VK_LWIN.0 as u8, 0, KEYEVENTF_KEYUP, 0);
+    }
+}
+
+pub fn shell_action(action: &str) {
+    match action {
+        "desktop" => win_combo(b'D'),
+        "notifications" => win_combo(b'N'),
+        "quick_settings" => win_combo(b'A'),
+        "wifi_menu" => open("ms-availablenetworks:", None),
+        "bluetooth_menu" => open("ms-settings:bluetooth", None),
+        "hotspot" => open("ms-settings:network-mobilehotspot", None),
+        "eject" => open("rundll32.exe", Some("shell32.dll,Control_RunDLL hotplug.dll")),
+        "sound" => open("ms-settings:sound", None),
+        "display" => open("ms-settings:display", None),
+        "taskmgr" => open("taskmgr.exe", None),
+        _ => {}
+    }
+}

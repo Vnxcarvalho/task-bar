@@ -9,6 +9,7 @@ use windows::core::{BOOL, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, FILETIME, HWND, LPARAM, SIZE, WPARAM};
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
 use windows::Win32::Graphics::Gdi::{
+    GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONULL,
     CreateCompatibleDC, DeleteDC, DeleteObject, GetDIBits, GetObjectW, BITMAP, BITMAPINFO,
     BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HBITMAP, HGDIOBJ,
 };
@@ -29,7 +30,7 @@ use windows::Win32::UI::Shell::{
     IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    DestroyIcon, EnumWindows, GetClassNameW, GetForegroundWindow, GetIconInfo, GetWindow,
+    DestroyIcon, EnumWindows, GetWindowRect, GetClassNameW, GetForegroundWindow, GetIconInfo, GetWindow,
     GetWindowLongW, HICON, ICONINFO, PrivateExtractIconsW,
     GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
     PostMessageW, SetForegroundWindow, ShowWindow, GWL_EXSTYLE, GW_OWNER, SW_MINIMIZE, SW_RESTORE,
@@ -138,7 +139,7 @@ fn inspect(hwnd: HWND, own_pid: u32) -> Option<OpenWindow> {
     }
 }
 
-fn process_exe(pid: u32) -> Option<String> {
+pub fn process_exe(pid: u32) -> Option<String> {
     unsafe {
         let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
         let mut buf = [0u16; 1024];
@@ -214,6 +215,52 @@ pub fn start_menu_open() -> bool {
             let p = p.to_lowercase();
             p.ends_with("\\searchhost.exe") || p.ends_with("\\startmenuexperiencehost.exe")
         })
+    }
+}
+
+/// A janela em foco ocupa o monitor principal inteiro (jogo, video, F11...)?
+///
+/// Compara o retangulo da janela com o do monitor (nao com a area de trabalho): janelas
+/// maximizadas ficam dentro da area de trabalho e nao contam. O fundo da area de trabalho
+/// (que tambem cobre a tela toda) e a propria barra sao ignorados.
+pub fn fullscreen_on_primary() -> Option<bool> {
+    const MONITORINFOF_PRIMARY: u32 = 1;
+    unsafe {
+        let fg = GetForegroundWindow();
+        if fg.is_invalid() {
+            return Some(false);
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(fg, Some(&mut pid));
+        if pid == std::process::id() {
+            return None; // foco na propria barra: mantem como esta
+        }
+        let mut cbuf = [0u16; 64];
+        let n = GetClassNameW(fg, &mut cbuf);
+        let class = String::from_utf16_lossy(&cbuf[..n.max(0) as usize]);
+        if matches!(class.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd") {
+            return Some(false);
+        }
+        if !IsWindowVisible(fg).as_bool() || IsIconic(fg).as_bool() {
+            return Some(false);
+        }
+        let hmon = MonitorFromWindow(fg, MONITOR_DEFAULTTONULL);
+        if hmon.is_invalid() {
+            return Some(false);
+        }
+        let mut mi = MONITORINFO {
+            cbSize: size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        if !GetMonitorInfoW(hmon, &mut mi).as_bool() || mi.dwFlags & MONITORINFOF_PRIMARY == 0 {
+            return Some(false);
+        }
+        let mut r = Default::default();
+        if GetWindowRect(fg, &mut r).is_err() {
+            return Some(false);
+        }
+        let m = mi.rcMonitor;
+        Some(r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom)
     }
 }
 
@@ -552,6 +599,21 @@ pub fn memory_load() -> u32 {
     unsafe {
         if GlobalMemoryStatusEx(&mut m).is_ok() {
             m.dwMemoryLoad
+        } else {
+            0
+        }
+    }
+}
+
+/// Memoria fisica total, em bytes.
+pub fn total_memory() -> u64 {
+    let mut m = MEMORYSTATUSEX {
+        dwLength: size_of::<MEMORYSTATUSEX>() as u32,
+        ..Default::default()
+    };
+    unsafe {
+        if GlobalMemoryStatusEx(&mut m).is_ok() {
+            m.ullTotalPhys
         } else {
             0
         }

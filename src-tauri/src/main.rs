@@ -1,12 +1,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod config;
+mod extras;
 mod sys;
 mod taskbar;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -14,21 +15,18 @@ use serde::Serialize;
 use tauri::menu::{CheckMenuItem, ContextMenu, Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{
-    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, RunEvent, State, Window,
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, RunEvent, State, Window,
     WebviewWindow,
 };
 use windows::Win32::Foundation::RECT;
 
-/// Altura da janela: a barra em si + folga em cima para tooltip e efeito de zoom.
-const DOCK_HEIGHT: f64 = 96.0;
-/// Faixa reservada na base da tela quando o dock substitui a barra do Windows:
-/// barra (60) + margem de baixo (8) + respiro em cima (8).
-const STRIP_LOGICAL: f64 = 76.0;
+/// Altura da barra (px logicos). A janela ocupa a largura toda do monitor e, substituindo
+/// a barra do Windows, reserva exatamente essa faixa (tooltips sao nativos e podem sair
+/// da janela, entao nao precisa de folga em cima).
+const BAR_HEIGHT: f64 = 56.0;
 
 /// O dock esta substituindo a barra de tarefas do Windows?
 static REPLACE: AtomicBool = AtomicBool::new(false);
-/// Ultima largura pedida pelo frontend (para reposicionar ao trocar de modo).
-static LAST_WIDTH: Mutex<f64> = Mutex::new(420.0);
 
 /// Ultima vez que vimos o menu Iniciar aberto (o laco de 300 ms atualiza).
 static START_SEEN: Mutex<Option<Instant>> = Mutex::new(None);
@@ -65,12 +63,36 @@ struct Battery {
     charging: bool,
 }
 
+/// Um programa no widget "mais memoria".
+#[derive(Serialize, Clone)]
+struct ProcMem {
+    name: String,
+    exe: String,
+    bytes: u64,
+}
+
 #[derive(Serialize, Clone)]
 struct Stats {
     cpu: f32,
     mem: u32,
     battery: Option<Battery>,
+    /// Os 3 programas que mais usam memoria (so vem a cada ~3 s).
+    procs: Option<Vec<ProcMem>>,
+    /// Memoria do app em foco, em bytes.
+    focus_bytes: Option<u64>,
+    total_mem: u64,
 }
+
+/// Estado dos widgets de sistema (audio, midia, brilho, radios).
+#[derive(Serialize, Clone, PartialEq, Default)]
+struct Extras {
+    audio: extras::Audio,
+    media: Option<extras::Media>,
+    brightness: Option<u8>,
+    radios: extras::Radios,
+}
+
+static EXTRAS: Mutex<Option<Extras>> = Mutex::new(None);
 
 #[derive(Default)]
 struct Inner {
@@ -256,21 +278,23 @@ fn refresh(app: &AppHandle) {
 // Posicao da janela
 // ---------------------------------------------------------------------------
 
-/// Onde o dock deve ficar: posicao da janela (px fisicos) e, se estiver substituindo a
+/// Onde a barra deve ficar: posicao e tamanho (px fisicos) e, se estiver substituindo a
 /// barra do Windows, o retangulo do monitor e a altura da faixa a reservar.
 struct Layout {
     x: i32,
     y: i32,
+    w: u32,
+    h: u32,
     /// (retangulo do monitor, altura da faixa) - so quando substitui a barra.
     strip: Option<(RECT, i32)>,
 }
 
-/// Calcula o `Layout` para uma janela com `width` pixels logicos de largura.
+/// Calcula o `Layout`: largura toda do monitor principal, colada na base.
 ///
-/// Com a barra do Windows visivel, o dock fica logo acima dela (base da area de trabalho).
+/// Com a barra do Windows visivel, fica logo acima dela (base da area de trabalho).
 /// Substituindo a barra, usa o monitor inteiro: a area de trabalho ja desconta a nossa
 /// propria faixa, entao nao serve de referencia.
-fn layout(window: &WebviewWindow, width: f64) -> tauri::Result<Option<Layout>> {
+fn layout(window: &WebviewWindow) -> tauri::Result<Option<Layout>> {
     let Some(mon) = window.primary_monitor()? else {
         return Ok(None);
     };
@@ -282,11 +306,12 @@ fn layout(window: &WebviewWindow, width: f64) -> tauri::Result<Option<Layout>> {
         let a = mon.work_area();
         (a.position.x, a.position.y, a.size.width, a.size.height)
     };
-    let w = (width * scale).round() as i32;
-    let h = (DOCK_HEIGHT * scale).round() as i32;
+    let h = (BAR_HEIGHT * scale).round() as i32;
     Ok(Some(Layout {
-        x: ax + (aw as i32 - w) / 2,
+        x: ax,
         y: ay + ah as i32 - h,
+        w: aw,
+        h: h as u32,
         strip: replace.then(|| {
             (
                 RECT {
@@ -295,27 +320,27 @@ fn layout(window: &WebviewWindow, width: f64) -> tauri::Result<Option<Layout>> {
                     right: ax + aw as i32,
                     bottom: ay + ah as i32,
                 },
-                (STRIP_LOGICAL * scale).round() as i32,
+                h,
             )
         }),
     }))
 }
 
-/// Ajusta a largura da janela ao conteudo e a posiciona na base da tela.
-fn place(window: &WebviewWindow, width: f64) -> tauri::Result<()> {
-    window.set_size(LogicalSize::new(width, DOCK_HEIGHT))?;
-    let Some(l) = layout(window, width)? else {
+/// Dimensiona a janela e a posiciona na base da tela.
+fn place(window: &WebviewWindow) -> tauri::Result<()> {
+    let Some(l) = layout(window)? else {
         return Ok(());
     };
     // 1) reserva a faixa primeiro: ao mudar a area de trabalho, o Windows pode empurrar
-    //    a janela; 2) so depois fixa a posicao final.
+    //    a janela; 2) so depois fixa tamanho e posicao finais.
     if let (Some((area, strip)), Ok(hwnd)) = (l.strip, window.hwnd()) {
         taskbar::reserve(hwnd.0 as isize, area, strip);
     }
+    window.set_size(PhysicalSize::new(l.w, l.h))?;
     window.set_position(PhysicalPosition::new(l.x, l.y))
 }
 
-/// Rede de seguranca: se algo (o Windows, troca de resolucao...) tirou o dock do lugar,
+/// Rede de seguranca: se algo (o Windows, troca de resolucao...) tirou a barra do lugar,
 /// coloca de volta. Chamado no laco de 300 ms.
 fn keep_in_place(app: &AppHandle) {
     let Some(w) = app.get_webview_window("dock") else {
@@ -324,10 +349,9 @@ fn keep_in_place(app: &AppHandle) {
     if !w.is_visible().unwrap_or(false) {
         return;
     }
-    let width = *LAST_WIDTH.lock().unwrap();
-    if let (Ok(Some(l)), Ok(pos)) = (layout(&w, width), w.outer_position()) {
-        if pos.x != l.x || pos.y != l.y {
-            let _ = place(&w, width);
+    if let (Ok(Some(l)), Ok(pos), Ok(size)) = (layout(&w), w.outer_position(), w.outer_size()) {
+        if pos.x != l.x || pos.y != l.y || size.width != l.w || size.height != l.h {
+            let _ = place(&w);
         }
     }
 }
@@ -356,10 +380,9 @@ fn apply_taskbar_mode(app: &AppHandle) {
         taskbar::release(&dir, None);
     }
 
-    // Reposiciona (e, se for o caso, reserva a faixa) com a largura atual.
+    // Reposiciona (e, se for o caso, reserva a faixa).
     if let Some(w) = window {
-        let width = *LAST_WIDTH.lock().unwrap();
-        let _ = place(&w, width);
+        let _ = place(&w);
     }
 
     // Mantem o check da bandeja em sincronia quando a troca vem do menu do dock.
@@ -368,7 +391,52 @@ fn apply_taskbar_mode(app: &AppHandle) {
     }
 }
 
+/// A barra foi escondida automaticamente por causa de um app em tela cheia?
+static FULLSCREEN_HIDDEN: AtomicBool = AtomicBool::new(false);
+/// Muda a cada esconder/mostrar: o "esconder depois da animacao" so vale se nada mudou.
+static FULLSCREEN_GEN: AtomicU64 = AtomicU64::new(0);
+/// Duracao da animacao de descer (igual a transicao do CSS, com uma folga).
+const SLIDE_MS: u64 = 300;
+
+/// Esconde a barra enquanto o app em foco estiver em tela cheia e a mostra de volta
+/// quando ele sair (ou perder o foco). Chamado no laco de 300 ms.
+fn auto_hide_fullscreen(app: &AppHandle) {
+    let Some(fs) = sys::fullscreen_on_primary() else {
+        return;
+    };
+    let Some(w) = app.get_webview_window("dock") else {
+        return;
+    };
+    if fs {
+        if !FULLSCREEN_HIDDEN.load(Ordering::SeqCst) && w.is_visible().unwrap_or(false) {
+            FULLSCREEN_HIDDEN.store(true, Ordering::SeqCst);
+            let gen = FULLSCREEN_GEN.fetch_add(1, Ordering::SeqCst) + 1;
+            // O frontend desliza a barra para baixo; a janela some quando a animacao acaba.
+            let _ = app.emit("fullscreen", true);
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(SLIDE_MS));
+                if FULLSCREEN_GEN.load(Ordering::SeqCst) == gen
+                    && FULLSCREEN_HIDDEN.load(Ordering::SeqCst)
+                {
+                    let _ = w.hide();
+                }
+            });
+        }
+    } else if FULLSCREEN_HIDDEN.swap(false, Ordering::SeqCst) {
+        FULLSCREEN_GEN.fetch_add(1, Ordering::SeqCst);
+        // Mostra a janela com a barra ainda la embaixo e entao ela sobe.
+        let _ = place(&w);
+        let _ = w.show();
+        let _ = app.emit("fullscreen", false);
+    }
+}
+
 fn toggle_dock(app: &AppHandle) {
+    // Mostrar/ocultar manual vence o automatico.
+    if FULLSCREEN_HIDDEN.swap(false, Ordering::SeqCst) {
+        FULLSCREEN_GEN.fetch_add(1, Ordering::SeqCst);
+        let _ = app.emit("fullscreen", false);
+    }
     if let Some(w) = app.get_webview_window("dock") {
         if w.is_visible().unwrap_or(false) {
             let _ = w.hide();
@@ -561,14 +629,138 @@ fn dock_menu(app: AppHandle, window: Window) -> Result<(), String> {
     Ok(())
 }
 
+// ---------------------------------------------------------------------------
+// Widgets de sistema
+// ---------------------------------------------------------------------------
+
+#[tauri::command]
+fn get_extras() -> Option<Extras> {
+    EXTRAS.lock().unwrap().clone()
+}
+
+/// Roda `f` em MTA fora das threads do runtime e devolve o resultado.
+async fn mta<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(move || extras::in_mta(f))
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "falhou".to_string())
+}
+
+/// Mute do microfone (`mic`) ou da saida de audio (`out`). Devolve o novo estado.
+#[tauri::command]
+async fn audio_toggle(target: String) -> Result<Option<bool>, String> {
+    mta(move || extras::toggle_mute(target == "mic")).await
+}
+
+#[tauri::command]
+async fn set_volume(value: u8) -> Result<(), String> {
+    mta(move || extras::set_volume(value)).await
+}
+
+/// `toggle`, `next` ou `prev` na midia que esta tocando.
+#[tauri::command]
+async fn media_control(action: String) -> Result<(), String> {
+    mta(move || extras::media_action(&action)).await
+}
+
+#[tauri::command]
+async fn set_brightness(value: u8) -> Result<bool, String> {
+    mta(move || extras::set_brightness(value)).await
+}
+
+/// Liga/desliga `wifi` ou `bluetooth`. Devolve o novo estado.
+#[tauri::command]
+async fn radio_toggle(kind: String) -> Result<Option<bool>, String> {
+    mta(move || extras::toggle_radio(&kind)).await
+}
+
+#[tauri::command]
+fn shell_action(action: String) {
+    extras::shell_action(&action);
+}
+
+/// Coordenadas para o clima: as do config.json ou, sem elas, as do Windows.
+#[tauri::command]
+async fn get_location(state: State<'_, Shared>) -> Result<Option<(f64, f64)>, String> {
+    let cfg = {
+        let st = state.0.lock().unwrap();
+        st.config.latitude.zip(st.config.longitude)
+    };
+    if cfg.is_some() {
+        return Ok(cfg);
+    }
+    tauri::async_runtime::spawn_blocking(extras::location)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Sonda audio, midia, brilho e radios e avisa o frontend quando algo muda.
+fn extras_loop(app: AppHandle) {
+    extras::init_mta();
+    extras::request_radio_access();
+    let mut media_mgr = extras::media_manager();
+    let mut brightness = extras::brightness();
+    let mut tick: u32 = 0;
+    loop {
+        if media_mgr.is_none() && tick % 10 == 0 {
+            media_mgr = extras::media_manager();
+        }
+        // DDC/CI e lento: le o brilho de vez em quando.
+        if tick % 10 == 9 {
+            brightness = extras::brightness();
+        }
+        let now = Extras {
+            audio: extras::audio(),
+            media: media_mgr.as_ref().and_then(extras::media),
+            brightness,
+            radios: extras::radios(),
+        };
+        let changed = {
+            let mut last = EXTRAS.lock().unwrap();
+            if last.as_ref() != Some(&now) {
+                *last = Some(now.clone());
+                true
+            } else {
+                false
+            }
+        };
+        if changed {
+            let _ = app.emit("extras", now);
+        }
+        tick = tick.wrapping_add(1);
+        std::thread::sleep(Duration::from_millis(1000));
+    }
+}
+
+/// Os 3 programas que mais usam memoria e quanto usa o app em foco.
+fn memory_widgets(app: &AppHandle) -> (Vec<ProcMem>, Option<u64>) {
+    let list = extras::memory_by_exe();
+    let shared = app.state::<Shared>();
+    let mut st = shared.0.lock().unwrap();
+    let focus_key = st.tiles.iter().find(|t| t.active).map(|t| t.key.clone());
+    let focus = focus_key.and_then(|k| {
+        list.iter()
+            .find(|(exe, _)| exe.to_lowercase() == k)
+            .map(|(_, b)| *b)
+    });
+    let top = list
+        .into_iter()
+        .take(3)
+        .map(|(exe, bytes)| ProcMem {
+            name: friendly_name(&mut st, &exe),
+            exe,
+            bytes,
+        })
+        .collect();
+    (top, focus)
+}
+
 static SHOWN: AtomicBool = AtomicBool::new(false);
 
-/// O frontend informa a largura do conteudo; a janela acompanha.
+/// O frontend avisa que desenhou: posiciona e mostra a barra.
 #[tauri::command]
-fn fit_window(window: WebviewWindow, width: f64) -> Result<(), String> {
-    let width = width.clamp(80.0, 4000.0);
-    *LAST_WIDTH.lock().unwrap() = width;
-    place(&window, width).map_err(|e| e.to_string())?;
+fn dock_ready(window: WebviewWindow) -> Result<(), String> {
+    place(&window).map_err(|e| e.to_string())?;
     // Mostra so na primeira vez (evita piscar com tamanho errado).
     if !SHOWN.swap(true, Ordering::SeqCst) {
         window.show().map_err(|e| e.to_string())?;
@@ -675,8 +867,9 @@ fn main() {
         }))
         .on_menu_event(|app, event| handle_menu(app, event.id().as_ref()))
         .invoke_handler(tauri::generate_handler![
-            get_tiles, get_icon, tile_click, tile_menu, dock_menu, fit_window, start_pressed,
-            start_click
+            get_tiles, get_icon, tile_click, tile_menu, dock_menu, dock_ready, start_pressed,
+            start_click, get_extras, audio_toggle, set_volume, media_control, set_brightness,
+            radio_toggle, shell_action, get_location
         ])
         .setup(|app| {
             let config_dir = config::config_dir();
@@ -720,6 +913,9 @@ fn main() {
             let handle = app.handle().clone();
             std::thread::spawn(move || loop {
                 refresh(&handle);
+                if SHOWN.load(Ordering::SeqCst) {
+                    auto_hide_fullscreen(&handle);
+                }
                 if sys::start_menu_open() {
                     *START_SEEN.lock().unwrap() = Some(Instant::now());
                 }
@@ -730,13 +926,27 @@ fn main() {
                 std::thread::sleep(Duration::from_millis(300));
             });
 
-            // Laco das estatisticas (CPU, RAM, bateria).
+            // Laco dos widgets de sistema (audio, midia, brilho, radios).
+            let handle = app.handle().clone();
+            std::thread::spawn(move || extras_loop(handle));
+
+            // Laco das estatisticas (CPU, RAM, bateria, memoria por app).
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 let mut cpu = sys::CpuSampler::default();
                 cpu.sample();
+                let mut tick: u32 = 0;
+                let mut focus_bytes = None;
                 loop {
                     std::thread::sleep(Duration::from_millis(1500));
+                    let procs = if tick % 2 == 0 {
+                        let (top, focus) = memory_widgets(&handle);
+                        focus_bytes = focus;
+                        Some(top)
+                    } else {
+                        None
+                    };
+                    tick = tick.wrapping_add(1);
                     let stats = Stats {
                         cpu: cpu.sample(),
                         mem: sys::memory_load(),
@@ -744,6 +954,9 @@ fn main() {
                             percent,
                             charging,
                         }),
+                        procs,
+                        focus_bytes,
+                        total_mem: sys::total_memory(),
                     };
                     let _ = handle.emit("stats", stats);
                 }

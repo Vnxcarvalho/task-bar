@@ -7,44 +7,141 @@
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <div id="stage">
-      <div id="tip" role="tooltip"></div>
-      <div id="dock">
-        <div class="tile start" id="start" data-key="start" data-tip="Iniciar" role="button" aria-label="Iniciar">
-          <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true">
+    <!-- Simbolos reutilizados pelos botoes (desenhados em 24x24, traco). -->
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <defs>
+        <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></symbol>
+        <symbol id="i-mic-off" viewBox="0 0 24 24"><path d="M15 10V6a3 3 0 0 0-5.7-1.3M9 9v2a3 3 0 0 0 4.9 2.3M5.5 11a6.5 6.5 0 0 0 10.6 5M18.5 11a6.4 6.4 0 0 1-.6 2.7M12 17.5V21M4 4l16 16" /></symbol>
+        <symbol id="i-headphones" viewBox="0 0 24 24"><path d="M4 15v-3a8 8 0 0 1 16 0v3" /><rect x="3.5" y="14" width="4" height="6" rx="1.6" /><rect x="16.5" y="14" width="4" height="6" rx="1.6" /></symbol>
+        <symbol id="i-headphones-off" viewBox="0 0 24 24"><path d="M4 15v-3a8 8 0 0 1 13.4-5.9M20 12v3" /><rect x="3.5" y="14" width="4" height="6" rx="1.6" /><rect x="16.5" y="14" width="4" height="6" rx="1.6" /><path d="M3 3l18 18" /></symbol>
+        <symbol id="i-prev" viewBox="0 0 24 24"><path d="M6 5v14" /><path d="M18 5.5v13L8.5 12z" class="fill" /></symbol>
+        <symbol id="i-next" viewBox="0 0 24 24"><path d="M18 5v14" /><path d="M6 5.5v13l9.5-6.5z" class="fill" /></symbol>
+        <symbol id="i-play" viewBox="0 0 24 24"><path d="M7.5 5v14l11-7z" class="fill" /></symbol>
+        <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5.5v13M16 5.5v13" style="stroke-width: 3.2" /></symbol>
+        <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" /><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" /></symbol>
+        <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.5" /><path d="M9.5 3v3M14.5 3v3M9.5 18v3M14.5 18v3M3 9.5h3M3 14.5h3M18 9.5h3M18 14.5h3" /></symbol>
+        <symbol id="i-ram" viewBox="0 0 24 24"><path d="M3 6.5h18v9H3z" class="fill" /><path d="M5 15.5v3M8.5 15.5v3M12 15.5v3M15.5 15.5v3M19 15.5v3" /></symbol>
+        <symbol id="i-up" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" /></symbol>
+        <symbol id="i-right" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6" /></symbol>
+        <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.3a9.5 9.5 0 0 1 13 0M8.6 15.5a5 5 0 0 1 6.8 0" /><circle cx="12" cy="19" r="1.2" class="fill" /></symbol>
+        <symbol id="i-bluetooth" viewBox="0 0 24 24"><path d="M7 7.5l10 9-5 4.5V3l5 4.5-10 9" /></symbol>
+        <symbol id="i-bell" viewBox="0 0 24 24"><path d="M4 7h16v9.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 16.5z" /><path d="M8.5 11.5c1 1.4 2.1 2 3.5 2s2.5-.6 3.5-2" /></symbol>
+        <symbol id="i-hotspot" viewBox="0 0 24 24"><circle cx="12" cy="10" r="1.6" class="fill" /><path d="M12 11.5L8.5 21M12 11.5l3.5 9.5M9.5 18h5M8.2 6.6a5 5 0 0 0 0 6.8M15.8 6.6a5 5 0 0 1 0 6.8M5.4 4a9 9 0 0 0 0 12M18.6 4a9 9 0 0 1 0 12" /></symbol>
+        <symbol id="i-eject" viewBox="0 0 24 24"><path d="M5 13.5L12 6l7 7.5z" /><path d="M5 18h14" /></symbol>
+        <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M14.5 1.5L4 13.5h6.8L8.5 22.5 20 9.5h-7z" /></symbol>
+      </defs>
+    </svg>
+
+    <div id="bar">
+      <!-- ================= Esquerda ================= -->
+      <div class="group left">
+        <div class="pill start" id="start" title="Iniciar" role="button" aria-label="Iniciar">
+          <svg class="winlogo" viewBox="0 0 24 24" aria-hidden="true">
             <defs>
-              <linearGradient id="start-grad" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stop-color="#6fd0ff" />
-                <stop offset="1" stop-color="#1c86e0" />
+              <linearGradient id="bolt-grad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#ffffff" />
+                <stop offset="0.55" stop-color="#c9cbd1" />
+                <stop offset="1" stop-color="#ff2d55" />
               </linearGradient>
             </defs>
-            <g fill="url(#start-grad)">
-              <rect x="2.5" y="2.5" width="8.6" height="8.6" rx="1.4" />
-              <rect x="12.9" y="2.5" width="8.6" height="8.6" rx="1.4" />
-              <rect x="2.5" y="12.9" width="8.6" height="8.6" rx="1.4" />
-              <rect x="12.9" y="12.9" width="8.6" height="8.6" rx="1.4" />
-            </g>
+            <use href="#i-bolt" fill="url(#bolt-grad)" stroke="none" />
           </svg>
         </div>
-        <div class="sep" id="sep-start"></div>
-        <div id="tiles"></div>
-        <div class="sep" id="sep"></div>
-        <div id="widgets">
-          <div class="chip" id="w-cpu" title="Uso de CPU">
-            <span class="chip-label">CPU</span>
-            <span class="chip-value" id="v-cpu">–</span>
+
+        <!-- App em foco -->
+        <div class="pill focus" id="focus">
+          <div class="focus-icon" id="focus-icon"></div>
+          <div class="focus-body">
+            <div class="focus-head">
+              <span class="focus-name" id="focus-name">Área de trabalho</span>
+              <span class="focus-sub" id="focus-sub">em foco</span>
+            </div>
+            <div class="focus-title" id="focus-title">–</div>
+            <div class="track small"><div class="fill" id="focus-bar"></div></div>
           </div>
-          <div class="chip" id="w-mem" title="Memória em uso">
-            <span class="chip-label">RAM</span>
-            <span class="chip-value" id="v-mem">–</span>
+        </div>
+
+        <!-- Programas que mais usam memoria -->
+        <div class="pill procs" id="procs" title="Programas que mais usam memória (clique: Gerenciador de Tarefas)"></div>
+
+        <!-- Microfone / saida de audio -->
+        <div class="pill audio">
+          <button class="round" id="btn-mic" title="Microfone"><svg><use href="#i-mic" /></svg></button>
+          <button class="round" id="btn-out" title="Som"><svg><use href="#i-headphones" /></svg></button>
+        </div>
+
+      </div>
+
+      <!-- ================= Apps ================= -->
+      <div id="tiles"></div>
+
+      <!-- ================= Direita ================= -->
+      <div class="group right">
+        <!-- Midia -->
+        <div class="pill media" id="media">
+          <div class="media-title"><span id="media-text">Nada tocando</span></div>
+          <div class="media-ctrl">
+            <button class="flat" id="media-prev" title="Anterior"><svg><use href="#i-prev" /></svg></button>
+            <button class="flat" id="media-toggle" title="Tocar/pausar"><svg><use href="#i-play" /></svg></button>
+            <button class="flat" id="media-next" title="Próxima"><svg><use href="#i-next" /></svg></button>
           </div>
-          <div class="chip" id="w-bat" title="Bateria" hidden>
-            <span class="chip-label" id="l-bat">BAT</span>
-            <span class="chip-value" id="v-bat">–</span>
+        </div>
+
+        <!-- Brilho -->
+        <div class="pill bright" id="bright">
+          <div class="bright-head">
+            <svg class="ico"><use href="#i-sun" /></svg>
+            <span class="bright-label">Brilho</span>
+            <span class="bright-value" id="bright-value">–</span>
           </div>
-          <div class="clock" id="clock">
+          <div class="track slider" id="bright-track"><div class="fill" id="bright-fill"></div></div>
+        </div>
+
+        <!-- CPU / RAM -->
+        <div class="pill gauge" id="g-cpu" title="Uso de CPU">
+          <svg class="ring" viewBox="0 0 36 36"><circle class="ring-bg" cx="18" cy="18" r="15.5" /><circle class="ring-fg" cx="18" cy="18" r="15.5" /></svg>
+          <svg class="gauge-ico"><use href="#i-cpu" /></svg>
+          <span class="gauge-val">–</span>
+        </div>
+        <div class="pill gauge ram" id="g-mem" title="Memória em uso">
+          <svg class="ring" viewBox="0 0 36 36"><circle class="ring-bg" cx="18" cy="18" r="15.5" /><circle class="ring-fg" cx="18" cy="18" r="15.5" /></svg>
+          <svg class="gauge-ico"><use href="#i-ram" /></svg>
+          <span class="gauge-val">–</span>
+        </div>
+        <div class="pill gauge bat" id="g-bat" title="Bateria" hidden>
+          <svg class="ring" viewBox="0 0 36 36"><circle class="ring-bg" cx="18" cy="18" r="15.5" /><circle class="ring-fg" cx="18" cy="18" r="15.5" /></svg>
+          <span class="gauge-val">–</span>
+        </div>
+
+        <button class="pill chevron" id="btn-quick" title="Configurações rápidas"><svg><use href="#i-up" /></svg></button>
+
+        <!-- Atalhos -->
+        <div class="pill toggles">
+          <div class="capsule" id="cap-wifi">
+            <button class="cap-main" id="btn-wifi" title="Wi-Fi"><svg><use href="#i-wifi" /></svg></button>
+            <span class="cap-sep"></span>
+            <button class="cap-more" id="btn-wifi-menu" title="Redes disponíveis"><svg><use href="#i-right" /></svg></button>
+          </div>
+          <button class="round accent" id="btn-notif" title="Notificações"><svg><use href="#i-bell" /></svg></button>
+          <div class="capsule" id="cap-bt">
+            <button class="cap-main" id="btn-bt" title="Bluetooth"><svg><use href="#i-bluetooth" /></svg></button>
+            <span class="cap-sep"></span>
+            <button class="cap-more" id="btn-bt-menu" title="Dispositivos Bluetooth"><svg><use href="#i-right" /></svg></button>
+          </div>
+          <button class="round" id="btn-hotspot" title="Hotspot móvel"><svg><use href="#i-hotspot" /></svg></button>
+          <button class="round" id="btn-eject" title="Remover hardware com segurança"><svg><use href="#i-eject" /></svg></button>
+        </div>
+
+        <!-- Data / hora / clima -->
+        <div class="pill clock" id="clock">
+          <div class="clock-date">
+            <span class="clock-wday" id="clock-wday"></span>
+            <span class="clock-day" id="clock-day"></span>
+          </div>
+          <span class="clock-sep"></span>
+          <div class="clock-time-col">
             <span class="clock-time" id="clock-time">--:--</span>
-            <span class="clock-date" id="clock-date"></span>
+            <span class="weather" id="weather" hidden><span class="weather-ico" id="weather-ico"></span><span id="weather-temp"></span></span>
           </div>
         </div>
       </div>

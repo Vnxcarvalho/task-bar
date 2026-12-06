@@ -26,6 +26,11 @@ pub struct Config {
     /// Esconde a barra de tarefas do Windows e usa o dock no lugar dela.
     #[serde(default = "default_true")]
     pub replace_taskbar: bool,
+    /// Coordenadas para o clima. Sem elas, usa a localizacao do Windows (se liberada).
+    #[serde(default)]
+    pub latitude: Option<f64>,
+    #[serde(default)]
+    pub longitude: Option<f64>,
 }
 
 impl Default for Config {
@@ -33,6 +38,8 @@ impl Default for Config {
         Self {
             pinned: Vec::new(),
             replace_taskbar: true,
+            latitude: None,
+            longitude: None,
         }
     }
 }
