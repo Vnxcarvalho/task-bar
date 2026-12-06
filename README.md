@@ -98,21 +98,70 @@ a compilação falha com "Acesso negado".
 ## Publicar uma versão nova
 
 O GitHub Actions ([`release.yml`](.github/workflows/release.yml)) compila, assina e publica
-a release sempre que chega uma tag `v*`. Para soltar uma versão:
+a release sempre que chega uma tag `v*`.
 
-```powershell
-npm run release -- 0.2.0 "- Novidade 1\n- Correção 2"
+### Configuração única: chave de assinatura
+
+As atualizações são assinadas com uma chave do Tauri. A pública fica em
+`src-tauri/tauri.conf.json` (`plugins.updater.pubkey`); a privada fica só na sua máquina,
+em `~/.tauri/taskdock.key`, com a senha em `~/.tauri/taskdock.key.password`.
+
+O workflow precisa de dois *secrets* do repositório (**Settings → Secrets and variables →
+Actions**):
+
+| Secret | Valor |
+| --- | --- |
+| `TAURI_SIGNING_PRIVATE_KEY` | conteúdo de `~/.tauri/taskdock.key` |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | senha dessa chave |
+
+Pelo [GitHub CLI](https://cli.github.com), num terminal bash (Git Bash):
+
+```bash
+gh secret set TAURI_SIGNING_PRIVATE_KEY --repo Vnxcarvalho/task-bar --body "$(cat ~/.tauri/taskdock.key)"
+gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD --repo Vnxcarvalho/task-bar --body "$(cat ~/.tauri/taskdock.key.password)"
+gh secret list --repo Vnxcarvalho/task-bar   # confere se os dois aparecem
 ```
 
-O script atualiza o número da versão, faz o commit, cria a tag com as notas e envia. Em
-poucos minutos a release aparece com o instalador, a versão portátil e o `latest.json`, e
-quem já tem o app recebe o aviso.
+Guarde a chave privada com cuidado (e faça backup): sem ela não dá para publicar
+atualizações que os apps instalados aceitem. Se trocar de chave, quem tem uma versão antiga
+precisa reinstalar manualmente.
 
-Configuração única: o workflow precisa dos *secrets* `TAURI_SIGNING_PRIVATE_KEY` (o
-conteúdo da chave privada) e `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` em **Settings →
-Secrets and variables → Actions**. A chave pública fica em `tauri.conf.json`. Guarde a
-chave privada com cuidado: sem ela não dá para publicar atualizações que os apps
-instalados aceitem.
+### Soltar uma versão
+
+Com tudo commitado na `main`:
+
+```powershell
+npm run release -- 0.3.0 "- Novidade 1\n- Correção 2"
+```
+
+O script ([`scripts/release.mjs`](scripts/release.mjs)):
+
+1. recusa se houver mudanças sem commit ou se a tag já existir;
+2. atualiza a versão em `tauri.conf.json`, `package.json`, `Cargo.toml` e nos lockfiles;
+3. faz o commit "Versão X.Y.Z" e cria a tag anotada `vX.Y.Z` com as notas;
+4. envia o commit e a tag.
+
+As notas (use `\n` para quebrar linha) aparecem na página da release e no aviso de
+atualização dentro do app. Sem notas, fica "Versão X.Y.Z do taskdock.".
+
+Em uns 5 a 7 minutos a release aparece com o instalador (`_x64-setup.exe` e `.sig`), a
+versão portátil (`_x64_portable.exe`) e o `latest.json`, e quem já tem o app recebe o aviso.
+Acompanhe em **Actions** ou com `gh run watch`.
+
+> Prefira sempre o script. Se criar a tag na mão, a versão em `tauri.conf.json` precisa ser
+> igual à tag (sem o `v`), senão o workflow para com "A tag ... não bate com a versão".
+
+### Republicar uma versão
+
+Para refazer uma release que já existe (por exemplo, depois de corrigir o workflow), rode
+o workflow manualmente informando a tag. Os arquivos da release são substituídos:
+
+```bash
+gh workflow run release.yml --repo Vnxcarvalho/task-bar --ref main -f tag=v0.2.0
+```
+
+Ou em **Actions → Release → Run workflow**. O workflow usado é o da `main`, mas o código
+compilado é o da tag.
 
 ## Estrutura
 
