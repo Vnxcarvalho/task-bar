@@ -1,108 +1,115 @@
 # taskdock
 
-Dock para Windows feito com **Tauri 2** (Rust + WebView2). Fica centralizado na base da tela,
-no lugar da barra de tarefas do Windows, e mostra os apps abertos, apps fixados e alguns widgets.
-O executável de release tem ~3,6 MB.
+Barra para Windows 11 que substitui a barra de tarefas nativa: apps abertos e fixados,
+widgets do sistema, prévia das janelas e muitas opções de aparência. Feita com
+**Tauri 2** (Rust + WebView2): leve, instalador de ~1,4 MB.
 
-## O que já faz (MVP)
+## Download
 
-- **Botão Iniciar**: primeiro item do dock; abre e fecha o menu Iniciar (simula a tecla
-  Windows). Detecta se o menu já estava aberto ao pressionar o mouse, porque o próprio
-  clique no dock fecha o menu e, sem isso, o botão o reabriria. Clique direito abre o menu
-  geral do dock.
-- **Apps abertos**: lista as janelas que apareceriam na barra de tarefas, agrupadas por
-  programa (com contador quando há várias janelas), na ordem em que foram abertas.
-- **Clique**: abre o app (se fixado e fechado), traz a janela para frente, minimiza se já
-  estiver em foco e alterna entre janelas quando há mais de uma.
-- **Menu (botão direito)**: fixar/desafixar no dock e fechar janela(s). Menu nativo do Windows.
-- **Fixados** persistem em `%APPDATA%\dev.taskdock.app\config.json`.
-- **Ícones** extraídos do próprio executável; indicador de app aberto/em foco.
-- **Widgets**: CPU, RAM, bateria (só em notebooks) e relógio/data.
-- **Substitui a barra de tarefas do Windows** (ligado por padrão): ao abrir, esconde a barra
-  nativa, libera o espaço dela e reserva uma faixa para o dock (janelas maximizadas param
-  acima dele). Ao sair, tudo volta ao que era. Veja a seção abaixo.
-- **Menu do dock** (botão direito no fundo, fora dos apps): liga/desliga a substituição da
-  barra e sai do app. Também existe um ícone na bandeja, mas ele fica dentro da barra do
-  Windows: com ela escondida, use o menu do dock.
-- Instância única; o dock não rouba o foco ao ser clicado.
+**[⬇ Baixar a versão mais recente](https://github.com/Vnxcarvalho/task-bar/releases/latest)**
 
-## Substituir a barra de tarefas (e como recuperar)
+Na página da versão, em *Assets*, escolha:
 
-O que acontece ao ligar:
+| Arquivo | Para quem |
+| --- | --- |
+| `taskdock_<versão>_x64-setup.exe` | **Recomendado.** Instala para o seu usuário (sem pedir administrador), cria atalho no menu Iniciar e aparece em "Aplicativos instalados" para desinstalar. |
+| `taskdock_<versão>_x64_portable.exe` | Versão portátil: um único `.exe`, roda sem instalar. |
 
-1. a barra nativa vai para "ocultar automaticamente" (`SHAppBarMessage`/`ABM_SETSTATE`).
-   Sem isso ela continuaria reservando 48 px de tela mesmo escondida;
-2. a janela dela (`Shell_TrayWnd` do Explorer) é escondida e reescondida se reaparecer;
-3. o dock registra uma faixa (AppBar) de 76 px na base do monitor principal.
+Requisitos: Windows 10/11 64 bits com o WebView2 (já vem no Windows 11; no Windows 10 o
+instalador baixa se faltar).
 
-Tudo é reversível, e o estado original fica em `%APPDATA%\dev.taskdock.app\taskbar-state.json`
-até ser restaurado. A barra volta quando você:
+> **Aviso do Windows SmartScreen:** o executável não tem assinatura digital paga, então o
+> Windows pode mostrar "O Windows protegeu o computador". Clique em **Mais informações →
+> Executar assim mesmo**. O código-fonte completo está neste repositório.
 
-- sai pelo menu do dock ou desmarca "Substituir a barra de tarefas do Windows";
-- o app dá erro (panic), ou o Windows faz logoff/desliga/reinicia;
-- o processo é **morto à força** (Gerenciador de Tarefas etc.): um processo vigia
-  (`taskdock.exe --watchdog <pid>`, sem janela) percebe e devolve a barra.
+## Recursos
 
-Se mesmo assim a barra ficar sumida, com o dock fechado rode:
+- **Apps**: janelas abertas (agrupadas por programa ou uma por janela), apps fixados,
+  contador de janelas, indicador de aberto/em foco. Clique abre, traz para frente, minimiza
+  ou alterna entre janelas; botão direito fixa/desafixa e fecha.
+- **Prévia das janelas**: miniaturas ao vivo ao parar o mouse num app aberto; clique para
+  trazer a janela, `X` para fechá-la.
+- **Botão Iniciar** (o raio), **Win+1…Win+0** para abrir o N-ésimo app e **Win+T** para
+  alternar entre os apps.
+- **Widgets**: app em foco, programas que mais usam memória, microfone/som, mídia em
+  reprodução, brilho, CPU, RAM, bateria, atalhos (Wi-Fi, Bluetooth, notificações...),
+  data, hora e clima.
+- **Arraste para reorganizar** apps, widgets e o botão Iniciar (a ordem fica salva).
+- **Modo jogo**: a barra desce e some quando um app está em tela cheia.
+- **Ocultar automaticamente**: some quando o mouse sai e volta ao encostar na borda.
+- **Vários monitores**: escolha o monitor ou mostre uma barra em **todos**.
+
+## Configurações
+
+Clique com o botão direito no fundo da barra → **Configurações**. Tudo vale na hora:
+
+- **Aparência**: tamanho, espaçamento, padding, raio dos cantos, distância da borda,
+  largura total, nomes ao passar o mouse, prévia das janelas, agrupar janelas, botão
+  Iniciar, atalhos Win, modo jogo, cartões e contadores dos apps, tamanho dos ícones,
+  estilo do indicador, ampliação (efeito Dock do macOS), ocultar automaticamente e travar
+  a barra.
+- **Comportamento**: relógio 24 h/12 h, abrir com o Windows, restaurar a ordem dos itens.
+- **Tela**: barra embaixo ou em cima, substituir a barra do Windows (oculta ou
+  auto-ocultar), monitor.
+- **Clima**: latitude/longitude (em branco usa a localização do Windows).
+- **Widgets**: escolha quais aparecem.
+
+As opções ficam em `%APPDATA%\dev.taskdock.app\config.json`.
+
+## Voltar para a barra do Windows
+
+- Botão direito na barra → **Fechar**, ou em Configurações → Tela → **Fechar dock**: a
+  barra nativa volta na hora.
+- Se o taskdock travar ou for encerrado à força, um processo vigia devolve a barra.
+- Se ainda assim ela ficar sumida, pressione **Win + R** e rode:
+
+  ```
+  "%LOCALAPPDATA%\taskdock\taskdock.exe" --restore-taskbar
+  ```
+
+  (na versão portátil, use o caminho de onde está o `.exe`).
+
+Para desinstalar: **Configurações do Windows → Aplicativos → Aplicativos instalados →
+taskdock → Desinstalar**.
+
+## Compilar a partir do código
+
+Pré-requisitos: [Rust](https://rustup.rs) (toolchain MSVC) e [Node.js](https://nodejs.org).
 
 ```powershell
-& ".\src-tauri\target\release\taskdock.exe" --restore-taskbar
+npm install        # instala o CLI do Tauri
+npm run dev        # roda em modo desenvolvimento (recarrega ao salvar)
+npm run build      # gera o .exe e o instalador em src-tauri\target\release\
 ```
 
-(Sem terminal à mão: Win + R, cole o caminho entre aspas, adicione ` --restore-taskbar` e Enter.)
-Para desligar de vez, desmarque a opção no menu do dock (grava `replace_taskbar: false`
-no `config.json`).
-
-## Como rodar
-
-Pré-requisitos: Rust (MSVC), Node.js e o WebView2 (já vem no Windows 11).
-
-```powershell
-npm install        # só instala o CLI do Tauri
-npm run dev        # abre o dock em modo desenvolvimento (recarrega ao salvar)
-npm run build      # gera src-tauri\target\release\taskdock.exe
-```
+Feche o taskdock antes de rodar de novo: com ele aberto, o `taskdock.exe` fica travado e
+a compilação falha com "Acesso negado".
 
 ## Estrutura
 
 ```
-ui/                    frontend (HTML/CSS/JS puro, sem bundler)
-  index.html style.css main.js
+ui/                     frontend (HTML/CSS/JS puro, sem bundler)
+  index.html main.js style.css      a barra
+  settings.*                        janela de configurações
+  menu.*  preview.*                 menu do botão direito e prévia das janelas
 src-tauri/
-  tauri.conf.json      janela transparente, sem borda, sempre no topo
-  capabilities/        permissões do frontend
-  src/main.rs          estado, laço de atualização (300 ms), comandos, menu, bandeja
-  src/sys.rs           Win32: EnumWindows, ícones, ativar/fechar janela, CPU/RAM/bateria
-  src/taskbar.rs       esconder/restaurar a barra nativa, faixa AppBar, processo vigia
-  src/config.rs        config.json (apps fixados, replace_taskbar)
+  tauri.conf.json       janelas, CSP e instalador
+  src/main.rs           estado, laço de atualização, comandos, esconder/mostrar
+  src/sys.rs            Win32: janelas, ícones, CPU/RAM/bateria, tela cheia
+  src/extras.rs         áudio, mídia, brilho, rádios, localização, atalhos do sistema
+  src/taskbar.rs        esconder/restaurar a barra nativa, faixa AppBar, processo vigia
+  src/preview.rs        miniaturas DWM das janelas
+  src/hotkeys.rs        Win+1…0 e Win+T (hook de teclado)
+  src/startup.rs        abrir com o Windows
+  src/config.rs         config.json
 ```
 
-Fluxo: uma thread no Rust consulta as janelas a cada 300 ms e só emite o evento `tiles`
-quando algo mudou; o frontend apenas desenha e chama os comandos `tile_click`,
-`tile_menu`, `get_icon` e `fit_window` (a janela acompanha a largura do conteúdo).
+## Limitações conhecidas
 
-## Limitações conhecidas / próximos passos
-
-- Apps da Microsoft Store (UWP, ex.: Calculadora) aparecem com ícone genérico e não
-  podem ser fixados (o processo dono da janela é o `ApplicationFrameHost`).
-- **Sem barra nativa, some também** a área de notificação (ícones da bandeja, volume, rede,
-  Central de Ações) e o relógio nativo. O dock tem relógio e botão Iniciar, mas não replica
-  os ícones da bandeja.
-- O menu Iniciar às vezes demora mais de 1 s para aparecer depois do clique (latência do
-  próprio Windows, igual à da tecla Windows).
-- **Vários monitores**: o dock só existe no monitor principal e só a barra dele é escondida.
-  Como "ocultar automaticamente" é uma configuração global do Windows, a barra dos outros
-  monitores passa a aparecer só ao encostar o mouse na borda (volta ao normal ao sair).
-- Outro programa que também esconda/substitua a barra (ex.: outros substitutos de barra) pode brigar
-  com este. O código procura a barra pelo dono do shell (não só pelo nome), porque
-  substitutos criam janelas `Shell_TrayWnd` falsas.
-- Sem tratamento de apps em tela cheia: o dock fica por cima de vídeos/jogos em tela cheia.
-- Sem desfoque real do fundo (só translúcido); dá para usar `window-vibrancy`.
-- Só monitor principal; não reposiciona ao mudar resolução/DPI (mas se o Windows tirar o dock
-  do lugar, o laço de 300 ms o recoloca).
-- Ideias de widgets: clima (Open-Meteo), volume, Wi-Fi/Bluetooth, lixeira, "manter acordado",
-  iniciar com o Windows, reordenar itens arrastando.
+- Com a barra nativa escondida, somem também os ícones da bandeja do sistema.
+- Apps da Microsoft Store (UWP) aparecem com ícone genérico e não podem ser fixados.
+- Outros programas que também substituem a barra de tarefas podem conflitar com este.
 
 ## Licença
 
-[MIT](LICENSE) — use, modifique e distribua à vontade, mantendo o aviso de copyright.
+[MIT](LICENSE)
