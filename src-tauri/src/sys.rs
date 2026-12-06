@@ -1,0 +1,571 @@
+//! Pecas de baixo nivel (Win32): janelas abertas, icones, ativacao e estatisticas.
+
+use std::cell::Cell;
+use std::ffi::c_void;
+use std::mem::size_of;
+
+use base64::Engine;
+use windows::core::{BOOL, PCWSTR, PWSTR};
+use windows::Win32::Foundation::{CloseHandle, FILETIME, HWND, LPARAM, SIZE, WPARAM};
+use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+use windows::Win32::Graphics::Gdi::{
+    CreateCompatibleDC, DeleteDC, DeleteObject, GetDIBits, GetObjectW, BITMAP, BITMAPINFO,
+    BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HBITMAP, HGDIOBJ,
+};
+use windows::Win32::Storage::FileSystem::{
+    GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW,
+};
+use windows::Win32::System::Com::{CoInitializeEx, IBindCtx, COINIT_APARTMENTTHREADED};
+use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+use windows::Win32::System::Threading::{
+    GetSystemTimes, OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
+    PROCESS_QUERY_LIMITED_INFORMATION,
+};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    keybd_event, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_LWIN, VK_MENU,
+};
+use windows::Win32::UI::Shell::{
+    IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    DestroyIcon, EnumWindows, GetClassNameW, GetForegroundWindow, GetIconInfo, GetWindow,
+    GetWindowLongW, HICON, ICONINFO, PrivateExtractIconsW,
+    GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
+    PostMessageW, SetForegroundWindow, ShowWindow, GWL_EXSTYLE, GW_OWNER, SW_MINIMIZE, SW_RESTORE,
+    WM_CLOSE, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
+};
+
+// ---------------------------------------------------------------------------
+// Janelas
+// ---------------------------------------------------------------------------
+
+/// Uma janela de topo que apareceria na barra de tarefas.
+#[derive(Clone, Debug)]
+pub struct OpenWindow {
+    pub hwnd: isize,
+    pub title: String,
+    pub exe: Option<String>,
+}
+
+fn hwnd_from(h: isize) -> HWND {
+    HWND(h as *mut c_void)
+}
+
+unsafe extern "system" fn collect(hwnd: HWND, lparam: LPARAM) -> BOOL {
+    let list = &mut *(lparam.0 as *mut Vec<isize>);
+    list.push(hwnd.0 as isize);
+    BOOL(1)
+}
+
+/// Janelas abertas, da mais ao topo (Z-order) para a mais ao fundo.
+pub fn list_windows() -> Vec<OpenWindow> {
+    let mut handles: Vec<isize> = Vec::new();
+    unsafe {
+        let _ = EnumWindows(Some(collect), LPARAM(&mut handles as *mut Vec<isize> as isize));
+    }
+    let own_pid = std::process::id();
+    handles
+        .into_iter()
+        .filter_map(|h| inspect(hwnd_from(h), own_pid))
+        .collect()
+}
+
+fn inspect(hwnd: HWND, own_pid: u32) -> Option<OpenWindow> {
+    unsafe {
+        if !IsWindowVisible(hwnd).as_bool() {
+            return None;
+        }
+
+        // Mesmas regras (simplificadas) da barra de tarefas do Windows.
+        let ex = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
+        let app_window = ex & WS_EX_APPWINDOW.0 != 0;
+        let has_owner = GetWindow(hwnd, GW_OWNER)
+            .map(|o| !o.is_invalid())
+            .unwrap_or(false);
+        if has_owner && !app_window {
+            return None;
+        }
+        if ex & WS_EX_TOOLWINDOW.0 != 0 && !app_window {
+            return None;
+        }
+
+        // Janelas "escondidas" (apps UWP suspensos, outros desktops virtuais).
+        let mut cloaked = 0u32;
+        let _ = DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_CLOAKED,
+            &mut cloaked as *mut u32 as *mut c_void,
+            size_of::<u32>() as u32,
+        );
+        if cloaked != 0 {
+            return None;
+        }
+
+        let len = GetWindowTextLengthW(hwnd);
+        if len <= 0 {
+            return None;
+        }
+        let mut tbuf = vec![0u16; len as usize + 1];
+        let n = GetWindowTextW(hwnd, &mut tbuf);
+        if n <= 0 {
+            return None;
+        }
+        let title = String::from_utf16_lossy(&tbuf[..n as usize]);
+
+        let mut cbuf = [0u16; 128];
+        let cn = GetClassNameW(hwnd, &mut cbuf);
+        let class = String::from_utf16_lossy(&cbuf[..cn.max(0) as usize]);
+        if matches!(
+            class.as_str(),
+            "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd"
+                | "Windows.UI.Core.CoreWindow"
+        ) {
+            return None;
+        }
+
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        if pid == own_pid {
+            return None;
+        }
+
+        Some(OpenWindow {
+            hwnd: hwnd.0 as isize,
+            title,
+            exe: process_exe(pid),
+        })
+    }
+}
+
+fn process_exe(pid: u32) -> Option<String> {
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut buf = [0u16; 1024];
+        let mut len = buf.len() as u32;
+        let r = QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len);
+        let _ = CloseHandle(h);
+        r.ok()?;
+        Some(String::from_utf16_lossy(&buf[..len as usize]))
+    }
+}
+
+pub fn foreground_hwnd() -> isize {
+    unsafe { GetForegroundWindow().0 as isize }
+}
+
+/// O PID dono de uma janela (0 se nao existir).
+pub fn window_pid(h: isize) -> u32 {
+    let mut pid = 0u32;
+    unsafe {
+        GetWindowThreadProcessId(hwnd_from(h), Some(&mut pid));
+    }
+    pid
+}
+
+/// Traz a janela para frente (restaurando se estiver minimizada).
+pub fn activate(h: isize) {
+    unsafe {
+        let hwnd = hwnd_from(h);
+        if IsIconic(hwnd).as_bool() {
+            let _ = ShowWindow(hwnd, SW_RESTORE);
+        }
+        if !SetForegroundWindow(hwnd).as_bool() {
+            // O Windows as vezes recusa; um toque em ALT libera a troca de foco.
+            keybd_event(VK_MENU.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
+            keybd_event(VK_MENU.0 as u8, 0, KEYEVENTF_KEYUP, 0);
+            let _ = SetForegroundWindow(hwnd);
+        }
+    }
+}
+
+pub fn minimize(h: isize) {
+    unsafe {
+        let _ = ShowWindow(hwnd_from(h), SW_MINIMIZE);
+    }
+}
+
+/// Simula um toque na tecla Windows (abre/fecha o menu Iniciar).
+pub fn tap_windows_key() {
+    unsafe {
+        keybd_event(VK_LWIN.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
+        keybd_event(VK_LWIN.0 as u8, 0, KEYEVENTF_KEYUP, 0);
+    }
+}
+
+/// O menu Iniciar (ou a Pesquisa) esta em foco agora?
+///
+/// No Windows 11 os dois vivem numa janela `Windows.UI.Core.CoreWindow` do
+/// `SearchHost.exe` / `StartMenuExperienceHost.exe`.
+pub fn start_menu_open() -> bool {
+    unsafe {
+        let fg = GetForegroundWindow();
+        if fg.is_invalid() {
+            return false;
+        }
+        let mut cbuf = [0u16; 64];
+        let n = GetClassNameW(fg, &mut cbuf);
+        if String::from_utf16_lossy(&cbuf[..n.max(0) as usize]) != "Windows.UI.Core.CoreWindow" {
+            return false;
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(fg, Some(&mut pid));
+        process_exe(pid).is_some_and(|p| {
+            let p = p.to_lowercase();
+            p.ends_with("\\searchhost.exe") || p.ends_with("\\startmenuexperiencehost.exe")
+        })
+    }
+}
+
+/// Pede educadamente para a janela fechar (como o botao X).
+pub fn close(h: isize) {
+    unsafe {
+        let _ = PostMessageW(Some(hwnd_from(h)), WM_CLOSE, WPARAM(0), LPARAM(0));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Nome amigavel do app (FileDescription do executavel)
+// ---------------------------------------------------------------------------
+
+fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+pub fn file_description(path: &str) -> Option<String> {
+    unsafe {
+        let wpath = wide(path);
+        let size = GetFileVersionInfoSizeW(PCWSTR(wpath.as_ptr()), None);
+        if size == 0 {
+            return None;
+        }
+        let mut data = vec![0u8; size as usize];
+        GetFileVersionInfoW(PCWSTR(wpath.as_ptr()), None, size, data.as_mut_ptr() as *mut c_void)
+            .ok()?;
+
+        let mut ptr: *mut c_void = std::ptr::null_mut();
+        let mut len = 0u32;
+        let q = wide("\\VarFileInfo\\Translation");
+        if !VerQueryValueW(data.as_ptr() as *const c_void, PCWSTR(q.as_ptr()), &mut ptr, &mut len)
+            .as_bool()
+            || len < 4
+        {
+            return None;
+        }
+        let lang = *(ptr as *const u16);
+        let codepage = *(ptr as *const u16).add(1);
+
+        let sub = wide(&format!(
+            "\\StringFileInfo\\{lang:04x}{codepage:04x}\\FileDescription"
+        ));
+        let mut vptr: *mut c_void = std::ptr::null_mut();
+        let mut vlen = 0u32;
+        if !VerQueryValueW(
+            data.as_ptr() as *const c_void,
+            PCWSTR(sub.as_ptr()),
+            &mut vptr,
+            &mut vlen,
+        )
+        .as_bool()
+            || vlen == 0
+        {
+            return None;
+        }
+        let slice = std::slice::from_raw_parts(vptr as *const u16, vlen as usize);
+        let text = String::from_utf16_lossy(slice);
+        let text = text.trim_end_matches('\0').trim().to_string();
+        (!text.is_empty()).then_some(text)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Icones
+// ---------------------------------------------------------------------------
+
+thread_local! {
+    static COM_READY: Cell<bool> = const { Cell::new(false) };
+}
+
+fn ensure_com() {
+    COM_READY.with(|ready| {
+        if !ready.get() {
+            unsafe {
+                // Se a thread ja estiver em outro modo COM, seguimos mesmo assim.
+                let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            }
+            ready.set(true);
+        }
+    });
+}
+
+/// Icone do executavel como `data:image/png;base64,...`.
+///
+/// Primeiro le o icone direto dos recursos do .exe (resultado sempre igual);
+/// se nao der, pede ao shell do Windows (que as vezes devolve um icone generico
+/// enquanto o cache dele ainda esta frio, por isso e so o plano B).
+pub fn icon_data_url(path: &str) -> Option<String> {
+    ensure_com();
+    let img = icon_from_resources(path).or_else(|| match icon_from_shell(path) {
+        Ok(img) => Some(img),
+        Err(e) => {
+            #[cfg(debug_assertions)]
+            eprintln!("[icon] {path}: {e}");
+            let _ = e;
+            None
+        }
+    })?;
+    encode_png(&img).ok()
+}
+
+/// Imagem RGBA (nao premultiplicada), linhas de cima para baixo.
+struct RgbaImage {
+    w: u32,
+    h: u32,
+    px: Vec<u8>,
+}
+
+fn encode_png(img: &RgbaImage) -> Result<String, String> {
+    let mut out = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut out, img.w, img.h);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        let mut writer = enc.write_header().map_err(|e| format!("png: {e}"))?;
+        writer
+            .write_image_data(&img.px)
+            .map_err(|e| format!("png: {e}"))?;
+    }
+    Ok(format!(
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(out)
+    ))
+}
+
+/// Le um HBITMAP como BGRA de 32 bits, de cima para baixo.
+unsafe fn bitmap_bgra(hbmp: HBITMAP, w: i32, h: i32) -> Option<Vec<u8>> {
+    let mut info = BITMAPINFO::default();
+    info.bmiHeader = BITMAPINFOHEADER {
+        biSize: size_of::<BITMAPINFOHEADER>() as u32,
+        biWidth: w,
+        biHeight: -h, // negativo = linhas de cima para baixo
+        biPlanes: 1,
+        biBitCount: 32,
+        biCompression: BI_RGB.0,
+        ..Default::default()
+    };
+    let mut px = vec![0u8; (w * h * 4) as usize];
+    let hdc = CreateCompatibleDC(None);
+    let lines = GetDIBits(
+        hdc,
+        hbmp,
+        0,
+        h as u32,
+        Some(px.as_mut_ptr() as *mut c_void),
+        &mut info,
+        DIB_RGB_COLORS,
+    );
+    let _ = DeleteDC(hdc);
+    (lines != 0).then_some(px)
+}
+
+fn bitmap_size(hbmp: HBITMAP) -> Option<(i32, i32)> {
+    let mut bm = BITMAP::default();
+    let got = unsafe {
+        GetObjectW(
+            HGDIOBJ(hbmp.0),
+            size_of::<BITMAP>() as i32,
+            Some(&mut bm as *mut BITMAP as *mut c_void),
+        )
+    };
+    (got != 0 && bm.bmWidth > 0 && bm.bmHeight > 0).then_some((bm.bmWidth, bm.bmHeight))
+}
+
+fn swap_bgra_to_rgba(px: &mut [u8]) {
+    for p in px.chunks_exact_mut(4) {
+        p.swap(0, 2);
+    }
+}
+
+/// Icone direto dos recursos do executavel (maior tamanho disponivel, ate 128px).
+fn icon_from_resources(path: &str) -> Option<RgbaImage> {
+    const SIZE_PX: i32 = 128;
+    let mut name = [0u16; 260];
+    let w: Vec<u16> = path.encode_utf16().collect();
+    if w.len() >= name.len() {
+        return None;
+    }
+    name[..w.len()].copy_from_slice(&w);
+
+    unsafe {
+        let mut icons = [HICON::default(); 1];
+        let n = PrivateExtractIconsW(&name, 0, SIZE_PX, SIZE_PX, Some(&mut icons), None, 0);
+        if n == 0 || n == u32::MAX || icons[0].is_invalid() {
+            return None;
+        }
+        let img = hicon_to_image(icons[0]);
+        let _ = DestroyIcon(icons[0]);
+        img
+    }
+}
+
+unsafe fn hicon_to_image(hicon: HICON) -> Option<RgbaImage> {
+    let mut ii = ICONINFO::default();
+    GetIconInfo(hicon, &mut ii).ok()?;
+    let img = icon_info_to_image(&ii);
+    if !ii.hbmColor.is_invalid() {
+        let _ = DeleteObject(HGDIOBJ(ii.hbmColor.0));
+    }
+    if !ii.hbmMask.is_invalid() {
+        let _ = DeleteObject(HGDIOBJ(ii.hbmMask.0));
+    }
+    img
+}
+
+unsafe fn icon_info_to_image(ii: &ICONINFO) -> Option<RgbaImage> {
+    if ii.hbmColor.is_invalid() {
+        return None; // icone monocromatico: deixa para o plano B
+    }
+    let (w, h) = bitmap_size(ii.hbmColor)?;
+    let mut px = bitmap_bgra(ii.hbmColor, w, h)?;
+    if px.chunks_exact(4).all(|p| p[3] == 0) {
+        // Icone antigo, sem canal alfa: a transparencia vem da mascara (branco = vazado).
+        let mask = bitmap_bgra(ii.hbmMask, w, h)?;
+        for (p, m) in px.chunks_exact_mut(4).zip(mask.chunks_exact(4)) {
+            p[3] = if m[0] == 0 { 255 } else { 0 };
+        }
+    }
+    swap_bgra_to_rgba(&mut px);
+    Some(RgbaImage {
+        w: w as u32,
+        h: h as u32,
+        px,
+    })
+}
+
+/// Plano B: icone/miniatura que o shell do Windows entregar.
+fn icon_from_shell(path: &str) -> Result<RgbaImage, String> {
+    unsafe {
+        let wpath = wide(path);
+        let factory: IShellItemImageFactory =
+            SHCreateItemFromParsingName(PCWSTR(wpath.as_ptr()), None::<&IBindCtx>)
+                .map_err(|e| format!("SHCreateItemFromParsingName: {e}"))?;
+        // E_PENDING (0x8000000A): o shell ainda esta gerando o icone em segundo
+        // plano. Tentar de novo logo depois costuma funcionar.
+        let mut tries = 0;
+        let hbmp = loop {
+            match factory.GetImage(SIZE { cx: 64, cy: 64 }, SIIGBF_BIGGERSIZEOK | SIIGBF_ICONONLY) {
+                Ok(b) => break b,
+                Err(e) if e.code().0 as u32 == 0x8000_000A && tries < 20 => {
+                    tries += 1;
+                    std::thread::sleep(std::time::Duration::from_millis(60));
+                }
+                Err(e) => return Err(format!("GetImage: {e}")),
+            }
+        };
+
+        let size = bitmap_size(hbmp);
+        let px = size.and_then(|(w, h)| bitmap_bgra(hbmp, w, h));
+        let _ = DeleteObject(HGDIOBJ(hbmp.0));
+        let ((w, h), mut px) = size
+            .zip(px)
+            .ok_or_else(|| "nao consegui ler o bitmap do shell".to_string())?;
+
+        // O bitmap do shell vem "premultiplicado": desfaz para o PNG.
+        for p in px.chunks_exact_mut(4) {
+            let a = p[3] as u32;
+            if a != 0 && a != 255 {
+                for c in &mut p[..3] {
+                    *c = ((*c as u32 * 255 + a / 2) / a).min(255) as u8;
+                }
+            }
+        }
+        swap_bgra_to_rgba(&mut px);
+        Ok(RgbaImage {
+            w: w as u32,
+            h: h as u32,
+            px,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// Diagnostico manual: `cargo test icon_probe -- --nocapture --ignored`
+    #[test]
+    #[ignore]
+    fn icon_probe() {
+        for p in [
+            r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+            r"C:\Windows\explorer.exe",
+        ] {
+            println!("{p} => {:?}", super::icon_data_url(p).map(|s| s.len()));
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Estatisticas do sistema
+// ---------------------------------------------------------------------------
+
+fn filetime(f: FILETIME) -> u64 {
+    ((f.dwHighDateTime as u64) << 32) | f.dwLowDateTime as u64
+}
+
+/// Mede o uso de CPU entre duas chamadas consecutivas.
+#[derive(Default)]
+pub struct CpuSampler {
+    last: Option<(u64, u64, u64)>, // ocioso, kernel (inclui ocioso), usuario
+}
+
+impl CpuSampler {
+    /// Uso de CPU em % (0-100). Na primeira chamada devolve 0.
+    pub fn sample(&mut self) -> f32 {
+        let (mut idle, mut kernel, mut user) = (FILETIME::default(), FILETIME::default(), FILETIME::default());
+        let ok = unsafe { GetSystemTimes(Some(&mut idle), Some(&mut kernel), Some(&mut user)) };
+        if ok.is_err() {
+            return 0.0;
+        }
+        let now = (filetime(idle), filetime(kernel), filetime(user));
+        let pct = match self.last {
+            Some((i0, k0, u0)) => {
+                let total = (now.1 - k0) + (now.2 - u0);
+                let busy = total.saturating_sub(now.0 - i0);
+                if total == 0 {
+                    0.0
+                } else {
+                    busy as f32 * 100.0 / total as f32
+                }
+            }
+            None => 0.0,
+        };
+        self.last = Some(now);
+        pct.clamp(0.0, 100.0)
+    }
+}
+
+/// Memoria em uso, em %.
+pub fn memory_load() -> u32 {
+    let mut m = MEMORYSTATUSEX {
+        dwLength: size_of::<MEMORYSTATUSEX>() as u32,
+        ..Default::default()
+    };
+    unsafe {
+        if GlobalMemoryStatusEx(&mut m).is_ok() {
+            m.dwMemoryLoad
+        } else {
+            0
+        }
+    }
+}
+
+/// (percentual, carregando?) ou `None` em PCs sem bateria.
+pub fn battery() -> Option<(u8, bool)> {
+    let mut s = SYSTEM_POWER_STATUS::default();
+    unsafe {
+        GetSystemPowerStatus(&mut s).ok()?;
+    }
+    if s.BatteryFlag & 128 != 0 || s.BatteryLifePercent > 100 {
+        return None;
+    }
+    Some((s.BatteryLifePercent, s.ACLineStatus == 1))
+}
