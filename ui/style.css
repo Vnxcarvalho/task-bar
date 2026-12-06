@@ -539,10 +539,8 @@ svg .fill {
 
 /* Midia */
 .media {
-  /* Elastico: cresce para ocupar a sobra da barra */
-  flex: 1 1 176px;
-  min-width: 176px;
-  max-width: 420px;
+  flex: none;
+  width: 176px;
   padding: 0 10px;
   flex-direction: column;
   justify-content: center;
@@ -595,10 +593,8 @@ svg .fill {
 
 /* Brilho */
 .bright {
-  /* Elastico: cresce para ocupar a sobra da barra */
-  flex: 1 1 176px;
-  min-width: 176px;
-  max-width: 360px;
+  flex: none;
+  width: 176px;
   padding: 0 9px;
   flex-direction: column;
   justify-content: center;
