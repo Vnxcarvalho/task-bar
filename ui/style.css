@@ -294,10 +294,8 @@ svg .fill {
 
 /* App em foco */
 .focus {
-  /* Elastico: cresce para ocupar a sobra da barra */
-  flex: 1 1 158px;
-  min-width: 158px;
-  max-width: 340px;
+  flex: none;
+  width: 158px;
   padding: 0 8px 0 5px;
   gap: 8px;
 }
@@ -378,10 +376,8 @@ svg .fill {
 
 /* Programas que mais usam memoria */
 .procs {
-  /* Elastico: cresce para ocupar a sobra da barra */
-  flex: 1 1 146px;
-  min-width: 146px;
-  max-width: 300px;
+  flex: none;
+  width: 146px;
   padding: 0 7px;
   flex-direction: column;
   justify-content: center;
