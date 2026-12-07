@@ -12,7 +12,7 @@ use windows::Win32::System::Com::StructuredStorage::PropVariantToStringAlloc;
 use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
 use windows::Win32::Graphics::Gdi::{
-    GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONULL,
+    GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL,
     CreateCompatibleDC, DeleteDC, DeleteObject, GetDIBits, GetObjectW, BITMAP, BITMAPINFO,
     BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HBITMAP, HGDIOBJ,
 };
@@ -192,6 +192,22 @@ pub fn process_exe(pid: u32) -> Option<String> {
         r.ok()?;
         Some(String::from_utf16_lossy(&buf[..len as usize]))
     }
+}
+
+/// Monitor de uma janela de app (0 se minimizada: nao conta como "na tela").
+pub fn app_window_monitor(h: isize) -> isize {
+    unsafe {
+        let hwnd = hwnd_from(h);
+        if IsIconic(hwnd).as_bool() {
+            return 0;
+        }
+        MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL).0 as isize
+    }
+}
+
+/// Monitor de uma barra (o mais proximo, sempre existe).
+pub fn dock_monitor(h: isize) -> isize {
+    unsafe { MonitorFromWindow(hwnd_from(h), MONITOR_DEFAULTTONEAREST).0 as isize }
 }
 
 pub fn foreground_hwnd() -> isize {

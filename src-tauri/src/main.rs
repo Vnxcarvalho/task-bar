@@ -80,14 +80,22 @@ struct ProcMem {
 }
 
 #[derive(Serialize, Clone)]
+struct AppUsage {
+    /// Memoria privada somada de todos os processos do app.
+    bytes: u64,
+    /// CPU do app, 0-100 (% da maquina toda, como no Gerenciador de Tarefas).
+    cpu: f32,
+}
+
+#[derive(Serialize, Clone)]
 struct Stats {
     cpu: f32,
     mem: u32,
     battery: Option<Battery>,
     /// Os 3 programas que mais usam memoria (so vem a cada ~3 s).
     procs: Option<Vec<ProcMem>>,
-    /// Memoria do app em foco, em bytes.
-    focus_bytes: Option<u64>,
+    /// Uso dos apps em foco em cada monitor: chave do app -> memoria e CPU.
+    focus_usage: HashMap<String, AppUsage>,
     total_mem: u64,
 }
 
@@ -124,6 +132,8 @@ struct Inner {
     icons: HashMap<String, Option<String>>, // so sucessos
     /// Ultima janela de app que teve foco (o dock nao ativa a si mesmo).
     last_active: Option<isize>,
+    /// Barra (label da janela) -> app na frente no monitor dela.
+    monitor_focus: HashMap<String, Option<String>>,
     config_dir: PathBuf,
     config: config::Config,
 }
@@ -244,6 +254,13 @@ fn refresh(app: &AppHandle) {
     let shared = app.state::<Shared>();
     let wins = sys::list_windows(); // fora do lock: faz varias chamadas ao Windows
     let fg = sys::foreground_hwnd();
+    // Monitor de cada janela (minimizadas = 0) e de cada barra.
+    let win_mons: Vec<(isize, isize)> = wins.iter().map(|w| (w.hwnd, sys::app_window_monitor(w.hwnd))).collect();
+    let dock_mons: Vec<(String, isize)> = docks(app)
+        .iter()
+        .filter_map(|d| d.hwnd().ok().map(|h| (d.label().to_string(), sys::dock_monitor(h.0 as isize))))
+        .collect();
+    let mut focus_changes: Vec<(String, Option<String>)> = Vec::new();
 
     let changed = {
         let mut st = shared.0.lock().unwrap();
@@ -333,6 +350,22 @@ fn refresh(app: &AppHandle) {
             }
         }
 
+        // App "na frente" de cada monitor: a janela em foco, se estiver nele; senao a mais
+        // ao topo (Z-order) nao minimizada. Cada barra mostra o do seu monitor.
+        let fg_mon = win_mons.iter().find(|(h, _)| *h == fg).map(|(_, m)| *m);
+        for (label, mon) in &dock_mons {
+            let hwnd = if fg_mon == Some(*mon) && *mon != 0 {
+                Some(fg)
+            } else {
+                win_mons.iter().find(|(_, m)| *m == *mon && *m != 0).map(|(h, _)| *h)
+            };
+            let key = hwnd.and_then(|h| windows.iter().find(|(_, hs)| hs.contains(&h)).map(|(k, _)| k.clone()));
+            if st.monitor_focus.get(label) != Some(&key) {
+                st.monitor_focus.insert(label.clone(), key.clone());
+                focus_changes.push((label.clone(), key));
+            }
+        }
+
         st.windows = windows;
         st.titles = wins.iter().map(|w| (w.hwnd, w.title.clone())).collect();
 
@@ -346,6 +379,9 @@ fn refresh(app: &AppHandle) {
 
     if let Some(tiles) = changed {
         let _ = app.emit("tiles", tiles);
+    }
+    for (label, key) in focus_changes {
+        let _ = app.emit_to(label.as_str(), "monitor-focus", key);
     }
 }
 
@@ -1313,27 +1349,57 @@ fn extras_loop(app: AppHandle) {
     }
 }
 
-/// Os 3 programas que mais usam memoria e quanto usa o app em foco.
-fn memory_widgets(app: &AppHandle) -> (Vec<ProcMem>, Option<u64>) {
-    let list = extras::memory_by_exe();
+/// Tempo de CPU por exe na leitura anterior (para calcular a porcentagem).
+static CPU_PREV: Mutex<Option<(std::time::Instant, HashMap<String, u64>)>> = Mutex::new(None);
+
+/// Os 3 programas que mais usam memoria e o uso (memoria e CPU) dos apps em foco em cada
+/// monitor.
+fn memory_widgets(app: &AppHandle) -> (Vec<ProcMem>, HashMap<String, AppUsage>) {
+    let list = extras::usage_by_exe();
+    let now = std::time::Instant::now();
+    let times: HashMap<String, u64> = list.iter().map(|(e, _, t)| (e.to_lowercase(), *t)).collect();
+    let cpus = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1) as f64;
+    let prev = CPU_PREV.lock().unwrap().replace((now, times.clone()));
+
     let shared = app.state::<Shared>();
     let mut st = shared.0.lock().unwrap();
-    let focus_key = st.tiles.iter().find(|t| t.active).map(|t| t.key.clone());
-    let focus = focus_key.and_then(|k| {
-        list.iter()
-            .find(|(exe, _)| exe.to_lowercase() == k)
-            .map(|(_, b)| *b)
-    });
+    let mut usage = HashMap::new();
+    let keys: Vec<String> = st.monitor_focus.values().flatten().cloned().collect();
+    for key in &keys {
+        // Pelo exe do item (com "agrupar janelas" desligado a chave pode ser "win:<hwnd>").
+        let Some(exe) = st.tiles.iter().find(|t| t.key == *key).and_then(|t| t.exe.as_ref()).map(|e| e.to_lowercase()) else {
+            continue;
+        };
+        let Some((_, bytes, _)) = list.iter().find(|(e, _, _)| e.to_lowercase() == exe) else {
+            continue;
+        };
+        // CPU = tempo usado desde a leitura anterior / (tempo passado x nucleos).
+        let cpu = prev
+            .as_ref()
+            .and_then(|(t0, old)| {
+                let used = times.get(&exe)?.checked_sub(*old.get(&exe)?)? as f64; // 100 ns
+                let elapsed = now.duration_since(*t0).as_secs_f64() * 1e7;
+                (elapsed > 0.0).then(|| (used / (elapsed * cpus) * 100.0).clamp(0.0, 100.0) as f32)
+            })
+            .unwrap_or(0.0);
+        usage.insert(key.clone(), AppUsage { bytes: *bytes, cpu });
+    }
     let top = list
         .into_iter()
         .take(3)
-        .map(|(exe, bytes)| ProcMem {
+        .map(|(exe, bytes, _)| ProcMem {
             name: friendly_name(&mut st, &exe),
             exe,
             bytes,
         })
         .collect();
-    (top, focus)
+    (top, usage)
+}
+
+/// App na frente do monitor desta barra (a barra pede ao abrir).
+#[tauri::command]
+fn get_monitor_focus(window: WebviewWindow, state: State<Shared>) -> Option<String> {
+    state.0.lock().unwrap().monitor_focus.get(window.label()).cloned().flatten()
 }
 
 static SHOWN: AtomicBool = AtomicBool::new(false);
@@ -1560,7 +1626,7 @@ fn main() {
             get_tiles, get_icon, tile_click, tile_menu, dock_menu, dock_ready, start_pressed,
             start_click, get_extras, audio_toggle, set_volume, media_control, set_brightness,
             radio_toggle, shell_action, get_location, hide_menu, open_settings, app_quit,
-            get_settings, set_setting, set_bar_height, set_tile_order, get_monitors,
+            get_settings, set_setting, set_bar_height, set_tile_order, get_monitors, get_monitor_focus,
             show_preview, hide_preview, preview_hover, preview_activate, preview_close,
             get_update, check_update, install_update
         ])
@@ -1668,12 +1734,12 @@ fn main() {
                 let mut cpu = sys::CpuSampler::default();
                 cpu.sample();
                 let mut tick: u32 = 0;
-                let mut focus_bytes = None;
+                let mut focus_usage = HashMap::new();
                 loop {
                     std::thread::sleep(Duration::from_millis(1500));
                     let procs = if tick % 2 == 0 {
-                        let (top, focus) = memory_widgets(&handle);
-                        focus_bytes = focus;
+                        let (top, usage) = memory_widgets(&handle);
+                        focus_usage = usage;
                         Some(top)
                     } else {
                         None
@@ -1687,7 +1753,7 @@ fn main() {
                             charging,
                         }),
                         procs,
-                        focus_bytes,
+                        focus_usage: focus_usage.clone(),
                         total_mem: sys::total_memory(),
                     };
                     let _ = handle.emit("stats", stats);

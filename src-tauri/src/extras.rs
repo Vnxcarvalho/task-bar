@@ -33,7 +33,8 @@ use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
 };
 use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX};
-use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+use windows::Win32::Foundation::FILETIME;
+use windows::Win32::System::Threading::{GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     keybd_event, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_LWIN,
 };
@@ -407,9 +408,11 @@ pub fn location() -> Option<(f64, f64)> {
 // ---------------------------------------------------------------------------
 
 /// Memoria privada somada por executavel: (caminho, bytes), maiores primeiro.
-pub fn memory_by_exe() -> Vec<(String, u64)> {
+/// Uso por programa (somando todos os processos do mesmo exe, ex.: o Chrome tem varios):
+/// (exe, memoria privada em bytes, tempo de CPU acumulado em unidades de 100 ns).
+pub fn usage_by_exe() -> Vec<(String, u64, u64)> {
     let own = std::process::id();
-    let mut map: HashMap<String, (String, u64)> = HashMap::new();
+    let mut map: HashMap<String, (String, u64, u64)> = HashMap::new();
     unsafe {
         let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
             return Vec::new();
@@ -433,11 +436,20 @@ pub fn memory_by_exe() -> Vec<(String, u64)> {
                         c.cb,
                     )
                     .is_ok();
+                    let (mut created, mut exited, mut kernel, mut user) =
+                        (FILETIME::default(), FILETIME::default(), FILETIME::default(), FILETIME::default());
+                    let cpu = if GetProcessTimes(h, &mut created, &mut exited, &mut kernel, &mut user).is_ok() {
+                        let ft = |f: FILETIME| ((f.dwHighDateTime as u64) << 32) | f.dwLowDateTime as u64;
+                        ft(kernel) + ft(user)
+                    } else {
+                        0
+                    };
                     let _ = CloseHandle(h);
                     if got {
                         if let Some(exe) = crate::sys::process_exe(pid) {
-                            let entry = map.entry(exe.to_lowercase()).or_insert((exe, 0));
+                            let entry = map.entry(exe.to_lowercase()).or_insert((exe, 0, 0));
                             entry.1 += c.PrivateUsage as u64;
+                            entry.2 += cpu;
                         }
                     }
                 }
@@ -446,7 +458,7 @@ pub fn memory_by_exe() -> Vec<(String, u64)> {
         }
         let _ = CloseHandle(snap);
     }
-    let mut v: Vec<(String, u64)> = map.into_values().collect();
+    let mut v: Vec<(String, u64, u64)> = map.into_values().collect();
     v.sort_by(|a, b| b.1.cmp(&a.1));
     v
 }

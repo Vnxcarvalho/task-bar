@@ -916,7 +916,7 @@ svg .fill {
 
 /* ---------------------------------------------------------------------------
    Barra sem espaco: o main.js (fitWidgets) esconde o que nao cabe, na ordem
-   processos, app em foco, midia, dispositivos e por ultimo o brilho.
+   processos, midia, dispositivos, brilho e por ultimo o app em foco.
    --------------------------------------------------------------------------- */
 
 .auto-hidden {

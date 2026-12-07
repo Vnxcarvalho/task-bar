@@ -68,10 +68,10 @@ function applyHiddenWidgets() {
   queueFit();
 }
 
-// Quando a barra nao cabe na tela, esconde widgets nesta ordem (o brilho por ultimo) ate
+// Quando a barra nao cabe na tela, esconde widgets nesta ordem (o app em foco por ultimo) ate
 // caber. Antes eram larguras fixas de tela (@media), que escondiam o brilho em 1536 px
 // (1920 com escala de 125%) mesmo com espaco sobrando.
-const AUTO_HIDE_ORDER = ["procs", "focus", "media", "devices", "bright"];
+const AUTO_HIDE_ORDER = ["procs", "media", "devices", "bright", "focus"];
 let fitQueued = false;
 
 function fitWidgets() {
@@ -533,14 +533,18 @@ function renderTiles(list) {
 // App em foco
 // ---------------------------------------------------------------------------
 
-let focusBytes = null;
+// Cada barra mostra o app que esta na frente do SEU monitor (o backend manda a chave
+// pelo evento "monitor-focus", so para esta janela), com memoria e CPU dele.
+let monitorFocusKey = null;
+let focusUsage = {}; // chave do app -> { bytes, cpu }
 let totalMem = 0;
 
 function renderFocus() {
-  const t = tiles.find((x) => x.active);
+  const t = tiles.find((x) => x.key === monitorFocusKey);
+  const usage = t ? focusUsage[t.key] : null;
   const iconBox = $("focus-icon");
   $("focus-name").textContent = t ? t.name : "Área de trabalho";
-  $("focus-sub").textContent = t ? (focusBytes ? fmtBytes(focusBytes) : "em foco") : "";
+  $("focus-sub").textContent = usage ? `${fmtBytes(usage.bytes)} · ${Math.round(usage.cpu)}%` : t ? "na tela" : "";
   // O tooltip vem como "Nome — titulo"; mostra so o titulo.
   let title = "–";
   if (t) {
@@ -548,8 +552,11 @@ function renderFocus() {
     title = i >= 0 ? t.tip.slice(i + 3) : t.tip;
   }
   $("focus-title").textContent = title;
-  $("focus").title = t ? t.tip : "";
-  const pct = t && focusBytes && totalMem ? Math.min(100, (focusBytes / totalMem) * 100) : 0;
+  $("focus").title = t
+    ? t.tip + (usage ? `
+Memória: ${fmtBytes(usage.bytes)} · CPU: ${usage.cpu.toFixed(1)}%` : "")
+    : "";
+  const pct = usage && totalMem ? Math.min(100, (usage.bytes / totalMem) * 100) : 0;
   $("focus-bar").style.width = `${pct}%`;
 
   const path = t?.icon_path || "";
@@ -577,7 +584,7 @@ function renderFocus() {
 }
 
 $("focus").addEventListener("click", () => {
-  const t = tiles.find((x) => x.active);
+  const t = tiles.find((x) => x.key === monitorFocusKey);
   if (t) invoke("tile_click", { key: t.key });
 });
 
@@ -654,10 +661,8 @@ function renderStats(s) {
 
   if (s.procs) renderProcs(s.procs);
   totalMem = s.total_mem;
-  if (focusBytes !== s.focus_bytes) {
-    focusBytes = s.focus_bytes;
-    renderFocus();
-  }
+  focusUsage = s.focus_usage || {};
+  renderFocus();
 }
 
 $("procs").addEventListener("click", () => invoke("shell_action", { action: "taskmgr" }));
@@ -1061,6 +1066,12 @@ async function start() {
   // Primeiro escuta, depois pede o estado atual (evita perder o primeiro evento).
   await listen("tiles", (e) => renderTiles(e.payload));
   await listen("stats", (e) => renderStats(e.payload));
+  // So os eventos desta barra (cada monitor tem a sua).
+  await window.__TAURI__.webviewWindow.getCurrentWebviewWindow().listen("monitor-focus", (e) => {
+    monitorFocusKey = e.payload;
+    renderFocus();
+  });
+  monitorFocusKey = await invoke("get_monitor_focus").catch(() => null);
   await listen("extras", (e) => renderExtras(e.payload));
   // Mudancas feitas na janela de configuracoes.
   await listen("widgets-changed", applyHiddenWidgets);
