@@ -5,8 +5,11 @@ use std::ffi::c_void;
 use std::mem::size_of;
 
 use base64::Engine;
-use windows::core::{BOOL, PCWSTR, PWSTR};
-use windows::Win32::Foundation::{CloseHandle, FILETIME, HWND, LPARAM, SIZE, WPARAM};
+use windows::core::{BOOL, GUID, PCWSTR, PWSTR};
+use windows::Win32::Foundation::{CloseHandle, FILETIME, HWND, LPARAM, PROPERTYKEY, SIZE, WPARAM};
+use windows::Win32::System::Com::CoTaskMemFree;
+use windows::Win32::System::Com::StructuredStorage::PropVariantToStringAlloc;
+use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
 use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONULL,
@@ -47,6 +50,9 @@ pub struct OpenWindow {
     pub hwnd: isize,
     pub title: String,
     pub exe: Option<String>,
+    /// AppUserModelID da janela, so para apps da Store (UWP), cujo exe e o
+    /// ApplicationFrameHost.exe, de icone generico. Com ele o icone vem do shell.
+    pub aumid: Option<String>,
 }
 
 fn hwnd_from(h: isize) -> HWND {
@@ -131,12 +137,41 @@ fn inspect(hwnd: HWND, own_pid: u32) -> Option<OpenWindow> {
             return None;
         }
 
+        let exe = process_exe(pid);
+        let aumid = match &exe {
+            Some(e) if e.to_lowercase().ends_with("applicationframehost.exe") => window_aumid(hwnd),
+            _ => None,
+        };
         Some(OpenWindow {
             hwnd: hwnd.0 as isize,
             title,
-            exe: process_exe(pid),
+            exe,
+            aumid,
         })
     }
+}
+
+/// AppUserModelID gravado na janela (o mesmo que a barra do Windows usa para agrupar).
+fn window_aumid(hwnd: HWND) -> Option<String> {
+    // PKEY_AppUserModel_ID
+    const KEY: PROPERTYKEY = PROPERTYKEY {
+        fmtid: GUID::from_u128(0x9f4c2855_9f79_4b39_a8d0_e1d42de1d5f3),
+        pid: 5,
+    };
+    ensure_com();
+    unsafe {
+        let store: IPropertyStore = SHGetPropertyStoreForWindow(hwnd).ok()?;
+        let value = store.GetValue(&KEY).ok()?;
+        let s = PropVariantToStringAlloc(&value).ok()?;
+        let id = s.to_string().ok();
+        CoTaskMemFree(Some(s.0 as *const c_void));
+        id.filter(|id| !id.is_empty())
+    }
+}
+
+/// Caminho que o shell entende para o icone de um app da Store.
+pub fn aumid_icon_path(aumid: &str) -> String {
+    format!("shell:AppsFolder\\{aumid}")
 }
 
 pub fn process_exe(pid: u32) -> Option<String> {

@@ -65,8 +65,36 @@ function applyHiddenWidgets() {
     hidden = JSON.parse(localStorage.getItem(HIDDEN_KEY)) || [];
   } catch {}
   for (const [id, el] of widgets) el.classList.toggle("user-hidden", hidden.includes(id));
+  queueFit();
 }
+
+// Quando a barra nao cabe na tela, esconde widgets nesta ordem (o brilho por ultimo) ate
+// caber. Antes eram larguras fixas de tela (@media), que escondiam o brilho em 1536 px
+// (1920 com escala de 125%) mesmo com espaco sobrando.
+const AUTO_HIDE_ORDER = ["procs", "focus", "media", "devices", "bright"];
+let fitQueued = false;
+
+function fitWidgets() {
+  fitQueued = false;
+  const els = AUTO_HIDE_ORDER.map((id) => $(id)).filter(Boolean);
+  for (const el of els) el.classList.remove("auto-hidden");
+  for (const el of els) {
+    if (bar.scrollWidth <= bar.clientWidth + 1) break;
+    el.classList.add("auto-hidden");
+  }
+}
+
+function queueFit() {
+  if (fitQueued) return;
+  fitQueued = true;
+  requestAnimationFrame(fitWidgets);
+}
+
+new ResizeObserver(queueFit).observe(bar);
+// Apps abrindo/fechando, widgets escondidos/mostrados, textos mudando.
+new MutationObserver(queueFit).observe(bar, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
 applyHiddenWidgets();
+
 let drag = null;
 let suppressClick = false;
 
@@ -121,6 +149,7 @@ function applySettings(next) {
   }
   if (!cfg.magnification) resetMagnify();
   renderClock();
+  queueFit();
   requestAnimationFrame(reportHeight);
 }
 
@@ -181,8 +210,16 @@ function arrange(appEls) {
       }
     }
   }
+  // Widget novo (ainda fora do layout salvo): entra logo depois do vizinho que tinha no
+  // HTML, e nao no fim da zona.
+  const homeOrder = [...widgets.keys()];
   for (const [id, el] of widgets) {
-    if (!placed.has(id)) order[widgetHome.get(id)].push(el);
+    if (placed.has(id)) continue;
+    const list = order[widgetHome.get(id)];
+    const prevId = homeOrder.slice(0, homeOrder.indexOf(id)).reverse().find((p) => list.some((e) => e.id === p));
+    const at = prevId ? list.findIndex((e) => e.id === prevId) + 1 : 0;
+    list.splice(at, 0, el);
+    placed.add(id);
   }
   for (const el of appEls) {
     if (!placed.has(el.dataset.id)) order.tiles.push(el);
@@ -608,6 +645,9 @@ function renderStats(s) {
     const fg = bat.querySelector(".ring-fg");
     fg.classList.toggle("bad", !s.battery.charging && p <= 15);
     bat.title = s.battery.charging ? `Bateria: ${p}% (carregando)` : `Bateria: ${p}%`;
+    // Notebook; carregando, o raio (como nos outros aparelhos).
+    bat.classList.toggle("charging", !!s.battery.charging);
+    bat.querySelector(".gauge-ico").textContent = s.battery.charging ? "\uE945" : "\uE7F8";
   } else {
     bat.hidden = true;
   }
@@ -626,8 +666,18 @@ $("procs").addEventListener("click", () => invoke("shell_action", { action: "tas
 // Audio, midia, brilho e radios
 // ---------------------------------------------------------------------------
 
+// Glifos da Segoe Fluent Icons (fonte de icones do Windows 11) que mudam com o estado.
+const GLYPH = {
+  mic: "\uE720",
+  "mic-off": "\uF781",
+  volume: "\uE767",
+  mute: "\uE74F",
+  play: "\uF5B0",
+  pause: "\uF8AE",
+};
+
 function setIcon(btn, id) {
-  btn.querySelector("use").setAttribute("href", `#${id}`);
+  btn.querySelector(".fi").textContent = GLYPH[id];
 }
 
 let extras = null;
@@ -636,13 +686,13 @@ function renderAudio(a) {
   const mic = $("btn-mic");
   const micMuted = a.mic_muted === true;
   mic.classList.toggle("off", micMuted);
-  setIcon(mic, micMuted ? "i-mic-off" : "i-mic");
+  setIcon(mic, micMuted ? "mic-off" : "mic");
   mic.title = a.mic_muted == null ? "Sem microfone" : micMuted ? "Microfone mudo (clique para ativar)" : "Microfone ativo (clique para silenciar)";
 
   const out = $("btn-out");
   const outMuted = a.out_muted === true;
   out.classList.toggle("off", outMuted);
-  setIcon(out, outMuted ? "i-headphones-off" : "i-headphones");
+  setIcon(out, outMuted ? "mute" : "volume");
   out.title = outMuted ? "Som mudo" : `Volume ${a.volume ?? "–"}% (roda do mouse ajusta, clique silencia)`;
 }
 
@@ -664,7 +714,7 @@ function renderMedia(m) {
       }
     });
   }
-  setIcon($("media-toggle"), m && m.playing ? "i-pause" : "i-play");
+  setIcon($("media-toggle"), m && m.playing ? "pause" : "play");
 }
 
 let dragging = false;
@@ -691,8 +741,84 @@ function renderRadios(r) {
   }
 }
 
+// Mudancas feitas aqui (clique/roda) valem na tela ate o backend confirmar. O backend le o
+// audio a cada 1 s, entao uma leitura feita antes do clique pode chegar depois dele e
+// desfazer o estado por um instante (o outro botao "piscava" com o estado antigo).
+const AUDIO_HOLD_MS = 1500;
+const audioLocal = {}; // campo -> { value, until }
+
+function setAudioLocal(changes) {
+  const until = performance.now() + AUDIO_HOLD_MS;
+  for (const [k, v] of Object.entries(changes)) audioLocal[k] = { value: v, until };
+  extras = extras || { audio: {} };
+  extras.audio = { ...extras.audio, ...changes };
+  renderAudio(extras.audio);
+}
+
+function mergeAudio(a) {
+  const now = performance.now();
+  const out = { ...a };
+  for (const [k, o] of Object.entries(audioLocal)) {
+    if (now > o.until || a[k] === o.value) delete audioLocal[k]; // confirmado ou expirou
+    else out[k] = o.value;
+  }
+  return out;
+}
+
+// Bateria dos aparelhos conectados. Glifos da Segoe Fluent Icons por tipo.
+const DEVICE_GLYPH = {
+  mouse: "\uE962",
+  keyboard: "\uE765",
+  headset: "\uE7F6",
+  phone: "\uE8EA",
+  gamepad: "\uE7FC",
+  other: "\uE772",
+};
+const LEVEL_PERCENT = { full: 100, good: 60, low: 20, critical: 5 };
+const LEVEL_TEXT = { full: "cheia", good: "boa", low: "baixa", critical: "crítica" };
+let lastDevicesKey = "";
+
+function renderDevices(list) {
+  list = list || [];
+  const key = JSON.stringify(list);
+  if (key === lastDevicesKey) return;
+  lastDevicesKey = key;
+
+  const box = $("devices");
+  box.hidden = list.length === 0;
+  box.innerHTML = "";
+  const c = 2 * Math.PI * 15.5;
+  for (const d of list) {
+    const pct = d.percent ?? LEVEL_PERCENT[d.level] ?? 0;
+    const el = document.createElement("div");
+    el.className = "dev";
+    el.classList.toggle("charging", d.charging);
+    el.classList.toggle("stale", d.stale);
+    el.innerHTML =
+      '<svg class="ring" viewBox="0 0 36 36"><circle class="ring-bg" cx="18" cy="18" r="15.5" /><circle class="ring-fg" cx="18" cy="18" r="15.5" /></svg>' +
+      '<i class="fi gauge-ico" aria-hidden="true"></i><span class="gauge-val"></span>';
+    el.querySelector(".gauge-ico").textContent = d.charging ? "\uE945" : DEVICE_GLYPH[d.kind] || DEVICE_GLYPH.other;
+    el.querySelector(".gauge-val").textContent = d.percent != null ? d.percent : "–";
+    const fg = el.querySelector(".ring-fg");
+    fg.style.strokeDasharray = `${(pct / 100) * c} ${c}`;
+    if (!d.charging) {
+      fg.style.stroke = pct <= 15 ? "var(--bad)" : pct <= 30 ? "var(--warn)" : "";
+    }
+    const amount = d.percent != null ? `${d.percent}%` : `bateria ${LEVEL_TEXT[d.level] || "?"}`;
+    el.title =
+      `${d.name}: ${amount}` +
+      (d.charging ? " (carregando)" : "") +
+      (d.stale ? " · em repouso, última leitura conhecida" : "");
+    box.appendChild(el);
+  }
+}
+
+$("devices").addEventListener("click", () => invoke("shell_action", { action: "bluetooth_menu" }));
+
 function renderExtras(x) {
+  x = { ...x, audio: mergeAudio(x.audio) };
   extras = x;
+  renderDevices(x.devices);
   renderAudio(x.audio);
   renderMedia(x.media);
   renderBrightness(x.brightness);
@@ -700,14 +826,14 @@ function renderExtras(x) {
 }
 
 // Audio
-$("btn-mic").addEventListener("click", async () => {
-  const v = await invoke("audio_toggle", { target: "mic" }).catch(() => null);
-  if (v != null && extras) renderAudio({ ...extras.audio, mic_muted: v });
-});
-$("btn-out").addEventListener("click", async () => {
-  const v = await invoke("audio_toggle", { target: "out" }).catch(() => null);
-  if (v != null && extras) renderAudio({ ...extras.audio, out_muted: v });
-});
+// Mostra o novo estado na hora (sem esperar o Windows) e corrige com a resposta.
+async function toggleAudio(target, field) {
+  if (extras?.audio?.[field] != null) setAudioLocal({ [field]: !extras.audio[field] });
+  const v = await invoke("audio_toggle", { target }).catch(() => null);
+  if (v != null) setAudioLocal({ [field]: v });
+}
+$("btn-mic").addEventListener("click", () => toggleAudio("mic", "mic_muted"));
+$("btn-out").addEventListener("click", () => toggleAudio("out", "out_muted"));
 $("btn-out").addEventListener("contextmenu", (e) => {
   e.preventDefault();
   e.stopPropagation();
@@ -719,8 +845,7 @@ $("btn-out").addEventListener(
     e.preventDefault();
     if (!extras || extras.audio.volume == null) return;
     const v = Math.max(0, Math.min(100, extras.audio.volume + (e.deltaY < 0 ? 2 : -2)));
-    extras.audio = { ...extras.audio, volume: v, out_muted: false };
-    renderAudio(extras.audio);
+    setAudioLocal({ volume: v, out_muted: false });
     invoke("set_volume", { value: v });
   },
   { passive: false },

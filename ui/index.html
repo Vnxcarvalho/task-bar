@@ -66,8 +66,8 @@
 
         <!-- Microfone / saida de audio -->
         <div class="pill audio" id="audio">
-          <button class="round" id="btn-mic" title="Microfone"><svg><use href="#i-mic" /></svg></button>
-          <button class="round" id="btn-out" title="Som"><svg><use href="#i-headphones" /></svg></button>
+          <button class="round" id="btn-mic" title="Microfone"><i class="fi" aria-hidden="true">&#xE720;</i></button>
+          <button class="round" id="btn-out" title="Som"><i class="fi" aria-hidden="true">&#xE767;</i></button>
         </div>
 
       </div>
@@ -81,16 +81,16 @@
         <div class="pill media" id="media">
           <div class="media-title"><span id="media-text">Nada tocando</span></div>
           <div class="media-ctrl">
-            <button class="flat" id="media-prev" title="Anterior"><svg><use href="#i-prev" /></svg></button>
-            <button class="flat" id="media-toggle" title="Tocar/pausar"><svg><use href="#i-play" /></svg></button>
-            <button class="flat" id="media-next" title="Próxima"><svg><use href="#i-next" /></svg></button>
+            <button class="flat" id="media-prev" title="Anterior"><i class="fi" aria-hidden="true">&#xF8AC;</i></button>
+            <button class="flat" id="media-toggle" title="Tocar/pausar"><i class="fi" aria-hidden="true">&#xF5B0;</i></button>
+            <button class="flat" id="media-next" title="Próxima"><i class="fi" aria-hidden="true">&#xF8AD;</i></button>
           </div>
         </div>
 
         <!-- Brilho -->
         <div class="pill bright" id="bright">
           <div class="bright-head">
-            <svg class="ico"><use href="#i-sun" /></svg>
+            <i class="fi ico" aria-hidden="true">&#xE706;</i>
             <span class="bright-label">Brilho</span>
             <span class="bright-value" id="bright-value">–</span>
           </div>
@@ -100,36 +100,40 @@
         <!-- CPU / RAM -->
         <div class="pill gauge" id="g-cpu" title="Uso de CPU">
           <svg class="ring" viewBox="0 0 36 36"><circle class="ring-bg" cx="18" cy="18" r="15.5" /><circle class="ring-fg" cx="18" cy="18" r="15.5" /></svg>
-          <svg class="gauge-ico"><use href="#i-cpu" /></svg>
+          <i class="fi gauge-ico" aria-hidden="true">&#xE950;</i>
           <span class="gauge-val">–</span>
         </div>
         <div class="pill gauge ram" id="g-mem" title="Memória em uso">
           <svg class="ring" viewBox="0 0 36 36"><circle class="ring-bg" cx="18" cy="18" r="15.5" /><circle class="ring-fg" cx="18" cy="18" r="15.5" /></svg>
-          <svg class="gauge-ico"><use href="#i-ram" /></svg>
+          <i class="fi gauge-ico" aria-hidden="true">&#xE964;</i>
           <span class="gauge-val">–</span>
         </div>
         <div class="pill gauge bat" id="g-bat" title="Bateria" hidden>
           <svg class="ring" viewBox="0 0 36 36"><circle class="ring-bg" cx="18" cy="18" r="15.5" /><circle class="ring-fg" cx="18" cy="18" r="15.5" /></svg>
+          <i class="fi gauge-ico" aria-hidden="true">&#xE7F8;</i>
           <span class="gauge-val">–</span>
         </div>
 
-        <button class="pill chevron" id="btn-quick" title="Configurações rápidas"><svg><use href="#i-up" /></svg></button>
+        <!-- Bateria dos aparelhos conectados (mouse/teclado Logitech, Bluetooth) -->
+        <div class="pill devices" id="devices" hidden></div>
+
+        <button class="pill chevron" id="btn-quick" title="Configurações rápidas"><i class="fi" aria-hidden="true">&#xE70E;</i></button>
 
         <!-- Atalhos -->
         <div class="pill toggles" id="toggles">
           <div class="capsule" id="cap-wifi">
-            <button class="cap-main" id="btn-wifi" title="Wi-Fi"><svg><use href="#i-wifi" /></svg></button>
+            <button class="cap-main" id="btn-wifi" title="Wi-Fi"><i class="fi" aria-hidden="true">&#xE701;</i></button>
             <span class="cap-sep"></span>
-            <button class="cap-more" id="btn-wifi-menu" title="Redes disponíveis"><svg><use href="#i-right" /></svg></button>
+            <button class="cap-more" id="btn-wifi-menu" title="Redes disponíveis"><i class="fi" aria-hidden="true">&#xE76C;</i></button>
           </div>
-          <button class="round accent" id="btn-notif" title="Notificações"><svg><use href="#i-bell" /></svg></button>
+          <button class="round accent" id="btn-notif" title="Notificações"><i class="fi" aria-hidden="true">&#xEA8F;</i></button>
           <div class="capsule" id="cap-bt">
-            <button class="cap-main" id="btn-bt" title="Bluetooth"><svg><use href="#i-bluetooth" /></svg></button>
+            <button class="cap-main" id="btn-bt" title="Bluetooth"><i class="fi" aria-hidden="true">&#xE702;</i></button>
             <span class="cap-sep"></span>
-            <button class="cap-more" id="btn-bt-menu" title="Dispositivos Bluetooth"><svg><use href="#i-right" /></svg></button>
+            <button class="cap-more" id="btn-bt-menu" title="Dispositivos Bluetooth"><i class="fi" aria-hidden="true">&#xE76C;</i></button>
           </div>
-          <button class="round" id="btn-hotspot" title="Hotspot móvel"><svg><use href="#i-hotspot" /></svg></button>
-          <button class="round" id="btn-eject" title="Remover hardware com segurança"><svg><use href="#i-eject" /></svg></button>
+          <button class="round" id="btn-hotspot" title="Hotspot móvel"><i class="fi" aria-hidden="true">&#xE704;</i></button>
+          <button class="round" id="btn-eject" title="Remover hardware com segurança"><i class="fi" aria-hidden="true">&#xF847;</i></button>
         </div>
 
         <!-- Data / hora / clima -->
@@ -148,7 +152,7 @@
 
       <!-- Aviso de atualizacao (fora das zonas: nao e arrastavel nem um widget) -->
       <button class="pill update-pill" id="update-pill" hidden title="Nova versão disponível">
-        <svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>
+        <i class="fi" aria-hidden="true">&#xE896;</i>
         <span id="update-text">Atualizar</span>
       </button>
     </div>

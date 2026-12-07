@@ -43,7 +43,19 @@ input {
   background: var(--bg);
 }
 
+/* Glifos da Segoe Fluent Icons (fonte de icones do Windows 11) */
+.fi {
+  flex: none;
+  font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets";
+  font-style: normal;
+  font-weight: normal;
+  line-height: 1;
+}
+
 .tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   padding: 6px 14px;
   border: none;
   border-radius: 8px;
@@ -92,6 +104,13 @@ h2 {
   align-items: center;
   gap: 10px;
   padding: 8px 12px;
+}
+
+.row-ico {
+  width: 18px;
+  font-size: 16px;
+  text-align: center;
+  color: var(--muted);
 }
 
 .row + .row {

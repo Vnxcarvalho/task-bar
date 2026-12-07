@@ -25,7 +25,7 @@ listen("preview-data", (e) => {
     const close = document.createElement("button");
     close.className = "close";
     close.title = "Fechar janela";
-    close.innerHTML = '<svg viewBox="0 0 10 10"><path d="M1 1l8 8M9 1l-8 8"/></svg>';
+    close.innerHTML = '<i class="fi" aria-hidden="true">\uE8BB</i>';
     close.addEventListener("click", (ev) => {
       ev.stopPropagation();
       invoke("preview_close", { hwnd: c.hwnd });

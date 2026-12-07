@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod config;
+mod devices;
 mod extras;
 mod hotkeys;
 mod preview;
@@ -97,6 +98,8 @@ struct Extras {
     media: Option<extras::Media>,
     brightness: Option<u8>,
     radios: extras::Radios,
+    /// Bateria dos aparelhos conectados (mouse/teclado Logitech, Bluetooth).
+    devices: Vec<devices::DeviceBattery>,
 }
 
 static EXTRAS: Mutex<Option<Extras>> = Mutex::new(None);
@@ -283,7 +286,12 @@ fn refresh(app: &AppHandle) {
                 Some(e) if !is_frame_host(e) => {
                     (friendly_name(&mut st, e), Some(e.clone()), Some(e.clone()))
                 }
-                Some(e) => (first.title.clone(), None, Some(e.clone())),
+                // App da Store: icone pelo AppUserModelID (o do exe e generico).
+                Some(e) => (
+                    first.title.clone(),
+                    None,
+                    Some(first.aumid.as_deref().map_or_else(|| e.clone(), sys::aumid_icon_path)),
+                ),
                 None => (first.title.clone(), None, None),
             };
             for (k, ws) in split_group(key, Some(group), group_on) {
@@ -1263,6 +1271,7 @@ fn extras_loop(app: AppHandle) {
             media: media_mgr.as_ref().and_then(extras::media),
             brightness,
             radios: extras::radios(),
+            devices: devices::devices(),
         };
         let changed = {
             let mut last = EXTRAS.lock().unwrap();
@@ -1569,6 +1578,7 @@ fn main() {
 
             // Laco dos widgets de sistema (audio, midia, brilho, radios).
             let handle = app.handle().clone();
+            devices::start();
             std::thread::spawn(move || extras_loop(handle));
 
             // Procura atualizacoes no GitHub (logo depois de abrir e a cada poucas horas).

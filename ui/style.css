@@ -78,6 +78,20 @@ svg .fill {
   fill: currentColor;
 }
 
+/* Icones: glifos da Segoe Fluent Icons, a fonte de icones do proprio Windows 11
+   (MDL2 como reserva no Windows 10). */
+.fi {
+  font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets";
+  font-style: normal;
+  font-weight: normal;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  -webkit-font-smoothing: antialiased;
+  pointer-events: none;
+}
+
 /* ---------------------------------------------------------------------------
    Estrutura: esquerda | apps (centro, ocupa o resto) | direita
    --------------------------------------------------------------------------- */
@@ -161,11 +175,13 @@ svg .fill {
   transition: background 0.12s ease, transform 0.08s ease;
 }
 
-.round svg,
-.cap-main svg,
-.cap-more svg {
-  width: 15px;
-  height: 15px;
+.round .fi,
+.cap-main .fi {
+  font-size: 16px;
+}
+
+.cap-more .fi {
+  font-size: 12px;
 }
 
 .round:hover {
@@ -205,9 +221,8 @@ svg .fill {
   color: var(--text);
 }
 
-.flat svg {
-  width: 13px;
-  height: 13px;
+.flat .fi {
+  font-size: 14px;
 }
 
 .flat:hover {
@@ -607,8 +622,7 @@ svg .fill {
 }
 
 .bright-head .ico {
-  width: 13px;
-  height: 13px;
+  font-size: 13px;
   color: var(--dim);
 }
 
@@ -684,13 +698,11 @@ svg .fill {
 
 .gauge-ico {
   position: absolute;
-  width: 11px;
-  height: 11px;
+  font-size: 11px;
   top: 10px;
   left: 50%;
   transform: translateX(-50%);
   color: var(--dim);
-  stroke-width: 2;
 }
 
 .gauge-val {
@@ -701,8 +713,36 @@ svg .fill {
   font-variant-numeric: tabular-nums;
 }
 
-.bat .gauge-val {
-  top: 0;
+.bat.charging .gauge-ico {
+  color: var(--ok);
+}
+
+/* Bateria dos aparelhos: um medidor por aparelho, dentro de uma pilula so */
+.devices {
+  padding: 0 2px;
+  cursor: pointer;
+}
+
+.dev {
+  position: relative;
+  width: 43px;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dev .ring-fg {
+  stroke: var(--ok);
+}
+
+.dev.charging .gauge-ico {
+  color: var(--ok);
+}
+
+/* Aparelho dormindo: mostra a ultima leitura, apagada */
+.dev.stale {
+  opacity: 0.5;
 }
 
 .chevron {
@@ -712,9 +752,8 @@ svg .fill {
   transition: background 0.12s ease;
 }
 
-.chevron svg {
-  width: 14px;
-  height: 14px;
+.chevron .fi {
+  font-size: 13px;
 }
 
 .chevron:hover {
@@ -838,26 +877,12 @@ svg .fill {
 }
 
 /* ---------------------------------------------------------------------------
-   Telas menores: some primeiro o que e menos essencial
+   Barra sem espaco: o main.js (fitWidgets) esconde o que nao cabe, na ordem
+   processos, app em foco, midia, dispositivos e por ultimo o brilho.
    --------------------------------------------------------------------------- */
 
-@media (max-width: 1750px) {
-  .procs {
-    display: none;
-  }
-}
-
-@media (max-width: 1560px) {
-  .bright {
-    display: none;
-  }
-}
-
-@media (max-width: 1380px) {
-  .focus,
-  .media {
-    display: none;
-  }
+.auto-hidden {
+  display: none !important;
 }
 
 /* ---------------------------------------------------------------------------
@@ -960,14 +985,8 @@ svg .fill {
   background: rgba(48, 209, 88, 0.24);
 }
 
-.update-pill svg {
-  width: 16px;
-  height: 16px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.update-pill .fi {
+  font-size: 15px;
 }
 
 @keyframes update-in {

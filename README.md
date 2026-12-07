@@ -42,8 +42,9 @@ repositório.
 - **Botão Iniciar** (o raio), **Win+1…Win+0** para abrir o N-ésimo app e **Win+T** para
   alternar entre os apps.
 - **Widgets**: app em foco, programas que mais usam memória, microfone/som, mídia em
-  reprodução, brilho, CPU, RAM, bateria, atalhos (Wi-Fi, Bluetooth, notificações...),
-  data, hora e clima.
+  reprodução, brilho, CPU, RAM, bateria, bateria dos dispositivos (mouse/teclado Logitech
+  via receptor e aparelhos Bluetooth), atalhos (Wi-Fi, Bluetooth, notificações...),
+  data, hora e clima. Quando falta espaço, os menos essenciais somem sozinhos.
 - **Arraste para reorganizar** apps, widgets e o botão Iniciar (a ordem fica salva).
 - **Modo jogo**: a barra desce e some quando um app está em tela cheia.
 - **Ocultar automaticamente**: some quando o mouse sai e volta ao encostar na borda.
@@ -175,6 +176,7 @@ src-tauri/
   src/main.rs           estado, laço de atualização, comandos, esconder/mostrar
   src/sys.rs            Win32: janelas, ícones, CPU/RAM/bateria, tela cheia
   src/extras.rs         áudio, mídia, brilho, rádios, localização, atalhos do sistema
+  src/devices.rs        bateria dos dispositivos (HID++ da Logitech e Bluetooth)
   src/taskbar.rs        esconder/restaurar a barra nativa, faixa AppBar, processo vigia
   src/preview.rs        miniaturas DWM das janelas
   src/hotkeys.rs        Win+1…0 e Win+T (hook de teclado)
@@ -186,7 +188,7 @@ src-tauri/
 ## Limitações conhecidas
 
 - Com a barra nativa escondida, somem também os ícones da bandeja do sistema.
-- Apps da Microsoft Store (UWP) aparecem com ícone genérico e não podem ser fixados.
+- Apps da Microsoft Store (UWP, ex.: Configurações, Calculadora) ainda não podem ser fixados.
 - Outros programas que também substituem a barra de tarefas podem conflitar com este.
 
 ## Licença

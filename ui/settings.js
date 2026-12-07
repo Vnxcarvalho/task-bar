@@ -221,18 +221,20 @@ $("btn-coords").addEventListener("click", async () => {
 // ---------------------------------------------------------------------------
 
 // Mesmos ids dos widgets da barra (ui/index.html).
+// O terceiro campo e o glifo da Segoe Fluent Icons (icones do Windows 11).
 const WIDGETS = [
-  ["focus", "App em foco"],
-  ["procs", "Programas que mais usam memória"],
-  ["audio", "Microfone e som"],
-  ["media", "Mídia em reprodução"],
-  ["bright", "Brilho"],
-  ["g-cpu", "CPU"],
-  ["g-mem", "Memória (RAM)"],
-  ["g-bat", "Bateria (só em notebooks)"],
-  ["btn-quick", "Configurações rápidas"],
-  ["toggles", "Atalhos (Wi-Fi, notificações, Bluetooth...)"],
-  ["clock", "Data, hora e clima"],
+  ["focus", "App em foco", "\uE7F4"],
+  ["procs", "Programas que mais usam memória", "\uE9D9"],
+  ["audio", "Microfone e som", "\uE720"],
+  ["media", "Mídia em reprodução", "\uE8D6"],
+  ["bright", "Brilho", "\uE706"],
+  ["g-cpu", "CPU", "\uE950"],
+  ["g-mem", "Memória (RAM)", "\uE964"],
+  ["devices", "Bateria dos dispositivos (mouse, teclado, fones...)", "\uE772"],
+  ["g-bat", "Bateria (só em notebooks)", "\uE83F"],
+  ["btn-quick", "Configurações rápidas", "\uE713"],
+  ["toggles", "Atalhos (Wi-Fi, notificações, Bluetooth...)", "\uE701"],
+  ["clock", "Data, hora e clima", "\uE823"],
 ];
 const HIDDEN_KEY = "hiddenWidgets";
 
@@ -249,9 +251,13 @@ function renderWidgets() {
   const hidden = new Set(hiddenWidgets());
   const list = $("widget-list");
   list.innerHTML = "";
-  for (const [id, name] of WIDGETS) {
+  for (const [id, name, glyph] of WIDGETS) {
     const row = document.createElement("label");
     row.className = "row";
+    const ico = document.createElement("i");
+    ico.className = "fi row-ico";
+    ico.setAttribute("aria-hidden", "true");
+    ico.textContent = glyph;
     const label = document.createElement("span");
     label.className = "label";
     label.textContent = name;
@@ -266,7 +272,7 @@ function renderWidgets() {
       localStorage.setItem(HIDDEN_KEY, JSON.stringify([...h]));
       emit("widgets-changed");
     });
-    row.append(label, sw);
+    row.append(ico, label, sw);
     list.appendChild(row);
   }
 }

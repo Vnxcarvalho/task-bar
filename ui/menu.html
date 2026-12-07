@@ -44,18 +44,20 @@
       .item:active {
         background: rgba(255, 255, 255, 0.12);
       }
-      .item svg {
+      /* Glifos da Segoe Fluent Icons (fonte de icones do Windows 11) */
+      .fi {
         width: 15px;
-        height: 15px;
         flex: none;
-        fill: none;
-        stroke: currentColor;
-        stroke-width: 1.6;
+        font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets";
+        font-style: normal;
+        font-weight: normal;
+        font-size: 15px;
+        line-height: 1;
+        text-align: center;
         color: rgba(244, 244, 246, 0.8);
       }
-      /* Itens sem icone alinham o texto com os que tem */
-      .item.plain {
-        padding-left: 33px;
+      .item.danger .fi {
+        color: inherit;
       }
       .item.danger {
         color: #ff453a;
@@ -73,19 +75,16 @@
   <body>
     <div class="panel">
       <div class="item" data-action="widgets">
-        <svg viewBox="0 0 16 16" aria-hidden="true">
-          <circle cx="4.5" cy="4.5" r="2.6" /><circle cx="11.5" cy="4.5" r="2.6" />
-          <circle cx="4.5" cy="11.5" r="2.6" /><circle cx="11.5" cy="11.5" r="2.6" />
-        </svg>
+        <i class="fi" aria-hidden="true">&#xF0E2;</i>
         Widgets...
       </div>
       <div class="item" data-action="settings">
-        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.3" /><circle cx="8" cy="8" r="2.4" /></svg>
+        <i class="fi" aria-hidden="true">&#xE713;</i>
         Configurações
       </div>
       <div class="sep"></div>
-      <div class="item plain" data-action="taskmgr">Gerenciador de Tarefas</div>
-      <div class="item plain danger" data-action="quit">Fechar</div>
+      <div class="item" data-action="taskmgr"><i class="fi" aria-hidden="true">&#xE9D9;</i>Gerenciador de Tarefas</div>
+      <div class="item danger" data-action="quit"><i class="fi" aria-hidden="true">&#xE711;</i>Fechar</div>
     </div>
     <script src="menu.js"></script>
   </body>
