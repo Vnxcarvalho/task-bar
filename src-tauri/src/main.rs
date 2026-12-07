@@ -1461,6 +1461,12 @@ fn main() {
             }
             return;
         }
+        // Versao portatil recem-trocada: espera a anterior fechar e segue abrindo.
+        Some("--after-update") => {
+            if let Some(pid) = args.get(2).and_then(|s| s.parse().ok()) {
+                update::wait_previous(pid);
+            }
+        }
         _ => {}
     }
 
@@ -1582,6 +1588,7 @@ fn main() {
             std::thread::spawn(move || extras_loop(handle));
 
             // Procura atualizacoes no GitHub (logo depois de abrir e a cada poucas horas).
+            update::cleanup_old();
             update::spawn_checker(app.handle().clone());
 
             // Laco das estatisticas (CPU, RAM, bateria, memoria por app).

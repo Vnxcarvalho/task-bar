@@ -97,11 +97,26 @@ jobs:
           prerelease: false
           includeUpdaterJson: true
 
-      - name: Notas completas e versão portátil
+      - name: Notas completas
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+
+      # O .exe portatil tambem e assinado e entra no latest.json (entrada
+      # "windows-x86_64-portable"): assim ele se atualiza no proprio lugar.
+      - name: Versão portátil (assinada e no latest.json)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
-          gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
-          cp src-tauri/target/release/taskdock.exe "taskdock_${VERSION}_x64_portable.exe"
-          gh release upload "$TAG" "taskdock_${VERSION}_x64_portable.exe" --clobber
+          P="taskdock_${VERSION}_x64_portable.exe"
+          cp src-tauri/target/release/taskdock.exe "$P"
+          npx tauri signer sign --app-version "$VERSION" "$P"
+          gh release upload "$TAG" "$P" "$P.sig" --clobber
+          mkdir -p "$RUNNER_TEMP/upd"
+          gh release download "$TAG" --pattern latest.json --dir "$RUNNER_TEMP/upd" --clobber
+          node scripts/add-portable.mjs "$RUNNER_TEMP/upd/latest.json" "$P.sig" "https://github.com/${{ github.repository }}/releases/download/$TAG/$P"
+          gh release upload "$TAG" "$RUNNER_TEMP/upd/latest.json" --clobber

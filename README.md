@@ -146,7 +146,9 @@ As notas (use `\n` para quebrar linha) aparecem na página da release e no aviso
 atualização dentro do app. Sem notas, fica "Versão X.Y.Z do taskdock.".
 
 Em uns 5 a 7 minutos a release aparece com o instalador (`_x64-setup.exe` e `.sig`), a
-versão portátil (`_x64_portable.exe`) e o `latest.json`, e quem já tem o app recebe o aviso.
+versão portátil (`_x64_portable.exe` e `.sig`) e o `latest.json`, e quem já tem o app recebe o aviso.
+A versão instalada se atualiza pelo instalador; a portátil (a partir da 0.3.1) troca o próprio
+`.exe` no lugar, pela entrada `windows-x86_64-portable` do `latest.json`.
 Acompanhe em **Actions** ou com `gh run watch`.
 
 > Prefira sempre o script. Se criar a tag na mão, a versão em `tauri.conf.json` precisa ser
