@@ -10,7 +10,7 @@ use windows::Win32::Foundation::{CloseHandle, FILETIME, HWND, LPARAM, PROPERTYKE
 use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::System::Com::StructuredStorage::PropVariantToStringAlloc;
 use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
-use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+use windows::Win32::Graphics::Dwm::{DwmGetColorizationColor, DwmGetWindowAttribute, DWMWA_CLOAKED};
 use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL,
     CreateCompatibleDC, DeleteDC, DeleteObject, GetDIBits, GetObjectW, BITMAP, BITMAPINFO,
@@ -194,6 +194,14 @@ pub fn process_exe(pid: u32) -> Option<String> {
     }
 }
 
+/// Cor de destaque do Windows (a de "colorizacao" do DWM), como #rrggbb.
+pub fn windows_accent() -> Option<String> {
+    let mut argb = 0u32;
+    let mut opaque = windows::core::BOOL(0);
+    unsafe { DwmGetColorizationColor(&mut argb, &mut opaque).ok()? };
+    Some(format!("#{:06x}", argb & 0x00ff_ffff))
+}
+
 /// Monitor de uma janela de app (0 se minimizada: nao conta como "na tela").
 pub fn app_window_monitor(h: isize) -> isize {
     unsafe {
@@ -202,6 +210,18 @@ pub fn app_window_monitor(h: isize) -> isize {
             return 0;
         }
         MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL).0 as isize
+    }
+}
+
+/// Area de trabalho (sem a barra) do monitor de uma janela: (esquerda, topo, direita, base).
+pub fn work_area(h: isize) -> Option<(i32, i32, i32, i32)> {
+    unsafe {
+        let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        let mon = MonitorFromWindow(hwnd_from(h), MONITOR_DEFAULTTONEAREST);
+        GetMonitorInfoW(mon, &mut mi).as_bool().then(|| {
+            let r = mi.rcWork;
+            (r.left, r.top, r.right, r.bottom)
+        })
     }
 }
 

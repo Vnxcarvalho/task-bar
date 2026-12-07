@@ -110,8 +110,21 @@ svg .fill {
   overflow: hidden;
   background: var(--bar-bg);
   border-top: 1px solid rgba(255, 255, 255, 0.05);
+  /* Imagem de fundo (aba Aparencia) num ::before, para poder desfocar sem desfocar os itens. */
+  position: relative;
+  isolation: isolate;
   transition: transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
   will-change: transform;
+}
+
+#bar::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--bg-blur, 0px));
+  z-index: -1;
+  background: var(--bar-image, none) center / cover no-repeat;
+  filter: blur(var(--bg-blur, 0px)) brightness(var(--bg-bright, 1));
+  pointer-events: none;
 }
 
 /* App em tela cheia: a barra desce para fora da tela (a janela some logo depois). */
@@ -184,9 +197,6 @@ svg .fill {
   font-size: 12px;
 }
 
-.round:hover {
-  background: var(--btn-hover);
-}
 
 .round:active,
 .flat:active,
@@ -198,18 +208,18 @@ svg .fill {
 .round.off {
   color: var(--accent);
   box-shadow: inset 0 0 0 1.5px var(--accent);
-  background: rgba(255, 45, 85, 0.12);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 /* O botao com contorno vermelho do print */
 .round.accent {
   color: var(--accent);
-  background: rgba(255, 45, 85, 0.14);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
   box-shadow: inset 0 0 0 1.5px var(--accent);
 }
 
 .round.accent:hover {
-  background: rgba(255, 45, 85, 0.24);
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
 }
 
 .flat {
@@ -265,8 +275,8 @@ svg .fill {
   position: relative;
   z-index: 10;
   background: #1f1f21;
-  border-color: rgba(255, 45, 85, 0.7) !important;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55), 0 0 10px rgba(255, 45, 85, 0.25);
+  border-color: color-mix(in srgb, var(--accent) 70%, transparent) !important;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55), 0 0 10px color-mix(in srgb, var(--accent) 25%, transparent);
   transition: none !important;
 }
 
@@ -286,7 +296,7 @@ svg .fill {
 }
 
 .start:hover {
-  background: #1e1e20;
+  background: var(--btn-hover);
 }
 
 /* Raio no lugar do logo do Windows */
@@ -790,19 +800,22 @@ svg .fill {
   transition: background 0.12s ease;
 }
 
+/* Configuracoes rapidas: controles deslizantes (antes uma setinha, que se confundia com a
+   dos icones ocultos). */
 .chevron .fi {
-  font-size: 13px;
+  font-size: 17px;
 }
 
-.chevron:hover {
-  background: #1e1e20;
-  color: var(--text);
-}
 
-/* Atalhos (Wi-Fi, notificacoes, Bluetooth, hotspot, ejetar) */
-.toggles {
+/* Atalhos (Wi-Fi, Bluetooth, hotspot): uma pilula cada. */
+.toggle {
   padding: 0 7px;
-  gap: 6px;
+}
+
+/* Notificacoes e icones ocultos: pilulas proprias, com um botao so. */
+.notif,
+.tray {
+  padding: 0 7px;
 }
 
 .capsule {
@@ -832,10 +845,6 @@ svg .fill {
   padding-right: 4px;
 }
 
-.cap-main:hover,
-.cap-more:hover {
-  background: var(--btn-hover);
-}
 
 .cap-sep {
   width: 1px;
@@ -843,12 +852,36 @@ svg .fill {
   background: rgba(255, 255, 255, 0.2);
 }
 
+/* Setinha ">" do Wi-Fi/Bluetooth: gira para cima (para o painel) enquanto ele esta aberto,
+   com a mesma animacao da setinha dos icones ocultos. */
+.cap-more .fi {
+  transition: transform 0.28s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+
+.capsule.panel-open .cap-more .fi {
+  transform: rotate(-90deg);
+}
+
+.pos-top .capsule.panel-open .cap-more .fi {
+  transform: rotate(90deg);
+}
+
 .capsule.off .cap-main {
   color: var(--muted);
 }
 
+/* Ligado (Wi-Fi, Bluetooth): marcado com a cor de destaque. */
 .capsule.on {
-  background: #2b2b2e;
+  background: color-mix(in srgb, var(--accent) 16%, var(--btn-bg));
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+
+.capsule.on .cap-main {
+  color: var(--accent);
+}
+
+.capsule.on .cap-sep {
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
 }
 
 /* Data / hora / clima */
@@ -1027,9 +1060,68 @@ svg .fill {
   font-size: 15px;
 }
 
+/* Icones ocultos: a setinha gira para baixo com o painel aberto. */
+#btn-eject .fi {
+  transition: transform 0.28s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+
+#btn-eject.open .fi {
+  transform: rotate(180deg);
+}
+
+#btn-eject.open {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+/* Mostrar area de trabalho: botao estreito no canto direito. */
+.desktop-btn {
+  width: 34px;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.9);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+
+.desktop-btn:active {
+  transform: scale(0.94);
+}
+
+.desktop-btn .fi {
+  font-size: 16px;
+}
+
 @keyframes update-in {
   from {
     opacity: 0;
     transform: scale(0.8);
   }
+}
+
+/* ---------------------------------------------------------------------------
+   Aparencia: estilos das pilulas (aba Aparencia das configuracoes)
+   --------------------------------------------------------------------------- */
+
+/* Sem bordas nas pilulas. */
+.no-borders .pill {
+  border-color: transparent;
+}
+
+/* Contorno: so a borda, sem preenchimento. */
+.pills-outline .pill {
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+/* Sem fundo: itens soltos na barra. */
+.pills-flat .pill {
+  background: transparent;
+  border-color: transparent;
+}
+
+/* Vidro: translucido, com brilho na borda de cima. */
+.pills-glass .pill {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }

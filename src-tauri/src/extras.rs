@@ -492,6 +492,86 @@ fn win_combo(key: u8) {
     }
 }
 
+fn press(key: u8) {
+    unsafe {
+        keybd_event(key, 0, KEYBD_EVENT_FLAGS(0), 0);
+        keybd_event(key, 0, KEYEVENTF_KEYUP, 0);
+    }
+}
+
+/// Janela do painel de icones ocultos do Windows, se estiver aberto.
+fn tray_flyout() -> Option<windows::Win32::Foundation::HWND> {
+    use windows::core::w;
+    use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, IsWindowVisible};
+    unsafe {
+        FindWindowW(w!("TopLevelWindowForOverflowXamlIsland"), None)
+            .ok()
+            .filter(|h| IsWindowVisible(*h).as_bool())
+    }
+}
+
+pub fn tray_flyout_open() -> bool {
+    tray_flyout().is_some()
+}
+
+/// Icones ocultos (area de notificacao) do proprio Windows. Win+B foca a setinha "Mostrar
+/// icones ocultos" da barra nativa, mesmo escondida, e Enter abre o painel. O Windows o abre
+/// no canto da barra dele; aqui ele vai para logo acima do dock, centralizado no botao
+/// (`center`, em pixels de tela) e no monitor da barra `dock`, sem sair da tela.
+/// Se ja estiver aberto, fecha (Esc): o botao abre e fecha. Devolve se ficou aberto.
+pub fn toggle_tray_flyout(center: i32, dock: isize) -> bool {
+    use std::time::{Duration, Instant};
+    use windows::core::w;
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        FindWindowW, GetForegroundWindow, GetWindowRect, SetWindowPos, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
+    };
+    use windows::Win32::Foundation::HWND;
+    const GAP: i32 = 8;
+    if tray_flyout().is_some() {
+        press(0x1B); // Esc
+        return false;
+    }
+    win_combo(b'B');
+    // Enter assim que a barra nativa recebe o foco (em vez de uma espera fixa).
+    let tray = unsafe { FindWindowW(w!("Shell_TrayWnd"), None).ok() };
+    let t0 = Instant::now();
+    while t0.elapsed() < Duration::from_millis(300) {
+        if tray.is_some() && unsafe { GetForegroundWindow() } == tray.unwrap() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    std::thread::sleep(Duration::from_millis(15));
+    press(0x0D); // Enter
+    // Assim que aparecer, sobe (antes de terminar a animacao de abrir).
+    let t0 = Instant::now();
+    while t0.elapsed() < Duration::from_millis(1500) {
+        let Some(h) = tray_flyout() else {
+            std::thread::sleep(Duration::from_millis(5));
+            continue;
+        };
+        unsafe {
+            let mut r = Default::default();
+            let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+            // Monitor da barra onde o botao foi clicado (ou o do proprio painel).
+            let anchor = if dock != 0 { HWND(dock as *mut _) } else { h };
+            if GetWindowRect(h, &mut r).is_ok()
+                && GetMonitorInfoW(MonitorFromWindow(anchor, MONITOR_DEFAULTTONEAREST), &mut mi).as_bool()
+            {
+                let (w, ht) = (r.right - r.left, r.bottom - r.top);
+                let work = mi.rcWork;
+                let x = if dock != 0 { center - w / 2 } else { r.left };
+                let x = x.min(work.right - w).max(work.left);
+                let y = work.bottom - GAP - ht;
+                let _ = SetWindowPos(h, None, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+            }
+        }
+        return true;
+    }
+    false
+}
+
 pub fn shell_action(action: &str) {
     match action {
         "desktop" => win_combo(b'D'),
@@ -499,6 +579,9 @@ pub fn shell_action(action: &str) {
         "quick_settings" => win_combo(b'A'),
         "wifi_menu" => open("ms-availablenetworks:", None),
         "bluetooth_menu" => open("ms-settings:bluetooth", None),
+        "bt_add" => open("ms-settings-connectabledevices:devicediscovery", None),
+        "wifi_settings" => open("ms-settings:network-wifi", None),
+        "location_settings" => open("ms-settings:privacy-location", None),
         "hotspot" => open("ms-settings:network-mobilehotspot", None),
         "eject" => open("rundll32.exe", Some("shell32.dll,Control_RunDLL hotplug.dll")),
         "sound" => open("ms-settings:sound", None),

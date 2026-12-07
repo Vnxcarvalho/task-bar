@@ -2,6 +2,7 @@
 
 mod config;
 mod devices;
+mod net;
 mod extras;
 mod hotkeys;
 mod preview;
@@ -1396,6 +1397,170 @@ fn memory_widgets(app: &AppHandle) -> (Vec<ProcMem>, HashMap<String, AppUsage>) 
     (top, usage)
 }
 
+/// Abre/fecha o painel de icones ocultos do Windows e avisa as barras ("tray-flyout") se
+/// esta aberto, tambem quando ele fecha sozinho (clique fora, Esc, clique num icone), para
+/// a setinha virar.
+/// `x` e o centro do botao, em pixels CSS da barra: o painel abre centralizado em cima dele.
+#[tauri::command]
+fn toggle_tray(app: AppHandle, window: WebviewWindow, x: f64) {
+    static WATCHING: AtomicBool = AtomicBool::new(false);
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let left = window.outer_position().map(|p| p.x).unwrap_or(0);
+    let center = left + (x * scale).round() as i32;
+    let dock = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
+    std::thread::spawn(move || {
+        let open = extras::toggle_tray_flyout(center, dock);
+        let _ = app.emit("tray-flyout", open);
+        if !open || WATCHING.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        while extras::tray_flyout_open() {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        WATCHING.store(false, Ordering::SeqCst);
+        let _ = app.emit("tray-flyout", false);
+    });
+}
+
+// ---------------------------------------------------------------------------
+// Painel proprio de Wi-Fi / Bluetooth (janela "radio", ui/radio.html)
+// ---------------------------------------------------------------------------
+
+/// Onde o painel esta ancorado: centro (x), borda da area de trabalho (y) e se a barra
+/// esta em cima; e qual painel esta aberto.
+struct RadioPanel {
+    kind: String,
+    center: i32,
+    edge: i32,
+    top: bool,
+    closed_at: Option<(std::time::Instant, String)>,
+}
+static RADIO: Mutex<RadioPanel> =
+    Mutex::new(RadioPanel { kind: String::new(), center: 0, edge: 0, top: false, closed_at: None });
+const RADIO_GAP: i32 = 8;
+
+/// Poe o painel centralizado no botao, colado na area de trabalho (sem sair da tela).
+fn place_radio(panel: &WebviewWindow) {
+    let (center, edge, top) = {
+        let r = RADIO.lock().unwrap();
+        (r.center, r.edge, r.top)
+    };
+    let Ok(size) = panel.outer_size() else { return };
+    let (w, h) = (size.width as i32, size.height as i32);
+    let mut x = center - w / 2;
+    if let Some(mon) = panel.current_monitor().ok().flatten() {
+        let left = mon.position().x;
+        x = x.min(left + mon.size().width as i32 - w - RADIO_GAP).max(left + RADIO_GAP);
+    }
+    let y = if top { edge + RADIO_GAP } else { edge - RADIO_GAP - h };
+    let _ = panel.set_position(PhysicalPosition::new(x, y));
+}
+
+/// Abre (ou fecha, se ja estiver aberto) o painel `kind` ("wifi" ou "bluetooth") em cima do
+/// botao, cujo centro e `x` (pixels CSS da barra).
+#[tauri::command]
+fn radio_panel(app: AppHandle, window: WebviewWindow, kind: String, x: f64) -> Result<(), String> {
+    let Some(panel) = app.get_webview_window("radio") else { return Ok(()) };
+    {
+        let mut r = RADIO.lock().unwrap();
+        // Acabou de fechar por perder o foco com este mesmo clique: fica fechado.
+        if let Some((t, k)) = r.closed_at.take() {
+            if k == kind && t.elapsed() < Duration::from_millis(400) {
+                return Ok(());
+            }
+        }
+        if panel.is_visible().unwrap_or(false) && r.kind == kind {
+            drop(r);
+            hide_radio_panel(app.clone());
+            return Ok(());
+        }
+        let scale = window.scale_factor().unwrap_or(1.0);
+        let left = window.outer_position().map(|p| p.x).unwrap_or(0);
+        r.center = left + (x * scale).round() as i32;
+        r.top = app.state::<Shared>().0.lock().unwrap().config.position == "top";
+        let dock = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
+        if let Some((_, t, _, b)) = sys::work_area(dock) {
+            r.edge = if r.top { t } else { b };
+        }
+        r.kind = kind.clone();
+    }
+    hide_preview_now(&app);
+    let _ = panel.emit("radio-open", &kind);
+    // A setinha ">" do botao gira enquanto o painel esta aberto.
+    let _ = app.emit("radio-panel", Some(&kind));
+    place_radio(&panel);
+    let e = |e: tauri::Error| e.to_string();
+    panel.show().map_err(e)?;
+    let _ = panel.set_focus();
+    if let Ok(hwnd) = panel.hwnd() {
+        sys::activate(hwnd.0 as isize);
+    }
+    Ok(())
+}
+
+/// O painel mudou de altura (conteudo novo): ajusta e reposiciona.
+#[tauri::command]
+fn radio_panel_height(app: AppHandle, height: f64) {
+    if let Some(panel) = app.get_webview_window("radio") {
+        let width = panel
+            .outer_size()
+            .ok()
+            .zip(panel.scale_factor().ok())
+            .map(|(s, k)| s.width as f64 / k)
+            .unwrap_or(340.0);
+        let _ = panel.set_size(tauri::LogicalSize::new(width, height.ceil()));
+        place_radio(&panel);
+    }
+}
+
+/// O painel perdeu o foco (clique fora) ou foi fechado.
+#[tauri::command]
+fn hide_radio_panel(app: AppHandle) {
+    if let Some(panel) = app.get_webview_window("radio") {
+        if panel.is_visible().unwrap_or(false) {
+            let _ = panel.hide();
+            let mut r = RADIO.lock().unwrap();
+            r.closed_at = Some((std::time::Instant::now(), r.kind.clone()));
+            let _ = app.emit("radio-panel", None::<String>);
+        }
+    }
+}
+
+#[tauri::command]
+async fn wifi_list(scan: bool) -> Result<net::WifiState, String> {
+    mta(move || net::wifi_state(scan)).await
+}
+
+#[tauri::command]
+async fn wifi_connect(ssid: String, password: Option<String>, auto: bool) -> Result<String, String> {
+    mta(move || net::wifi_connect(&ssid, password.as_deref(), auto)).await
+}
+
+#[tauri::command]
+async fn wifi_disconnect() -> Result<(), String> {
+    mta(net::wifi_disconnect).await
+}
+
+#[tauri::command]
+async fn bt_list() -> Result<Vec<net::BtDevice>, String> {
+    mta(net::bt_devices).await
+}
+
+/// Vidro fosco: efeito acrilico do proprio Windows atras da barra (o que esta atras fica
+/// borrado). A cor por cima e o fundo translucido da barra, no CSS.
+#[tauri::command]
+fn set_bar_effect(window: WebviewWindow, frosted: bool) -> Result<(), String> {
+    use tauri::window::{Effect, EffectsBuilder};
+    let effects = frosted.then(|| EffectsBuilder::new().effect(Effect::Acrylic).build());
+    window.set_effects(effects).map_err(|e| e.to_string())
+}
+
+/// Cor de destaque do Windows (Personalizacao > Cores), como #rrggbb.
+#[tauri::command]
+fn get_windows_accent() -> Option<String> {
+    sys::windows_accent()
+}
+
 /// App na frente do monitor desta barra (a barra pede ao abrir).
 #[tauri::command]
 fn get_monitor_focus(window: WebviewWindow, state: State<Shared>) -> Option<String> {
@@ -1626,7 +1791,8 @@ fn main() {
             get_tiles, get_icon, tile_click, tile_menu, dock_menu, dock_ready, start_pressed,
             start_click, get_extras, audio_toggle, set_volume, media_control, set_brightness,
             radio_toggle, shell_action, get_location, hide_menu, open_settings, app_quit,
-            get_settings, set_setting, set_bar_height, set_tile_order, get_monitors, get_monitor_focus,
+            get_settings, set_setting, set_bar_height, set_tile_order, get_monitors, get_monitor_focus, toggle_tray, get_windows_accent, set_bar_effect,
+            radio_panel, radio_panel_height, hide_radio_panel, wifi_list, wifi_connect, wifi_disconnect, bt_list,
             show_preview, hide_preview, preview_hover, preview_activate, preview_close,
             get_update, check_update, install_update
         ])

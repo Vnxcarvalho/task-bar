@@ -21,8 +21,13 @@ hidapi = { version = "2.6.7", default-features = false, features = ["windows-nat
 [dependencies.windows]
 version = "0.61"
 features = [
+  "Devices_Bluetooth",
+  "Devices_Enumeration",
   "Devices_Geolocation",
   "Devices_Radios",
+  "Devices_WiFi",
+  "Networking_Connectivity",
+  "Security_Credentials",
   "Foundation",
   "Foundation_Collections",
   "Media_Control",

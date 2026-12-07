@@ -43,6 +43,22 @@
         "visible": false
       },
       {
+        "label": "radio",
+        "title": "taskdock wifi/bluetooth",
+        "url": "radio.html",
+        "width": 340,
+        "height": 300,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "maximizable": false,
+        "minimizable": false,
+        "visible": false
+      },
+      {
         "label": "settings",
         "title": "Configurações do taskdock",
         "url": "settings.html",

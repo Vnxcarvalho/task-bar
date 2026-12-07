@@ -1,0 +1,353 @@
+// Painel proprio de Wi-Fi / Bluetooth (janela "radio"). O backend abre em cima do botao
+// ">" da barra e manda "radio-open" com o tipo; aqui monta a lista e conversa com o
+// Windows pelos comandos wifi_list, wifi_connect, wifi_disconnect e bt_list.
+const { invoke } = window.__TAURI__.core;
+const { listen } = window.__TAURI__.event;
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+window.addEventListener("contextmenu", (e) => e.preventDefault());
+
+let kind = "wifi";
+let radios = {}; // { wifi, bluetooth } ligado/desligado
+let wifi = null; // ultimo WifiState
+let devices = null; // ultima lista de aparelhos Bluetooth
+let openSsid = null; // rede com os detalhes abertos
+let busy = null; // ssid conectando
+let errorFor = {}; // ssid -> mensagem
+let needPass = new Set(); // redes que pediram senha
+let scanning = false;
+
+const hide = () => invoke("hide_radio_panel");
+window.addEventListener("blur", hide);
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") hide();
+});
+
+// Cor de destaque da aba Aparencia (mesmo localStorage da barra).
+function applyAccent() {
+  try {
+    const a = JSON.parse(localStorage.getItem("appearance")) || {};
+    if (a.accent) document.documentElement.style.setProperty("--accent", a.accent);
+    else document.documentElement.style.removeProperty("--accent");
+  } catch {}
+}
+listen("appearance-changed", applyAccent);
+
+// A janela acompanha a altura do conteudo (o backend reposiciona em cima do botao).
+let lastH = 0;
+new ResizeObserver(() => {
+  const h = Math.ceil($("panel").getBoundingClientRect().height);
+  if (h && h !== lastH) {
+    lastH = h;
+    invoke("radio_panel_height", { height: h });
+  }
+}).observe($("panel"));
+
+// ---------------------------------------------------------------------------
+
+const WIFI_BARS = ["", "", "", "", ""];
+const DEVICE_GLYPH = {
+  mouse: "",
+  keyboard: "",
+  headset: "",
+  phone: "",
+  gamepad: "",
+  computer: "",
+  other: "",
+};
+
+function shell(action) {
+  invoke("shell_action", { action });
+  hide();
+}
+
+function link(glyph, text, action) {
+  const b = document.createElement("button");
+  b.className = "link";
+  b.innerHTML = `<i class="fi" aria-hidden="true">${glyph}</i>${esc(text)}`;
+  b.addEventListener("click", () => shell(action));
+  return b;
+}
+
+function notice(glyph, html, buttons = []) {
+  const d = document.createElement("div");
+  d.className = "notice";
+  d.innerHTML = `<i class="fi" aria-hidden="true">${glyph}</i><span>${html}</span>`;
+  if (buttons.length) {
+    const a = document.createElement("div");
+    a.className = "actions";
+    for (const [text, action, primary] of buttons) {
+      const b = document.createElement("button");
+      b.className = primary ? "btn primary" : "btn";
+      b.textContent = text;
+      b.addEventListener("click", () => shell(action));
+      a.appendChild(b);
+    }
+    d.appendChild(a);
+  }
+  return d;
+}
+
+function header() {
+  const on = kind === "wifi" ? radios.wifi : radios.bluetooth;
+  $("head-ico").textContent = kind === "wifi" ? "" : "";
+  $("head-title").textContent = kind === "wifi" ? "Wi-Fi" : "Bluetooth";
+  const sw = $("radio-switch");
+  sw.checked = on === true;
+  sw.disabled = on == null;
+  $("btn-refresh").hidden = on !== true;
+  $("btn-refresh").classList.toggle("spin", scanning);
+}
+
+$("radio-switch").addEventListener("change", async () => {
+  const k = kind === "wifi" ? "wifi" : "bluetooth";
+  const v = await invoke("radio_toggle", { kind: k }).catch(() => null);
+  if (v != null) radios = { ...radios, [k]: v };
+  render();
+  if (v) load(true);
+});
+
+$("btn-refresh").addEventListener("click", () => load(true));
+
+// ---------------------------------------------------------------------------
+// Wi-Fi
+// ---------------------------------------------------------------------------
+
+function wifiItem(n) {
+  const item = document.createElement("div");
+  item.className = "item";
+  item.classList.toggle("connected", n.connected);
+  item.classList.toggle("open", openSsid === n.ssid);
+
+  const row = document.createElement("div");
+  row.className = "item-row";
+  const sub = busy === n.ssid ? "Conectando..." : n.connected ? "Conectado" : n.secure ? "Protegida" : "Aberta";
+  row.innerHTML =
+    `<span class="item-ico"><i class="fi" aria-hidden="true">${WIFI_BARS[Math.max(0, Math.min(4, n.bars))]}</i></span>` +
+    `<span class="item-text"><span class="item-name">${esc(n.ssid)}</span><span class="item-sub">${sub}</span></span>` +
+    (n.secure ? `<i class="fi item-lock" aria-hidden="true"></i>` : "");
+  row.addEventListener("click", () => {
+    openSsid = openSsid === n.ssid ? null : n.ssid;
+    render();
+  });
+  item.appendChild(row);
+
+  if (openSsid === n.ssid) {
+    const d = document.createElement("div");
+    d.className = "item-detail";
+    if (n.connected) {
+      const a = document.createElement("div");
+      a.className = "actions";
+      const b = document.createElement("button");
+      b.className = "btn";
+      b.textContent = "Desconectar";
+      b.addEventListener("click", async () => {
+        busy = n.ssid;
+        render();
+        await invoke("wifi_disconnect").catch(() => {});
+        busy = null;
+        openSsid = null;
+        await load(false);
+      });
+      a.appendChild(b);
+      d.appendChild(a);
+    } else {
+      let pass = null;
+      if (n.secure && needPass.has(n.ssid)) {
+        pass = document.createElement("input");
+        pass.type = "password";
+        pass.className = "pass";
+        pass.placeholder = "Senha da rede";
+        pass.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") connect.click();
+        });
+        d.appendChild(pass);
+        setTimeout(() => pass.focus(), 0);
+      }
+      const auto = document.createElement("label");
+      auto.className = "check";
+      auto.innerHTML = `<input type="checkbox" checked /> Conectar automaticamente`;
+      d.appendChild(auto);
+      if (errorFor[n.ssid]) {
+        const er = document.createElement("span");
+        er.className = "error";
+        er.textContent = errorFor[n.ssid];
+        d.appendChild(er);
+      }
+      const a = document.createElement("div");
+      a.className = "actions";
+      const connect = document.createElement("button");
+      connect.className = "btn primary";
+      connect.textContent = busy === n.ssid ? "Conectando..." : "Conectar";
+      connect.disabled = busy != null;
+      connect.addEventListener("click", async () => {
+        const password = pass ? pass.value : null;
+        if (pass && !password) return pass.focus();
+        busy = n.ssid;
+        delete errorFor[n.ssid];
+        render();
+        const r = await invoke("wifi_connect", {
+          ssid: n.ssid,
+          password,
+          auto: auto.querySelector("input").checked,
+        }).catch((e) => String(e));
+        busy = null;
+        if (r === "ok") {
+          needPass.delete(n.ssid);
+          openSsid = null;
+          await load(false);
+          return;
+        }
+        if (r === "need_password") needPass.add(n.ssid);
+        else errorFor[n.ssid] = r;
+        render();
+      });
+      a.appendChild(connect);
+      d.appendChild(a);
+    }
+    item.appendChild(d);
+  }
+  return item;
+}
+
+function renderWifi(body, foot) {
+  if (radios.wifi === false) {
+    body.appendChild(notice("", "O Wi-Fi está <strong>desligado</strong>. Use o botão acima para ligar."));
+  } else if (!wifi) {
+    body.appendChild(notice("", "Procurando redes..."));
+  } else if (!wifi.allowed || !wifi.available) {
+    // Windows 11: sem a Localizacao ligada nenhum app ve os nomes das redes.
+    body.appendChild(
+      notice(
+        "",
+        "O Windows só mostra as redes Wi-Fi para apps com a <strong>Localização</strong> ligada.",
+        [
+          ["Ativar localização", "location_settings", true],
+          ["Lista do Windows", "wifi_menu"],
+        ],
+      ),
+    );
+  } else if (!wifi.networks.length) {
+    body.appendChild(notice("", scanning ? "Procurando redes..." : "Nenhuma rede encontrada."));
+  } else {
+    const connected = wifi.networks.filter((n) => n.connected);
+    const others = wifi.networks.filter((n) => !n.connected);
+    for (const n of connected) body.appendChild(wifiItem(n));
+    if (others.length) {
+      const s = document.createElement("div");
+      s.className = "section";
+      s.textContent = "Redes disponíveis";
+      body.appendChild(s);
+      for (const n of others) body.appendChild(wifiItem(n));
+    }
+  }
+  foot.appendChild(link("", "Mais configurações de Wi-Fi", "wifi_settings"));
+}
+
+// ---------------------------------------------------------------------------
+// Bluetooth
+// ---------------------------------------------------------------------------
+
+function btItem(d) {
+  const item = document.createElement("div");
+  item.className = "item";
+  item.classList.toggle("connected", d.connected);
+  const row = document.createElement("div");
+  row.className = "item-row";
+  row.innerHTML =
+    `<span class="item-ico"><i class="fi" aria-hidden="true">${DEVICE_GLYPH[d.kind] || DEVICE_GLYPH.other}</i></span>` +
+    `<span class="item-text"><span class="item-name">${esc(d.name)}</span><span class="item-sub">${d.connected ? "Conectado" : "Pareado"}</span></span>` +
+    (d.battery != null ? `<span class="item-bat"><i class="fi" aria-hidden="true"></i>${d.battery}%</span>` : "");
+  // Conectar/desconectar aparelhos Bluetooth nao tem API publica no Windows: abre a pagina.
+  row.title = "Gerenciar nas Configurações do Windows";
+  row.addEventListener("click", () => shell("bluetooth_menu"));
+  item.appendChild(row);
+  return item;
+}
+
+function renderBluetooth(body, foot) {
+  if (radios.bluetooth === false) {
+    body.appendChild(notice("", "O Bluetooth está <strong>desligado</strong>. Use o botão acima para ligar."));
+  } else if (!devices) {
+    body.appendChild(notice("", "Carregando aparelhos..."));
+  } else if (!devices.length) {
+    body.appendChild(notice("", "Nenhum aparelho pareado ainda."));
+  } else {
+    const on = devices.filter((d) => d.connected);
+    const off = devices.filter((d) => !d.connected);
+    for (const [title, list] of [
+      ["Conectados", on],
+      ["Pareados", off],
+    ]) {
+      if (!list.length) continue;
+      const s = document.createElement("div");
+      s.className = "section";
+      s.textContent = title;
+      body.appendChild(s);
+      for (const d of list) body.appendChild(btItem(d));
+    }
+  }
+  foot.appendChild(link("", "Adicionar aparelho", "bt_add"));
+  foot.appendChild(link("", "Mais configurações", "bluetooth_menu"));
+}
+
+// ---------------------------------------------------------------------------
+
+function render() {
+  header();
+  const body = $("body");
+  const foot = $("foot");
+  body.innerHTML = "";
+  foot.innerHTML = "";
+  if (kind === "wifi") renderWifi(body, foot);
+  else renderBluetooth(body, foot);
+}
+
+let loadSeq = 0;
+async function load(scan) {
+  const seq = ++loadSeq;
+  if (kind === "wifi") {
+    if (radios.wifi === false) return render();
+    scanning = scan;
+    render();
+    const w = await invoke("wifi_list", { scan }).catch(() => null);
+    if (seq !== loadSeq) return;
+    scanning = false;
+    if (w) wifi = w;
+  } else {
+    if (radios.bluetooth === false) return render();
+    scanning = true;
+    render();
+    const d = await invoke("bt_list").catch(() => null);
+    if (seq !== loadSeq) return;
+    scanning = false;
+    if (d) devices = d;
+  }
+  render();
+}
+
+listen("radio-open", async (e) => {
+  kind = e.payload === "bluetooth" ? "bluetooth" : "wifi";
+  openSsid = null;
+  errorFor = {};
+  applyAccent();
+  const x = await invoke("get_extras").catch(() => null);
+  if (x?.radios) radios = x.radios;
+  render();
+  // Primeiro o que o Windows ja sabe (instantaneo), depois uma busca nova.
+  await load(false);
+  if (kind === "wifi") load(true);
+});
+
+// Wi-Fi/Bluetooth ligado ou desligado por fora (pela barra ou pelo Windows).
+listen("extras", (e) => {
+  const r = e.payload?.radios;
+  if (!r || (r.wifi === radios.wifi && r.bluetooth === radios.bluetooth)) return;
+  radios = r;
+  render();
+});
+
+applyAccent();
+render();

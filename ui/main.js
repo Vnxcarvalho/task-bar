@@ -54,6 +54,10 @@ for (const [zone, el] of Object.entries(zones)) {
   }
 }
 
+// Ate a 0.3.4 Wi-Fi, Bluetooth e hotspot eram um widget so ("toggles").
+const SPLIT_WIDGETS = { toggles: ["wifi", "bluetooth", "hotspot"] };
+const splitIds = (ids) => ids.flatMap((id) => SPLIT_WIDGETS[id] || [id]);
+
 let layout = loadLayout();
 
 // Widgets que o usuario escondeu (aba "Widgets" das configuracoes).
@@ -62,9 +66,10 @@ const HIDDEN_KEY = "hiddenWidgets";
 function applyHiddenWidgets() {
   let hidden = [];
   try {
-    hidden = JSON.parse(localStorage.getItem(HIDDEN_KEY)) || [];
+    hidden = splitIds(JSON.parse(localStorage.getItem(HIDDEN_KEY)) || []);
   } catch {}
   for (const [id, el] of widgets) el.classList.toggle("user-hidden", hidden.includes(id));
+  $("btn-desktop").classList.toggle("user-hidden", hidden.includes("btn-desktop"));
   queueFit();
 }
 
@@ -153,6 +158,82 @@ function applySettings(next) {
   requestAnimationFrame(reportHeight);
 }
 
+// ---------------------------------------------------------------------------
+// Aparencia (aba Aparencia das configuracoes): cores, estilo das pilulas e fundo da barra.
+// Fica no localStorage (o mesmo das configuracoes); a imagem de fundo vai numa chave
+// separada, ja reduzida pelas configuracoes.
+// ---------------------------------------------------------------------------
+
+const APPEARANCE_KEY = "appearance";
+const APPEARANCE_IMAGE_KEY = "appearanceImage";
+
+function hexToRgba(hex, alpha) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || "");
+  if (!m) return hex;
+  const n = parseInt(m[1], 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+}
+
+/** Clareia (amt > 0) ou escurece uma cor #rrggbb. */
+function shade(hex, amt) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || "");
+  if (!m) return hex;
+  const n = parseInt(m[1], 16);
+  const c = [16, 8, 0].map((s) => Math.max(0, Math.min(255, ((n >> s) & 255) + amt)));
+  return `#${c.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+}
+
+let barFrosted = false; // efeito acrilico ligado nesta janela
+
+function applyAppearance() {
+  let a = {};
+  try {
+    a = JSON.parse(localStorage.getItem(APPEARANCE_KEY)) || {};
+  } catch {}
+  const root = document.documentElement.style;
+  const set = (k, v) => (v == null ? root.removeProperty(k) : root.setProperty(k, v));
+
+  set("--accent", a.accent || null);
+  // Cor das pilulas e dos botoes dentro delas (um pouco mais claros).
+  set("--pill-bg", a.pillColor || null);
+  set("--btn-bg", a.pillColor ? shade(a.pillColor, 14) : null);
+  set("--btn-hover", a.pillColor ? shade(a.pillColor, 26) : null);
+
+  const b = document.body.classList;
+  for (const st of ["outline", "flat", "glass"]) b.toggle(`pills-${st}`, a.pillStyle === st);
+  b.toggle("no-borders", a.borders === false);
+
+  // Fundo da barra.
+  const opacity = (a.bgOpacity ?? 100) / 100;
+  const color = a.bgColor || "#0b0b0c";
+  let bg = null;
+  let image = null;
+  if (a.bgType === "transparent") bg = "transparent";
+  // Vidro fosco: o Windows borra o que esta atras; aqui so a cor por cima (translucida).
+  else if (a.bgType === "frosted") bg = hexToRgba(a.bgColor || "#0b0b0c", (a.bgOpacity ?? 35) / 100);
+  else if (a.bgType === "gradient")
+    bg = `linear-gradient(${a.bgAngle ?? 90}deg, ${hexToRgba(color, opacity)}, ${hexToRgba(a.bgColor2 || "#1b2a4a", opacity)})`;
+  else if (a.bgType === "image") {
+    const img = localStorage.getItem(APPEARANCE_IMAGE_KEY);
+    if (img) {
+      image = `url("${img}")`;
+      bg = "#000";
+    }
+  } else if (a.bgColor || a.bgOpacity != null) bg = hexToRgba(color, opacity);
+  set("--bar-bg", bg);
+  set("--bar-image", image);
+  set("--bg-blur", image ? `${a.imageBlur ?? 0}px` : null);
+  set("--bg-bright", image ? String(1 - (a.imageDim ?? 30) / 100) : null);
+  // Linha fina na borda da barra: some no fundo transparente.
+  bar.style.borderColor = a.bgType === "transparent" ? "transparent" : "";
+
+  const frosted = a.bgType === "frosted";
+  if (frosted !== barFrosted) {
+    barFrosted = frosted;
+    invoke("set_bar_effect", { frosted }).catch(() => {});
+  }
+}
+
 /** Avisa o backend da altura da janela (barra + distancia da borda). */
 let lastHeight = 0;
 function reportHeight() {
@@ -175,7 +256,10 @@ function sendTileOrder() {
 function loadLayout() {
   try {
     const v = JSON.parse(localStorage.getItem(LAYOUT_KEY));
-    if (v && Array.isArray(v.left) && Array.isArray(v.tiles) && Array.isArray(v.right)) return v;
+    if (v && Array.isArray(v.left) && Array.isArray(v.tiles) && Array.isArray(v.right)) {
+      for (const z of ["left", "tiles", "right"]) v[z] = splitIds(v[z]);
+      return v;
+    }
   } catch {}
   return null; // sem layout salvo: ordem do HTML e dos apps como vem do backend
 }
@@ -666,6 +750,7 @@ function renderStats(s) {
 }
 
 $("procs").addEventListener("click", () => invoke("shell_action", { action: "taskmgr" }));
+$("btn-desktop").addEventListener("click", () => invoke("shell_action", { action: "desktop" }));
 
 // ---------------------------------------------------------------------------
 // Audio, midia, brilho e radios
@@ -766,8 +851,6 @@ function renderRadios(r) {
     const el = $(cap);
     el.classList.toggle("on", on === true);
     el.classList.toggle("off", on === false);
-    el.querySelector(".cap-main").title =
-      on == null ? `${name} indisponível` : on ? `${name} ligado (clique para desligar)` : `${name} desligado (clique para ligar)`;
   }
 }
 
@@ -843,7 +926,22 @@ function renderDevices(list) {
   }
 }
 
-$("devices").addEventListener("click", () => invoke("shell_action", { action: "bluetooth_menu" }));
+// Painel proprio de Wi-Fi / Bluetooth (janela "radio"), centralizado em cima do item.
+function openRadioPanel(kind, el) {
+  const r = el.getBoundingClientRect();
+  // Gira a setinha na hora; o backend confirma ("radio-panel") e avisa quando fecha.
+  const cap = $(kind === "wifi" ? "cap-wifi" : "cap-bt");
+  const opening = !cap.classList.contains("panel-open");
+  $("cap-wifi").classList.remove("panel-open");
+  $("cap-bt").classList.remove("panel-open");
+  cap.classList.toggle("panel-open", opening);
+  invoke("radio_panel", { kind, x: r.left + r.width / 2 });
+}
+listen("radio-panel", (e) => {
+  $("cap-wifi").classList.toggle("panel-open", e.payload === "wifi");
+  $("cap-bt").classList.toggle("panel-open", e.payload === "bluetooth");
+});
+$("devices").addEventListener("click", () => openRadioPanel("bluetooth", $("devices")));
 
 function renderExtras(x) {
   x = { ...x, audio: mergeAudio(x.audio) };
@@ -953,18 +1051,27 @@ async function toggleRadio(kind) {
 }
 $("btn-wifi").addEventListener("click", () => toggleRadio("wifi"));
 $("btn-bt").addEventListener("click", () => toggleRadio("bluetooth"));
+$("btn-wifi-menu").addEventListener("click", () => openRadioPanel("wifi", $("cap-wifi")));
+$("btn-bt-menu").addEventListener("click", () => openRadioPanel("bluetooth", $("cap-bt")));
 
 const shellButtons = {
-  "btn-wifi-menu": "wifi_menu",
-  "btn-bt-menu": "bluetooth_menu",
   "btn-notif": "notifications",
   "btn-hotspot": "hotspot",
-  "btn-eject": "eject",
   "btn-quick": "quick_settings",
 };
 for (const [id, action] of Object.entries(shellButtons)) {
   $(id).addEventListener("click", () => invoke("shell_action", { action }));
 }
+// Icones ocultos: a setinha vira para baixo enquanto o painel do Windows esta aberto (gira
+// na hora do clique; o backend confirma e avisa quando ele fecha sozinho).
+// O painel abre centralizado em cima do botao, onde quer que ele esteja na barra.
+$("btn-eject").addEventListener("click", () => {
+  const btn = $("btn-eject");
+  btn.classList.toggle("open");
+  const r = btn.getBoundingClientRect();
+  invoke("toggle_tray", { x: r.left + r.width / 2 });
+});
+listen("tray-flyout", (e) => $("btn-eject").classList.toggle("open", !!e.payload));
 $("g-cpu").addEventListener("click", () => invoke("shell_action", { action: "taskmgr" }));
 $("g-mem").addEventListener("click", () => invoke("shell_action", { action: "taskmgr" }));
 $("clock").addEventListener("click", () => invoke("shell_action", { action: "notifications" }));
@@ -1075,6 +1182,8 @@ async function start() {
   await listen("extras", (e) => renderExtras(e.payload));
   // Mudancas feitas na janela de configuracoes.
   await listen("widgets-changed", applyHiddenWidgets);
+  await listen("appearance-changed", applyAppearance);
+  applyAppearance();
   await listen("reset-layout", () => {
     localStorage.removeItem(LAYOUT_KEY);
     layout = null;

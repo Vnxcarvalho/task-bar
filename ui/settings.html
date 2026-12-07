@@ -8,13 +8,14 @@
   <body>
     <nav class="tabs">
       <button class="tab" data-tab="geral"><i class="fi" aria-hidden="true">&#xE713;</i>Geral</button>
+      <button class="tab" data-tab="aparencia"><i class="fi" aria-hidden="true">&#xE790;</i>Aparência</button>
       <button class="tab" data-tab="widgets"><i class="fi" aria-hidden="true">&#xF0E2;</i>Widgets</button>
       <button class="tab" data-tab="sobre"><i class="fi" aria-hidden="true">&#xE946;</i>Sobre<span class="tab-dot" id="tab-dot" hidden></span></button>
     </nav>
 
     <!-- As linhas de cada secao sao montadas pelo settings.js a partir de uma lista. -->
     <main class="page" id="page-geral">
-      <h2>Aparência</h2>
+      <h2>Barra</h2>
       <div class="card" id="sec-aparencia"></div>
 
       <h2>Comportamento</h2>
@@ -37,10 +38,37 @@
       </div>
     </main>
 
+    <main class="page" id="page-aparencia">
+      <div class="widgets-head">
+        <h2>Temas</h2>
+        <button class="link-btn" id="ap-reset" type="button">Restaurar padrão</button>
+      </div>
+      <div class="themes" id="ap-themes"></div>
+
+      <h2>Cor de destaque</h2>
+      <div class="card">
+        <div class="row col">
+          <span class="hint">Usada no sino, no dia da semana, nos controles e nos destaques.</span>
+          <div class="swatches" id="ap-accents"></div>
+        </div>
+      </div>
+
+      <h2>Estilo</h2>
+      <div class="card" id="ap-style"></div>
+      <div class="card spaced" id="sec-estilo"></div>
+
+      <h2>Fundo da barra</h2>
+      <div class="card" id="ap-bg"></div>
+    </main>
+
     <main class="page" id="page-widgets">
-      <h2>Mostrar na barra</h2>
-      <div class="card" id="widget-list"></div>
-      <p class="hint foot">Dica: arraste qualquer item da barra para mudar de lugar.</p>
+      <div class="widgets-head">
+        <h2>Mostrar na barra</h2>
+        <span class="value" id="widget-count"></span>
+        <button class="link-btn" id="widgets-all" type="button">Mostrar todos</button>
+      </div>
+      <div class="wgrid" id="widget-list"></div>
+      <p class="hint foot">Clique para mostrar ou esconder. Dica: arraste qualquer item da barra para mudar de lugar.</p>
     </main>
 
     <main class="page" id="page-sobre">

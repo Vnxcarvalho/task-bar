@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>taskdock wifi/bluetooth</title>
+    <link rel="stylesheet" href="radio.css" />
+  </head>
+  <body>
+    <!-- Painel proprio de Wi-Fi / Bluetooth: abre em cima do botao ">" da barra.
+         Montado pelo radio.js conforme o tipo ("wifi" ou "bluetooth"). -->
+    <div class="panel" id="panel">
+      <header class="head">
+        <i class="fi head-ico" id="head-ico" aria-hidden="true"></i>
+        <span class="head-title" id="head-title"></span>
+        <button class="icon-btn" id="btn-refresh" title="Procurar de novo"><i class="fi" aria-hidden="true">&#xE72C;</i></button>
+        <input type="checkbox" class="switch" id="radio-switch" title="Ligar/desligar" />
+      </header>
+      <div class="body" id="body"></div>
+      <footer class="foot" id="foot"></footer>
+    </div>
+    <script src="radio.js"></script>
+  </body>
+</html>

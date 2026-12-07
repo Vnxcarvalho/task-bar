@@ -41,10 +41,17 @@ repositório.
   trazer a janela, `X` para fechá-la.
 - **Botão Iniciar** (o raio), **Win+1…Win+0** para abrir o N-ésimo app e **Win+T** para
   alternar entre os apps.
-- **Widgets**: app em foco, programas que mais usam memória, microfone/som, mídia em
-  reprodução, brilho, CPU, RAM, bateria, bateria dos dispositivos (mouse/teclado Logitech
-  via receptor e aparelhos Bluetooth), atalhos (Wi-Fi, Bluetooth, notificações...),
-  data, hora e clima. Quando falta espaço, os menos essenciais somem sozinhos.
+- **Widgets**: app em foco (um por monitor, com memória e CPU), programas que mais usam
+  memória, microfone/som, mídia em reprodução, brilho, CPU, RAM, bateria, bateria dos
+  dispositivos (mouse/teclado Logitech via receptor e aparelhos Bluetooth), Wi-Fi,
+  Bluetooth, hotspot, ícones ocultos, notificações, data/hora/clima e mostrar a área de
+  trabalho. Cada um pode ser arrastado e escondido. Quando falta espaço, os menos
+  essenciais somem sozinhos.
+- **Painel de Wi-Fi e Bluetooth** próprio (a setinha ">"): redes por perto, conectar com
+  senha e desconectar; aparelhos Bluetooth pareados, conectados e bateria. O Windows 11
+  só mostra as redes para apps com a **Localização** ligada.
+- **Ícones ocultos**: o painel de ícones da bandeja do Windows, aberto centralizado em
+  cima do botão.
 - **Arraste para reorganizar** apps, widgets e o botão Iniciar (a ordem fica salva).
 - **Modo jogo**: a barra desce e some quando um app está em tela cheia.
 - **Ocultar automaticamente**: some quando o mouse sai e volta ao encostar na borda.
@@ -54,16 +61,19 @@ repositório.
 
 Clique com o botão direito no fundo da barra → **Configurações**. Tudo vale na hora:
 
-- **Aparência**: tamanho, espaçamento, padding, raio dos cantos, distância da borda,
-  largura total, nomes ao passar o mouse, prévia das janelas, agrupar janelas, botão
-  Iniciar, atalhos Win, modo jogo, cartões e contadores dos apps, tamanho dos ícones,
-  estilo do indicador, ampliação (efeito Dock do macOS), ocultar automaticamente e travar
+- **Geral**: nomes ao passar o mouse, prévia das janelas, agrupar janelas, botão
+  Iniciar, atalhos Win, modo jogo, contadores dos apps, ocultar automaticamente e travar
   a barra.
+- **Aparência**: temas prontos, cor de destaque (ou a do Windows), estilo dos widgets
+  (sólido, vidro, contorno, sem fundo), cor e bordas; fundo da barra em cor, gradiente,
+  **vidro fosco** (acrílico do Windows), transparente ou imagem; tamanho, espaçamento,
+  padding, raio dos cantos, distância da borda, largura total, cartões, tamanho dos
+  ícones, indicador e ampliação (efeito Dock do macOS).
 - **Comportamento**: relógio 24 h/12 h, abrir com o Windows, restaurar a ordem dos itens.
 - **Tela**: barra embaixo ou em cima, substituir a barra do Windows (oculta ou
   auto-ocultar), monitor.
 - **Clima**: latitude/longitude (em branco usa a localização do Windows).
-- **Widgets**: escolha quais aparecem.
+- **Widgets**: lista com ícone e legenda para ligar e desligar cada um.
 
 As opções ficam em `%APPDATA%\dev.taskdock.app\config.json`.
 
@@ -179,12 +189,14 @@ ui/                     frontend (HTML/CSS/JS puro, sem bundler)
   index.html main.js style.css      a barra
   settings.*                        janela de configurações
   menu.*  preview.*                 menu do botão direito e prévia das janelas
+  radio.*                           painel de Wi-Fi e Bluetooth
 src-tauri/
   tauri.conf.json       janelas, CSP e instalador
   src/main.rs           estado, laço de atualização, comandos, esconder/mostrar
   src/sys.rs            Win32: janelas, ícones, CPU/RAM/bateria, tela cheia
   src/extras.rs         áudio, mídia, brilho, rádios, localização, atalhos do sistema
   src/devices.rs        bateria dos dispositivos (HID++ da Logitech e Bluetooth)
+  src/net.rs            redes Wi-Fi e aparelhos Bluetooth (painel próprio)
   src/taskbar.rs        esconder/restaurar a barra nativa, faixa AppBar, processo vigia
   src/preview.rs        miniaturas DWM das janelas
   src/hotkeys.rs        Win+1…0 e Win+T (hook de teclado)
@@ -195,7 +207,6 @@ src-tauri/
 
 ## Limitações conhecidas
 
-- Com a barra nativa escondida, somem também os ícones da bandeja do sistema.
 - Apps da Microsoft Store (UWP, ex.: Configurações, Calculadora) ainda não podem ser fixados.
   Os ícones de todos os apps seguem o AppUserModelID da janela, como a barra do Windows
   (ex.: o roxo do Brave Nightly, que usa o mesmo `brave.exe` do Brave).

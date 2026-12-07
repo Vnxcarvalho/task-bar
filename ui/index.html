@@ -118,23 +118,35 @@
         <!-- Bateria dos aparelhos conectados (mouse/teclado Logitech, Bluetooth) -->
         <div class="pill devices" id="devices" hidden></div>
 
-        <button class="pill chevron" id="btn-quick" title="Configurações rápidas"><i class="fi" aria-hidden="true">&#xE70E;</i></button>
+        <button class="pill chevron" id="btn-quick" title="Configurações rápidas"><i class="fi" aria-hidden="true">&#xE9E9;</i></button>
 
-        <!-- Atalhos -->
-        <div class="pill toggles" id="toggles">
+        <!-- Atalhos: cada um e um widget (da para arrastar e esconder separado) -->
+        <div class="pill toggle" id="wifi">
           <div class="capsule" id="cap-wifi">
             <button class="cap-main" id="btn-wifi" title="Wi-Fi"><i class="fi" aria-hidden="true">&#xE701;</i></button>
             <span class="cap-sep"></span>
-            <button class="cap-more" id="btn-wifi-menu" title="Redes disponíveis"><i class="fi" aria-hidden="true">&#xE76C;</i></button>
+            <button class="cap-more" id="btn-wifi-menu" title="Redes Wi-Fi"><i class="fi" aria-hidden="true">&#xE76C;</i></button>
           </div>
-          <button class="round accent" id="btn-notif" title="Notificações"><i class="fi" aria-hidden="true">&#xEA8F;</i></button>
+        </div>
+        <div class="pill toggle" id="bluetooth">
           <div class="capsule" id="cap-bt">
             <button class="cap-main" id="btn-bt" title="Bluetooth"><i class="fi" aria-hidden="true">&#xE702;</i></button>
             <span class="cap-sep"></span>
-            <button class="cap-more" id="btn-bt-menu" title="Dispositivos Bluetooth"><i class="fi" aria-hidden="true">&#xE76C;</i></button>
+            <button class="cap-more" id="btn-bt-menu" title="Aparelhos Bluetooth"><i class="fi" aria-hidden="true">&#xE76C;</i></button>
           </div>
+        </div>
+        <div class="pill toggle" id="hotspot">
           <button class="round" id="btn-hotspot" title="Hotspot móvel"><i class="fi" aria-hidden="true">&#xE704;</i></button>
-          <button class="round" id="btn-eject" title="Remover hardware com segurança"><i class="fi" aria-hidden="true">&#xF847;</i></button>
+        </div>
+
+        <!-- Icones ocultos (painel do Windows, abre centralizado em cima do botao) -->
+        <div class="pill tray" id="tray">
+          <button class="round" id="btn-eject" title="Mostrar ícones ocultos"><i class="fi" aria-hidden="true">&#xE70E;</i></button>
+        </div>
+
+        <!-- Notificacoes (separado dos atalhos) -->
+        <div class="pill notif" id="notif">
+          <button class="round" id="btn-notif" title="Notificações"><i class="fi" aria-hidden="true">&#xEA8F;</i></button>
         </div>
 
         <!-- Data / hora / clima -->
@@ -155,6 +167,12 @@
       <button class="pill update-pill" id="update-pill" hidden title="Nova versão disponível">
         <i class="fi" aria-hidden="true">&#xE896;</i>
         <span id="update-text">Atualizar</span>
+      </button>
+
+      <!-- Mostrar area de trabalho (Win+D: minimiza tudo; de novo, traz as janelas de volta).
+           No canto direito, como no Windows; fora das zonas, nao e arrastavel. -->
+      <button class="pill desktop-btn" id="btn-desktop" title="Mostrar área de trabalho">
+        <i class="fi" aria-hidden="true">&#xE7F4;</i>
       </button>
     </div>
     <script src="main.js"></script>
