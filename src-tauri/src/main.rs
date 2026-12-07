@@ -115,6 +115,11 @@ struct Inner {
     order: Vec<String>,
     /// exe (minusculo) -> nome amigavel
     names: HashMap<String, String>,
+    /// AppUserModelID -> o shell tem icone para ele? (consultado uma vez por id)
+    aumid_known: HashMap<String, bool>,
+    /// exe (minusculo) -> icone aprendido pelo AppUserModelID das janelas dele, para o
+    /// fixado fechado continuar com o mesmo icone (ex.: o roxo do Brave Nightly).
+    exe_icons: HashMap<String, String>,
     /// exe (minusculo) -> data URL do icone
     icons: HashMap<String, Option<String>>, // so sucessos
     /// Ultima janela de app que teve foco (o dock nao ativa a si mesmo).
@@ -131,6 +136,25 @@ struct Shared(Mutex<Inner>);
 
 fn is_frame_host(exe: &str) -> bool {
     exe.to_lowercase().ends_with("applicationframehost.exe")
+}
+
+/// Icone de uma janela: pelo AppUserModelID, como a barra do Windows (um mesmo exe pode
+/// ter varios icones, ex.: Brave Nightly), ou o do exe se o shell nao conhecer o id.
+fn window_icon(st: &mut Inner, w: &sys::OpenWindow) -> Option<String> {
+    if let Some(id) = &w.aumid {
+        let known = *st
+            .aumid_known
+            .entry(id.clone())
+            .or_insert_with(|| sys::aumid_known(id));
+        if known {
+            let path = sys::aumid_icon_path(id);
+            if let Some(e) = w.exe.as_deref().filter(|e| !is_frame_host(e)) {
+                st.exe_icons.insert(e.to_lowercase(), path.clone());
+            }
+            return Some(path);
+        }
+    }
+    w.exe.clone()
 }
 
 fn tile_key(w: &sys::OpenWindow) -> String {
@@ -266,11 +290,15 @@ fn refresh(app: &AppHandle) {
                 if let Some(ws) = &ws {
                     windows.insert(k.clone(), ws.iter().map(|w| w.hwnd).collect());
                 }
+                let icon = match ws.as_ref().and_then(|ws| ws.first()) {
+                    Some(w) => window_icon(&mut st, w),
+                    None => st.exe_icons.get(&key).cloned().or_else(|| Some(exe.clone())),
+                };
                 tiles.push(make_tile(
                     k,
                     name.clone(),
                     Some(exe.clone()),
-                    Some(exe.clone()),
+                    icon,
                     true,
                     ws.as_ref(),
                     active,
@@ -282,17 +310,12 @@ fn refresh(app: &AppHandle) {
         for key in &order {
             let group = &groups[key];
             let first = group[0];
-            let (name, exe, icon) = match &first.exe {
-                Some(e) if !is_frame_host(e) => {
-                    (friendly_name(&mut st, e), Some(e.clone()), Some(e.clone()))
-                }
-                // App da Store: icone pelo AppUserModelID (o do exe e generico).
-                Some(e) => (
-                    first.title.clone(),
-                    None,
-                    Some(first.aumid.as_deref().map_or_else(|| e.clone(), sys::aumid_icon_path)),
-                ),
-                None => (first.title.clone(), None, None),
+            let icon = window_icon(&mut st, first);
+            let (name, exe) = match &first.exe {
+                Some(e) if !is_frame_host(e) => (friendly_name(&mut st, e), Some(e.clone())),
+                // App da Store: o exe e o ApplicationFrameHost (icone vem pelo id acima).
+                Some(_) => (first.title.clone(), None),
+                None => (first.title.clone(), None),
             };
             for (k, ws) in split_group(key, Some(group), group_on) {
                 if let Some(ws) = &ws {

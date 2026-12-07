@@ -715,6 +715,31 @@ function renderMedia(m) {
     });
   }
   setIcon($("media-toggle"), m && m.playing ? "pause" : "play");
+  renderMediaArt(m?.art || null);
+}
+
+// Capa no fundo do widget de midia. Troca suave: some, troca a imagem e aparece.
+let mediaArt = null;
+function renderMediaArt(art) {
+  if (art === mediaArt) return;
+  mediaArt = art;
+  const box = $("media");
+  const el = $("media-art");
+  if (!art) {
+    box.classList.remove("has-art");
+    return;
+  }
+  const show = () => {
+    if (mediaArt !== art) return;
+    el.style.backgroundImage = `url("${art}")`;
+    box.classList.add("has-art");
+  };
+  if (box.classList.contains("has-art")) {
+    box.classList.remove("has-art");
+    setTimeout(show, 450);
+  } else {
+    show();
+  }
 }
 
 let dragging = false;

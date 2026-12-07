@@ -123,6 +123,48 @@ pub struct Media {
     pub title: String,
     pub artist: String,
     pub playing: bool,
+    /// Capa do que esta tocando (album no Spotify, thumbnail do video no navegador),
+    /// como `data:image/...;base64,...`.
+    pub art: Option<String>,
+}
+
+/// Capa da faixa atual: (titulo+artista, capa, tentativas). Ler a capa a cada segundo
+/// seria desperdicio; o Spotify/navegador as vezes so entrega a capa um pouco depois do
+/// titulo, entao sem capa tenta de novo algumas vezes.
+static ART_CACHE: std::sync::Mutex<Option<(String, Option<String>, u8)>> = std::sync::Mutex::new(None);
+const ART_TRIES: u8 = 8;
+
+fn thumbnail(props: &windows::Media::Control::GlobalSystemMediaTransportControlsSessionMediaProperties) -> Option<String> {
+    use base64::Engine;
+    use windows::Storage::Streams::DataReader;
+    let stream = props.Thumbnail().ok()?.OpenReadAsync().ok()?.get().ok()?;
+    let size = stream.Size().ok()? as u32;
+    if size == 0 || size > 4 * 1024 * 1024 {
+        return None;
+    }
+    let mime = stream.ContentType().map(|m| m.to_string_lossy()).unwrap_or_default();
+    let mime = if mime.starts_with("image/") { mime } else { "image/png".to_string() };
+    let reader = DataReader::CreateDataReader(&stream).ok()?;
+    reader.LoadAsync(size).ok()?.get().ok()?;
+    let mut buf = vec![0u8; size as usize];
+    reader.ReadBytes(&mut buf).ok()?;
+    Some(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(buf)))
+}
+
+fn cached_art(key: &str, props: &windows::Media::Control::GlobalSystemMediaTransportControlsSessionMediaProperties) -> Option<String> {
+    let mut cache = ART_CACHE.lock().unwrap();
+    match cache.as_mut() {
+        Some((k, art, _)) if k == key && art.is_some() => return art.clone(),
+        Some((k, _, tries)) if k == key && *tries >= ART_TRIES => return None,
+        _ => {}
+    }
+    let art = thumbnail(props);
+    let tries = match cache.as_ref() {
+        Some((k, _, t)) if k == key => t + 1,
+        _ => 1,
+    };
+    *cache = Some((key.to_string(), art.clone(), tries));
+    art
 }
 
 pub fn media_manager() -> Option<MediaManager> {
@@ -142,10 +184,12 @@ pub fn media(mgr: &MediaManager) -> Option<Media> {
         .ok()
         .and_then(|i| i.PlaybackStatus().ok())
         == Some(PlaybackStatus::Playing);
+    let art = cached_art(&format!("{title}{artist}"), &props);
     Some(Media {
         title,
         artist,
         playing,
+        art,
     })
 }
 

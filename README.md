@@ -191,6 +191,8 @@ src-tauri/
 
 - Com a barra nativa escondida, somem também os ícones da bandeja do sistema.
 - Apps da Microsoft Store (UWP, ex.: Configurações, Calculadora) ainda não podem ser fixados.
+  Os ícones de todos os apps seguem o AppUserModelID da janela, como a barra do Windows
+  (ex.: o roxo do Brave Nightly, que usa o mesmo `brave.exe` do Brave).
 - Outros programas que também substituem a barra de tarefas podem conflitar com este.
 
 ## Licença

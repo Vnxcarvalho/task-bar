@@ -50,8 +50,9 @@ pub struct OpenWindow {
     pub hwnd: isize,
     pub title: String,
     pub exe: Option<String>,
-    /// AppUserModelID da janela, so para apps da Store (UWP), cujo exe e o
-    /// ApplicationFrameHost.exe, de icone generico. Com ele o icone vem do shell.
+    /// AppUserModelID da janela (o mesmo que a barra do Windows usa para agrupar e achar
+    /// o icone). Apps da Store (exe = ApplicationFrameHost.exe) e apps com varios icones no
+    /// mesmo exe (ex.: Brave Nightly usa o brave.exe com o icone roxo) precisam dele.
     pub aumid: Option<String>,
 }
 
@@ -138,10 +139,7 @@ fn inspect(hwnd: HWND, own_pid: u32) -> Option<OpenWindow> {
         }
 
         let exe = process_exe(pid);
-        let aumid = match &exe {
-            Some(e) if e.to_lowercase().ends_with("applicationframehost.exe") => window_aumid(hwnd),
-            _ => None,
-        };
+        let aumid = window_aumid(hwnd);
         Some(OpenWindow {
             hwnd: hwnd.0 as isize,
             title,
@@ -169,7 +167,17 @@ fn window_aumid(hwnd: HWND) -> Option<String> {
     }
 }
 
-/// Caminho que o shell entende para o icone de um app da Store.
+/// O shell conhece esse AppUserModelID (tem um atalho/app registrado com ele)?
+pub fn aumid_known(aumid: &str) -> bool {
+    ensure_com();
+    let path = wide(&aumid_icon_path(aumid));
+    unsafe {
+        SHCreateItemFromParsingName::<_, _, IShellItemImageFactory>(PCWSTR(path.as_ptr()), None::<&IBindCtx>)
+            .is_ok()
+    }
+}
+
+/// Caminho que o shell entende para o icone de um app pelo AppUserModelID.
 pub fn aumid_icon_path(aumid: &str) -> String {
     format!("shell:AppsFolder\\{aumid}")
 }
@@ -675,3 +683,4 @@ pub fn battery() -> Option<(u8, bool)> {
     }
     Some((s.BatteryLifePercent, s.ACLineStatus == 1))
 }
+

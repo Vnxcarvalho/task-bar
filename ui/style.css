@@ -557,6 +557,44 @@ svg .fill {
   justify-content: center;
   gap: 3px;
   background: linear-gradient(180deg, #1b1b1d, #151516);
+  position: relative;
+  overflow: hidden;
+}
+
+/* Capa do que esta tocando (Spotify, YouTube...) no fundo, com um veu escuro por cima
+   para o texto continuar legivel. */
+.media-art {
+  position: absolute;
+  inset: -4px;
+  background-size: cover;
+  background-position: center;
+  filter: blur(1px) saturate(1.25) brightness(1.1);
+  opacity: 0;
+  transition: opacity 0.45s ease;
+  pointer-events: none;
+}
+
+.media-art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.5));
+}
+
+.media.has-art .media-art {
+  opacity: 1;
+}
+
+.media-title,
+.media-ctrl {
+  position: relative;
+  z-index: 1;
+}
+
+.media.has-art .media-title,
+.media.has-art .media-ctrl {
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
 }
 
 .media-title {
