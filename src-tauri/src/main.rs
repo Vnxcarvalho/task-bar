@@ -1467,6 +1467,46 @@ fn on_hotkey(app: &AppHandle, h: hotkeys::Hotkey) {
 // Inicializacao
 // ---------------------------------------------------------------------------
 
+/// Fecha os outros processos do taskdock (o dock e o vigia dele) e espera terminarem.
+fn stop_other_instances() {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+    };
+    use windows::Win32::System::Threading::{
+        OpenProcess, TerminateProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
+    };
+    let Some(name) = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_lowercase()))
+    else {
+        return;
+    };
+    let me = std::process::id();
+    unsafe {
+        let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return };
+        let mut e = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut pids = Vec::new();
+        let mut ok = Process32FirstW(snap, &mut e).is_ok();
+        while ok {
+            let len = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
+            let exe = String::from_utf16_lossy(&e.szExeFile[..len]).to_lowercase();
+            if exe == name && e.th32ProcessID != me {
+                pids.push(e.th32ProcessID);
+            }
+            ok = Process32NextW(snap, &mut e).is_ok();
+        }
+        let _ = CloseHandle(snap);
+        for pid in pids {
+            if let Ok(h) = OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, false, pid) {
+                let _ = TerminateProcess(h, 0);
+                WaitForSingleObject(h, 3000);
+                let _ = CloseHandle(h);
+            }
+        }
+    }
+}
+
 /// Check "Substituir a barra..." da bandeja: guardado para refletir mudancas feitas pelo menu do dock.
 struct TrayCheck(CheckMenuItem<tauri::Wry>);
 
@@ -1476,6 +1516,14 @@ fn main() {
     match args.get(1).map(String::as_str) {
         Some("--restore-taskbar") => {
             taskbar::release(&config::config_dir(), None);
+            return;
+        }
+        // Chamado pelo desinstalador (src-tauri/windows/hooks.nsh) antes de apagar os
+        // arquivos: o desinstalador mataria o app (e o vigia) a forca, sem devolver a barra.
+        Some("--uninstall") => {
+            stop_other_instances();
+            taskbar::release(&config::config_dir(), None);
+            startup::set(false);
             return;
         }
         Some("--watchdog") => {

@@ -81,7 +81,13 @@ As opções ficam em `%APPDATA%\dev.taskdock.app\config.json`.
   (na versão portátil, use o caminho de onde está o `.exe`).
 
 Para desinstalar: **Configurações do Windows → Aplicativos → Aplicativos instalados →
-taskdock → Desinstalar**.
+taskdock → Desinstalar**. A partir da 0.3.3 o desinstalador fecha o taskdock, devolve a
+barra do Windows como era antes e remove o "abrir com o Windows" (gancho em
+[`src-tauri/windows/hooks.nsh`](src-tauri/windows/hooks.nsh), que roda `taskdock.exe --uninstall`).
+
+Se a barra ficou sumida depois de desinstalar uma versão anterior: Gerenciador de Tarefas
+→ **Windows Explorer** → **Reiniciar**, e desmarque **Configurações → Personalização →
+Barra de tarefas → Comportamentos → Ocultar automaticamente a barra de tarefas**.
 
 ## Compilar a partir do código
 
