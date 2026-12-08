@@ -710,21 +710,22 @@ function renderFocus() {
   const t = tiles.find((x) => x.key === monitorFocusKey);
   const usage = t ? focusUsage[t.key] : null;
   const iconBox = $("focus-icon");
-  $("focus-name").textContent = t ? t.name : tr("Área de trabalho");
-  $("focus-sub").textContent = usage ? `${fmtBytes(usage.bytes)} · ${Math.round(usage.cpu)}%` : t ? tr("na tela") : "";
+  setText($("focus-name"), t ? t.name : tr("Área de trabalho"));
+  setText($("focus-sub"), usage ? `${fmtBytes(usage.bytes)} · ${Math.round(usage.cpu)}%` : t ? tr("na tela") : "");
   // O tooltip vem como "Nome — titulo"; mostra so o titulo.
   let title = "–";
   if (t) {
     const i = t.tip.indexOf(" — ");
     title = i >= 0 ? t.tip.slice(i + 3) : t.tip;
   }
-  $("focus-title").textContent = title;
+  setText($("focus-title"), title);
   $("focus").title = t
     ? t.tip + (usage ? `
 ${tr("Memória: {mem} · CPU: {cpu}%", { mem: fmtBytes(usage.bytes), cpu: usage.cpu.toFixed(1) })}` : "")
     : "";
   const pct = usage && totalMem ? Math.min(100, (usage.bytes / totalMem) * 100) : 0;
-  $("focus-bar").style.width = `${pct}%`;
+  const width = `${Math.round(pct)}%`;
+  if ($("focus-bar").style.width !== width) $("focus-bar").style.width = width;
 
   const path = t?.icon_path || "";
   if (iconBox.dataset.iconPath === path && iconBox.firstChild) return;
@@ -775,14 +776,30 @@ function setGauge(id, value, warn, bad, text) {
   // circunferencia de r=15.5 ~ 97.4; usamos pathLength implicito via dasharray proporcional.
   const c = 2 * Math.PI * 15.5;
   const v = Math.max(0, Math.min(100, value));
-  fg.style.strokeDasharray = `${(v / 100) * c} ${c}`;
+  // Arredonda para 1%: o anel nao muda a olho nu com menos que isso.
+  const dash = `${((Math.round(v) / 100) * c).toFixed(2)} ${c.toFixed(2)}`;
+  if (fg.dataset.dash !== dash) {
+    fg.dataset.dash = dash;
+    fg.style.strokeDasharray = dash;
+  }
   fg.classList.toggle("warn", warn != null && v >= warn && v < bad);
   fg.classList.toggle("bad", bad != null && v >= bad);
-  g.querySelector(".gauge-val").textContent = text ?? Math.round(v);
+  setText(g.querySelector(".gauge-val"), String(text ?? Math.round(v)));
 }
 
 function renderProcs(list) {
   const box = $("procs");
+  const key = list.map((p) => p.exe || p.name).join("|");
+  if (box.dataset.key === key) {
+    box.querySelectorAll(".proc").forEach((row, i) => {
+      const p = list[i];
+      const mem = fmtBytes(p.bytes);
+      setText(row.querySelector(".pm"), mem);
+      row.title = `${p.name} — ${mem}`;
+    });
+    return;
+  }
+  box.dataset.key = key;
   box.innerHTML = "";
   for (const p of list) {
     const row = document.createElement("div");
@@ -825,12 +842,13 @@ function renderStats(s) {
     fg.classList.toggle("bad", !s.battery.charging && p <= 15);
     // Estilo "Simbolo": a barrinha dentro da bateria.
     const shape = bat.querySelector(".bat-shape");
-    shape.style.setProperty("--bp", `${Math.max(4, Math.min(100, p))}%`);
+    const bp = `${Math.max(4, Math.min(100, p))}%`;
+    if (shape.style.getPropertyValue("--bp") !== bp) shape.style.setProperty("--bp", bp);
     shape.classList.toggle("bad", !s.battery.charging && p <= 15);
     bat.title = tr(s.battery.charging ? "Bateria: {p}% (carregando)" : "Bateria: {p}%", { p });
     // Notebook; carregando, o raio (como nos outros aparelhos).
     bat.classList.toggle("charging", !!s.battery.charging);
-    bat.querySelector(".gauge-ico").textContent = s.battery.charging ? "\uE945" : "\uE7F8";
+    setText(bat.querySelector(".gauge-ico"), s.battery.charging ? "\uE945" : "\uE7F8");
   } else {
     bat.hidden = true;
   }
@@ -872,7 +890,7 @@ const GLYPH = {
 };
 
 function setIcon(btn, id) {
-  btn.querySelector(".fi").textContent = GLYPH[id];
+  setText(btn.querySelector(".fi"), GLYPH[id]);
 }
 
 let extras = null;
