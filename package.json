@@ -1,7 +1,7 @@
 {
   "name": "taskdock",
   "private": true,
-  "version": "0.3.6",
+  "version": "0.3.7",
   "description": "Dock flutuante para Windows feito com Tauri",
   "scripts": {
     "tauri": "tauri",
