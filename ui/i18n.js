@@ -14,7 +14,7 @@ const EN = {
   "Área de trabalho": "Desktop",
   "em foco": "in focus",
   "na tela": "on screen",
-  "Programas que mais usam memória (clique: Gerenciador de Tarefas)": "Apps using the most memory (click: Task Manager)",
+  "Programas que mais usam memória (clique: detalhes)": "Apps using the most memory (click: details)",
   "Microfone": "Microphone",
   "Som": "Sound",
   "Nada tocando": "Nothing playing",

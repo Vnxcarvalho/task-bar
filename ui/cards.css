@@ -1,0 +1,562 @@
+/* Cards dos widgets (ui/cards.js), na mesma janela do painel de Wi-Fi/Bluetooth. */
+
+:root {
+  --warn: #ffb020;
+  --bad: #ff4d4f;
+}
+
+.c-section {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.c-sub {
+  font-weight: 500;
+  color: var(--accent);
+}
+
+.c-empty {
+  padding: 12px 6px;
+  color: var(--muted);
+}
+
+.c-actions {
+  padding: 8px 4px 2px;
+}
+
+/* ----- Slider (volume, microfone, brilho) ----- */
+
+.c-slider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 8px 4px;
+}
+
+.c-slider-ico {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent) 18%, var(--row));
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.c-slider-ico:hover {
+  filter: brightness(1.2);
+}
+
+.c-slider.muted .c-slider-ico {
+  background: var(--row);
+  color: var(--muted);
+}
+
+.c-slider input[type="range"] {
+  --p: 0%;
+  flex: 1;
+  appearance: none;
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--accent) var(--p), #3a3a3d var(--p));
+  outline: none;
+  cursor: pointer;
+}
+
+.c-slider.muted input[type="range"] {
+  background: linear-gradient(to right, #6a6a70 var(--p), #3a3a3d var(--p));
+}
+
+.c-slider input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  border: 4px solid var(--accent);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  transition: transform 0.12s;
+}
+
+.c-slider.muted input[type="range"]::-webkit-slider-thumb {
+  border-color: #6a6a70;
+}
+
+.c-slider input[type="range"]:active::-webkit-slider-thumb {
+  transform: scale(1.15);
+}
+
+.c-slider input[type="range"]:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.c-slider-val {
+  flex: none;
+  width: 38px;
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.c-note {
+  padding: 10px 12px;
+}
+
+.c-note .fi {
+  font-size: 20px;
+}
+
+/* ----- Midia ----- */
+
+.c-media {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 4px;
+  text-align: center;
+}
+
+.c-media-art {
+  width: 150px;
+  height: 150px;
+  border-radius: 12px;
+  background: var(--row) center / cover no-repeat;
+  display: grid;
+  place-items: center;
+  font-size: 40px;
+  color: var(--muted);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+
+.c-media-art.has-art .fi {
+  display: none;
+}
+
+.c-media-text,
+.c-battery-info,
+.c-clock {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.c-media-text b {
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.c-media-text small,
+.c-battery-info small,
+.c-clock small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.c-media-ctrl {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.c-round {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--row);
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.c-round:hover {
+  background: var(--row-hover);
+}
+
+.c-round.big {
+  width: 46px;
+  height: 46px;
+  font-size: 18px;
+  background: var(--accent);
+  color: #fff;
+}
+
+.c-round.big:hover {
+  filter: brightness(1.1);
+}
+
+.c-round:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.c-media.idle .c-media-art {
+  box-shadow: none;
+}
+
+/* ----- Aneis (sistema, bateria) ----- */
+
+.c-ring {
+  position: relative;
+  width: 74px;
+  height: 74px;
+  flex: none;
+}
+
+.c-ring svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.c-ring circle {
+  fill: none;
+  stroke-width: 3.2;
+}
+
+.c-ring .bg {
+  stroke: #2e2e31;
+}
+
+.c-ring .fg {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  transition: stroke-dasharray 0.5s ease;
+}
+
+.c-ring .fg.warn {
+  stroke: var(--warn);
+}
+
+.c-ring .fg.bad {
+  stroke: var(--bad);
+}
+
+.c-ring.charging .fg {
+  stroke: #3ccf6e;
+}
+
+.c-ring-val {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.c-rings {
+  display: flex;
+  justify-content: space-around;
+  padding: 6px 0 4px;
+}
+
+.c-ring-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.c-ring-name {
+  font-weight: 600;
+}
+
+.c-ring-sub {
+  margin-top: -3px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.c-procs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.c-proc {
+  display: grid;
+  grid-template-columns: 22px 1fr auto;
+  grid-template-rows: auto 3px;
+  column-gap: 9px;
+  row-gap: 4px;
+  align-items: center;
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+
+.c-proc:hover {
+  background: var(--row);
+}
+
+.c-proc-ico {
+  grid-row: span 2;
+  width: 22px;
+  height: 22px;
+}
+
+.c-proc-ico img {
+  width: 22px;
+  height: 22px;
+}
+
+.c-proc-name {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.c-proc-mem {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.c-proc-bar,
+.c-dev-bar {
+  grid-column: 2 / 4;
+  height: 3px;
+  border-radius: 2px;
+  background: #2e2e31;
+  overflow: hidden;
+}
+
+.c-proc-bar span,
+.c-dev-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 2px;
+}
+
+/* ----- Bateria ----- */
+
+.c-battery {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 6px 10px;
+}
+
+.c-battery[hidden] {
+  display: none;
+}
+
+.c-battery-info b {
+  font-size: 15px;
+}
+
+.c-devs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.c-dev {
+  display: grid;
+  grid-template-columns: 30px 1fr 70px 38px;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+
+.c-dev.stale {
+  opacity: 0.6;
+}
+
+.c-dev-name {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.c-dev-bar {
+  grid-column: auto;
+  height: 5px;
+}
+
+.c-dev-val {
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ----- Relogio: hora, calendario, clima ----- */
+
+.c-clock {
+  padding: 2px 8px 8px;
+}
+
+.c-clock b {
+  font-size: 26px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.5px;
+}
+
+.c-clock small {
+  font-size: 12px;
+}
+
+.c-clock small::first-letter {
+  text-transform: uppercase;
+}
+
+.c-cal {
+  padding: 8px 4px 6px;
+  border-top: 1px solid var(--line);
+}
+
+.c-cal-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 2px 6px 6px;
+}
+
+.c-cal-title {
+  flex: 1;
+  font-weight: 700;
+}
+
+.c-cal-title::first-letter {
+  text-transform: uppercase;
+}
+
+.c-cal-today {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--row);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.c-cal-today:hover {
+  background: var(--row-hover);
+}
+
+.c-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+  text-align: center;
+}
+
+.c-cal-wd {
+  padding: 4px 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
+.c-cal-day {
+  width: 30px;
+  height: 30px;
+  justify-self: center;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-variant-numeric: tabular-nums;
+}
+
+.c-cal-day:hover {
+  background: var(--row);
+}
+
+.c-cal-day.other {
+  color: rgba(244, 244, 246, 0.28);
+}
+
+.c-cal-day.today {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+}
+
+.c-weather:empty {
+  display: none;
+}
+
+.c-weather {
+  border-top: 1px solid var(--line);
+  padding: 10px 6px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.c-wnow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.c-wnow > span:last-child {
+  display: flex;
+  flex-direction: column;
+}
+
+.c-wnow b {
+  font-size: 20px;
+}
+
+.c-wnow small {
+  color: var(--muted);
+}
+
+.c-wico {
+  font-size: 30px;
+}
+
+.c-wdays {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.c-wday {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 0;
+  border-radius: 8px;
+  background: var(--row);
+}
+
+.c-wday small {
+  color: var(--muted);
+  font-size: 11px;
+  text-transform: capitalize;
+}
+
+.c-wday b {
+  color: var(--text);
+}
+
+.c-wday > span {
+  font-size: 18px;
+}
+
+.panel {
+  max-height: 640px;
+}

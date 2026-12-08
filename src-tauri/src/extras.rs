@@ -70,6 +70,8 @@ pub struct Audio {
     pub out_muted: Option<bool>,
     /// Volume da saida, 0-100.
     pub volume: Option<u8>,
+    /// Nivel (volume de captura) do microfone, 0-100.
+    pub mic_volume: Option<u8>,
 }
 
 fn endpoint(capture: bool) -> windows::core::Result<IAudioEndpointVolume> {
@@ -86,7 +88,10 @@ pub fn audio() -> Audio {
     let out = endpoint(false).ok();
     unsafe {
         Audio {
-            mic_muted: mic.and_then(|m| m.GetMute().ok()).map(|b| b.as_bool()),
+            mic_muted: mic.as_ref().and_then(|m| m.GetMute().ok()).map(|b| b.as_bool()),
+            mic_volume: mic
+                .and_then(|m| m.GetMasterVolumeLevelScalar().ok())
+                .map(|v| (v * 100.0).round() as u8),
             out_muted: out.as_ref().and_then(|o| o.GetMute().ok()).map(|b| b.as_bool()),
             volume: out
                 .and_then(|o| o.GetMasterVolumeLevelScalar().ok())
@@ -108,6 +113,16 @@ pub fn toggle_mute(capture: bool) -> Option<bool> {
 /// Volume da saida (0-100). Tirar do mudo ao mexer no volume, como o Windows faz.
 pub fn set_volume(v: u8) {
     if let Ok(ep) = endpoint(false) {
+        unsafe {
+            let _ = ep.SetMasterVolumeLevelScalar(v.min(100) as f32 / 100.0, std::ptr::null());
+            let _ = ep.SetMute(false, std::ptr::null());
+        }
+    }
+}
+
+/// Nivel do microfone (0-100). Mexer no nivel tira do mudo, como na saida.
+pub fn set_mic_volume(v: u8) {
+    if let Ok(ep) = endpoint(true) {
         unsafe {
             let _ = ep.SetMasterVolumeLevelScalar(v.min(100) as f32 / 100.0, std::ptr::null());
             let _ = ep.SetMute(false, std::ptr::null());
@@ -620,6 +635,11 @@ pub fn shell_action(action: &str) {
         "eject" => open("rundll32.exe", Some("shell32.dll,Control_RunDLL hotplug.dll")),
         "sound" => open("ms-settings:sound", None),
         "display" => open("ms-settings:display", None),
+        "volume_mixer" => open("ms-settings:apps-volume", None),
+        "night_light" => open("ms-settings:nightlight", None),
+        "battery_settings" => open("ms-settings:batterysaver", None),
+        "date_time" => open("ms-settings:dateandtime", None),
+        "mic_settings" => open("ms-settings:sound-devices", None),
         "taskmgr" => open("taskmgr.exe", None),
         // Menu do clique direito (os mesmos atalhos do Win+X)
         "installed_apps" => open("ms-settings:appsfeatures", None),

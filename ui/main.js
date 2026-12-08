@@ -772,7 +772,7 @@ function renderStats(s) {
   renderFocus();
 }
 
-$("procs").addEventListener("click", () => invoke("shell_action", { action: "taskmgr" }));
+$("procs").addEventListener("click", () => openRadioPanel("system", $("procs")));
 $("btn-desktop").addEventListener("click", () => invoke("shell_action", { action: "desktop" }));
 
 // ---------------------------------------------------------------------------
@@ -949,21 +949,40 @@ function renderDevices(list) {
   }
 }
 
-// Painel proprio de Wi-Fi / Bluetooth (janela "radio"), centralizado em cima do item.
+// Painel proprio (janela "radio"), centralizado em cima do item: Wi-Fi, Bluetooth e os
+// cards dos widgets (ui/cards.js: som, midia, brilho, sistema, bateria, relogio).
+let cardAnchor = null; // widget com o card aberto (fica marcado enquanto o card esta aberto)
 function openRadioPanel(kind, el) {
   const r = el.getBoundingClientRect();
-  // Gira a setinha na hora; o backend confirma ("radio-panel") e avisa quando fecha.
-  const cap = $(kind === "wifi" ? "cap-wifi" : "cap-bt");
-  const opening = !cap.classList.contains("panel-open");
-  $("cap-wifi").classList.remove("panel-open");
-  $("cap-bt").classList.remove("panel-open");
-  cap.classList.toggle("panel-open", opening);
+  if (kind === "wifi" || kind === "bluetooth") {
+    // Gira a setinha na hora; o backend confirma ("radio-panel") e avisa quando fecha.
+    const cap = $(kind === "wifi" ? "cap-wifi" : "cap-bt");
+    const opening = !cap.classList.contains("panel-open");
+    $("cap-wifi").classList.remove("panel-open");
+    $("cap-bt").classList.remove("panel-open");
+    cap.classList.toggle("panel-open", opening);
+  } else {
+    cardAnchor?.classList.remove("card-open");
+    cardAnchor = el;
+  }
   invoke("radio_panel", { kind, x: r.left + r.width / 2 });
 }
 listen("radio-panel", (e) => {
   $("cap-wifi").classList.toggle("panel-open", e.payload === "wifi");
   $("cap-bt").classList.toggle("panel-open", e.payload === "bluetooth");
+  const card = e.payload && e.payload !== "wifi" && e.payload !== "bluetooth";
+  cardAnchor?.classList.toggle("card-open", !!card);
+  if (!card) cardAnchor = null;
 });
+
+/** Abre o card `kind` com o botao direito em `el` (sem o menu da barra). */
+function cardOnRightClick(el, kind, anchor = el) {
+  el.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    openRadioPanel(kind, anchor);
+  });
+}
 $("devices").addEventListener("click", () => openRadioPanel("bluetooth", $("devices")));
 
 function renderExtras(x) {
@@ -985,11 +1004,9 @@ async function toggleAudio(target, field) {
 }
 $("btn-mic").addEventListener("click", () => toggleAudio("mic", "mic_muted"));
 $("btn-out").addEventListener("click", () => toggleAudio("out", "out_muted"));
-$("btn-out").addEventListener("contextmenu", (e) => {
-  e.preventDefault();
-  e.stopPropagation();
-  invoke("shell_action", { action: "sound" });
-});
+// Botao direito no som ou no microfone: card com o volume e o nivel do microfone.
+cardOnRightClick($("btn-out"), "audio", $("audio"));
+cardOnRightClick($("btn-mic"), "audio", $("audio"));
 $("btn-out").addEventListener(
   "wheel",
   (e) => {
@@ -1009,6 +1026,7 @@ $("media").addEventListener("click", (e) => {
   if (!extras?.media || e.target.closest("button")) return;
   invoke("media_open");
 });
+cardOnRightClick($("media"), "media");
 $("media-prev").addEventListener("click", () => invoke("media_control", { action: "prev" }));
 $("media-next").addEventListener("click", () => invoke("media_control", { action: "next" }));
 $("media-toggle").addEventListener("click", () => {
@@ -1064,11 +1082,7 @@ $("bright").addEventListener(
   },
   { passive: false },
 );
-$("bright").addEventListener("contextmenu", (e) => {
-  e.preventDefault();
-  e.stopPropagation();
-  invoke("shell_action", { action: "display" });
-});
+cardOnRightClick($("bright"), "brightness");
 
 // Radios e atalhos
 async function toggleRadio(kind) {
@@ -1101,9 +1115,11 @@ $("btn-eject").addEventListener("click", () => {
   invoke("toggle_tray", { x: r.left + r.width / 2 });
 });
 listen("tray-flyout", (e) => $("btn-eject").classList.toggle("open", !!e.payload));
-$("g-cpu").addEventListener("click", () => invoke("shell_action", { action: "taskmgr" }));
-$("g-mem").addEventListener("click", () => invoke("shell_action", { action: "taskmgr" }));
-$("clock").addEventListener("click", () => invoke("shell_action", { action: "notifications" }));
+// Cards: CPU/RAM/memoria -> Sistema, bateria, relogio -> calendario e clima.
+$("g-cpu").addEventListener("click", () => openRadioPanel("system", $("g-cpu")));
+$("g-mem").addEventListener("click", () => openRadioPanel("system", $("g-mem")));
+$("g-bat").addEventListener("click", () => openRadioPanel("battery", $("g-bat")));
+$("clock").addEventListener("click", () => openRadioPanel("clock", $("clock")));
 
 // ---------------------------------------------------------------------------
 // Relogio

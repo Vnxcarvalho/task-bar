@@ -91,6 +91,14 @@ function notice(glyph, html, buttons = []) {
 }
 
 function header() {
+  const card = CARDS[kind];
+  $("radio-switch").hidden = !!card;
+  if (card) {
+    $("head-ico").textContent = card.glyph;
+    $("head-title").textContent = tr(card.title);
+    $("btn-refresh").hidden = true;
+    return;
+  }
   const on = kind === "wifi" ? radios.wifi : radios.bluetooth;
   $("head-ico").textContent = kind === "wifi" ? "" : "";
   $("head-title").textContent = kind === "wifi" ? "Wi-Fi" : "Bluetooth";
@@ -301,13 +309,15 @@ function render() {
   const foot = $("foot");
   body.innerHTML = "";
   foot.innerHTML = "";
-  if (kind === "wifi") renderWifi(body, foot);
+  if (CARDS[kind]) CARDS[kind].mount(body, foot);
+  else if (kind === "wifi") renderWifi(body, foot);
   else renderBluetooth(body, foot);
 }
 
 let loadSeq = 0;
 async function load(scan) {
   const seq = ++loadSeq;
+  if (CARDS[kind]) return;
   if (kind === "wifi") {
     if (radios.wifi === false) return render();
     scanning = scan;
@@ -329,13 +339,15 @@ async function load(scan) {
 }
 
 listen("radio-open", async (e) => {
-  kind = e.payload === "bluetooth" ? "bluetooth" : "wifi";
+  kind = CARDS[e.payload] || e.payload === "bluetooth" ? e.payload : "wifi";
   openSsid = null;
   errorFor = {};
   applyAccent();
   const x = await invoke("get_extras").catch(() => null);
   if (x?.radios) radios = x.radios;
+  if (x) cx = x;
   render();
+  if (CARDS[kind]) return;
   // Primeiro o que o Windows ja sabe (instantaneo), depois uma busca nova.
   await load(false);
   if (kind === "wifi") load(true);
@@ -349,5 +361,6 @@ listen("extras", (e) => {
   render();
 });
 
+initCards();
 applyAccent();
 render();
