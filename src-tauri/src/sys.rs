@@ -140,7 +140,9 @@ fn inspect(hwnd: HWND, own_pid: u32) -> Option<OpenWindow> {
         }
 
         let exe = process_exe(pid);
-        let aumid = window_aumid(hwnd);
+        // Sem id na janela: o do processo, se for um app da Store (WhatsApp, Teams...). O
+        // exe deles costuma nao ter icone proprio e o Windows devolvia o icone generico.
+        let aumid = window_aumid(hwnd).or_else(|| process_aumid(pid));
         Some(OpenWindow {
             hwnd: hwnd.0 as isize,
             title,
@@ -243,6 +245,23 @@ pub fn process_exe(pid: u32) -> Option<String> {
         let _ = CloseHandle(h);
         r.ok()?;
         Some(String::from_utf16_lossy(&buf[..len as usize]))
+    }
+}
+
+/// AppUserModelID de um processo empacotado (app da Store/MSIX); None para os comuns.
+pub fn process_aumid(pid: u32) -> Option<String> {
+    use windows::Win32::Storage::Packaging::Appx::GetApplicationUserModelId;
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut buf = [0u16; 256];
+        let mut len = buf.len() as u32;
+        let r = GetApplicationUserModelId(h, &mut len, Some(PWSTR(buf.as_mut_ptr())));
+        let _ = CloseHandle(h);
+        if r.0 != 0 || len == 0 {
+            return None;
+        }
+        let s = String::from_utf16_lossy(&buf[..len as usize - 1]);
+        (!s.is_empty()).then_some(s)
     }
 }
 

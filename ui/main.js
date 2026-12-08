@@ -1,6 +1,8 @@
 // Frontend do taskdock: so desenha o que o backend (Rust) manda.
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
+// Label desta barra ("dock", "dock-1"...): com dois monitores ha uma barra por monitor.
+const MY_LABEL = window.__TAURI__.webviewWindow.getCurrentWebviewWindow().label;
 
 const $ = (id) => document.getElementById(id);
 const bar = $("bar");
@@ -440,6 +442,8 @@ function endDrag(e) {
   setTimeout(() => el.classList.remove("dropping"), 220);
   saveLayout();
   sendTileOrder();
+  // Outros monitores: as outras barras aplicam a mesma ordem na hora.
+  window.__TAURI__.event.emit("layout-changed", { from: MY_LABEL, layout }).catch(() => {});
 }
 
 window.addEventListener("pointerup", endDrag);
@@ -1240,6 +1244,17 @@ async function start() {
   await listen("widgets-changed", applyHiddenWidgets);
   await listen("appearance-changed", applyAppearance);
   applyAppearance();
+  // Item arrastado na barra de outro monitor: mesma ordem e zonas aqui.
+  await listen("layout-changed", (e) => {
+    const p = e.payload;
+    if (!p || p.from === MY_LABEL || !p.layout) return;
+    const v = p.layout;
+    if (!Array.isArray(v.left) || !Array.isArray(v.tiles) || !Array.isArray(v.right)) return;
+    layout = { left: splitIds(v.left), tiles: splitIds(v.tiles), right: splitIds(v.right) };
+    if (drag) return; // arrastando aqui ao mesmo tempo: vale o que soltar por ultimo
+    arrange(tiles.map((t) => els.get(t.key)).filter(Boolean));
+    queueFit();
+  });
   await listen("reset-layout", () => {
     localStorage.removeItem(LAYOUT_KEY);
     layout = null;
