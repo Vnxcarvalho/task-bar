@@ -201,7 +201,13 @@ function applyAppearance() {
 
   const b = document.body.classList;
   for (const st of ["outline", "flat", "glass"]) b.toggle(`pills-${st}`, a.pillStyle === st);
-  b.toggle("no-borders", a.borders === false);
+  // Bordas: todas (`borders: false`, ate a 0.3.8) ou so as de alguns itens (`noBorder`).
+  const off = new Set(Array.isArray(a.noBorder) ? a.noBorder : []);
+  const allOff = a.borders === false;
+  b.toggle("no-tile-borders", allOff || off.has("tiles"));
+  for (const [id, el] of [...widgets, ["btn-desktop", $("btn-desktop")]]) {
+    el.classList.toggle("no-border", allOff || off.has(id));
+  }
 
   // Fundo da barra.
   const opacity = (a.bgOpacity ?? 100) / 100;
@@ -794,7 +800,7 @@ function renderMedia(m) {
   const label = m ? (m.artist ? `${m.title} — ${m.artist}` : m.title) : tr("Nada tocando");
   if (text.textContent !== label) {
     text.textContent = label;
-    box.title = label;
+    box.title = m ? `${label}\n${tr("Clique para abrir")}` : label;
     // Rola o titulo so quando nao cabe.
     wrap.classList.remove("scroll");
     requestAnimationFrame(() => {
@@ -980,6 +986,12 @@ $("btn-out").addEventListener(
 );
 
 // Midia
+// Clique no widget (fora dos botoes): abre o app que esta tocando (Spotify, a janela do
+// navegador com o YouTube...).
+$("media").addEventListener("click", (e) => {
+  if (!extras?.media || e.target.closest("button")) return;
+  invoke("media_open");
+});
 $("media-prev").addEventListener("click", () => invoke("media_control", { action: "prev" }));
 $("media-next").addEventListener("click", () => invoke("media_control", { action: "next" }));
 $("media-toggle").addEventListener("click", () => {

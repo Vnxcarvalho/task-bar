@@ -1343,6 +1343,57 @@ async fn media_control(action: String) -> Result<(), String> {
     mta(move || extras::media_action(&action)).await
 }
 
+/// Clique no widget de midia: traz para frente o app que esta tocando (Spotify, a janela
+/// do navegador com o YouTube...). Se ele nao tiver janela aberta, abre pelo atalho.
+#[tauri::command]
+async fn media_open(app: AppHandle) -> Result<(), String> {
+    let Some((source, title)) = mta(extras::media_source).await? else {
+        return Ok(());
+    };
+    hide_preview_now(&app);
+    tauri::async_runtime::spawn_blocking(move || {
+        let wins = sys::list_windows();
+        if let Some(h) = media_window(&wins, &source, &title) {
+            sys::activate(h);
+        } else if sys::aumid_known(&source) {
+            launch(&sys::aumid_icon_path(&source));
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// A janela de quem esta tocando. `source` e o AppUserModelID que o Windows informa para a
+/// midia: o da janela (navegadores, apps da Store) ou o nome do exe ("Spotify.exe").
+/// Entre varias janelas do app, prefere a que tem o titulo da midia (a aba do YouTube
+/// aberta); senao a mais ao topo. `wins` vem do topo para o fundo.
+fn media_window(wins: &[sys::OpenWindow], source: &str, title: &str) -> Option<isize> {
+    let src = source.to_lowercase();
+    let title = title.trim().to_lowercase();
+    let has_title = |w: &sys::OpenWindow| title.chars().count() >= 3 && w.title.to_lowercase().contains(&title);
+    let same_app = |w: &sys::OpenWindow| {
+        w.aumid.as_deref().is_some_and(|a| a.to_lowercase() == src)
+            || w.exe.as_deref().is_some_and(|e| {
+                let name = Path::new(e).file_name().map(|n| n.to_string_lossy().to_lowercase());
+                name.as_deref() == Some(src.as_str())
+            })
+    };
+    let app: Vec<&sys::OpenWindow> = wins.iter().filter(|w| same_app(w)).collect();
+    app.iter()
+        .find(|w| has_title(w))
+        .or(app.first())
+        .map(|w| w.hwnd)
+        // Outro app/janela com o titulo da midia (ex.: o YouTube Music instalado pelo Chrome).
+        .or_else(|| wins.iter().find(|w| has_title(w)).map(|w| w.hwnd))
+        // Janelas do mesmo navegador com outro id (perfis, apps instalados: "Chrome._crx_...").
+        .or_else(|| {
+            let prefix = format!("{src}.");
+            wins.iter()
+                .find(|w| w.aumid.as_deref().is_some_and(|a| a.to_lowercase().starts_with(&prefix)))
+                .map(|w| w.hwnd)
+        })
+}
+
 #[tauri::command]
 async fn set_brightness(value: u8) -> Result<bool, String> {
     mta(move || extras::set_brightness(value)).await
@@ -1886,7 +1937,7 @@ fn main() {
         .on_menu_event(|app, event| handle_menu(app, event.id().as_ref()))
         .invoke_handler(tauri::generate_handler![
             get_tiles, get_icon, tile_click, tile_menu, dock_menu, dock_ready, start_pressed,
-            start_click, get_extras, audio_toggle, set_volume, media_control, set_brightness,
+            start_click, get_extras, audio_toggle, set_volume, media_control, media_open, set_brightness,
             radio_toggle, shell_action, get_location, hide_menu, menu_fit, open_settings, app_quit,
             get_settings, set_setting, set_bar_height, set_tile_order, get_monitors, get_monitor_focus, toggle_tray, get_windows_accent, set_bar_effect,
             radio_panel, radio_panel_height, hide_radio_panel, wifi_list, wifi_connect, wifi_disconnect, bt_list,
@@ -2039,4 +2090,21 @@ fn main() {
                 exit_cleanup(app);
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    /// Diagnostico: `cargo test media_probe -- --nocapture --ignored`
+    #[test]
+    #[ignore]
+    fn media_probe() {
+        let src = crate::extras::in_mta(crate::extras::media_source).flatten();
+        println!("fonte: {src:?}");
+        if let Some((s, t)) = src {
+            let wins = crate::sys::list_windows();
+            let h = super::media_window(&wins, &s, &t);
+            let w = wins.iter().find(|w| Some(w.hwnd) == h);
+            println!("janela: {:?}", w.map(|w| (&w.title, &w.exe, &w.aumid)));
+        }
+    }
 }

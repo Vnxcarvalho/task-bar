@@ -571,6 +571,11 @@ svg .fill {
   overflow: hidden;
 }
 
+/* Tocando algo: clique abre o app (Spotify, a janela do YouTube...). */
+.media:not(.idle) {
+  cursor: pointer;
+}
+
 /* Capa do que esta tocando (Spotify, YouTube...) no fundo, com um veu escuro por cima
    para o texto continuar legivel. */
 .media-art {
@@ -1102,8 +1107,75 @@ svg .fill {
    Aparencia: estilos das pilulas (aba Aparencia das configuracoes)
    --------------------------------------------------------------------------- */
 
-/* Sem bordas nas pilulas. */
-.no-borders .pill {
+/* Sem borda (Configuracoes > Aparencia > Bordas): por widget e nos apps. Vale tambem com o
+   estilo Contorno/Vidro, e tira o anel do Wi-Fi/Bluetooth ligado (fica so o fundo tingido). */
+#bar .pill.no-border {
+  border-color: transparent;
+}
+
+/* ...e sem o circulo/capsula atras dos icones (microfone, som, Wi-Fi, Bluetooth, hotspot,
+   icones ocultos, notificacoes): fica so o simbolo. Ligado/mudo continua marcado pela cor
+   de destaque no proprio icone; ao passar o mouse aparece um fundo leve. */
+#bar .pill.no-border .round,
+#bar .pill.no-border .round.off,
+#bar .pill.no-border .round.accent,
+#bar .pill.no-border .capsule,
+#bar .pill.no-border .capsule.on {
+  background: transparent;
+  box-shadow: none;
+}
+
+#bar .pill.no-border .round:hover,
+#bar .pill.no-border .cap-main:hover,
+#bar .pill.no-border .cap-more:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+#bar .pill.no-border .round,
+#bar .pill.no-border .cap-main,
+#bar .pill.no-border .cap-more {
+  border-radius: 999px;
+}
+
+/* Sem o fundo, a folga da pilula e o circulo viram espaco vazio e os simbolos ficam longe
+   uns dos outros: encolhe para a distancia entre eles ficar como entre os itens com borda. */
+#bar .pill.no-border.toggle,
+#bar .pill.no-border.notif,
+#bar .pill.no-border.tray,
+#bar .pill.no-border.audio {
+  padding: 0;
+}
+
+#bar .pill.no-border.audio {
+  gap: 0;
+}
+
+#bar .pill.no-border .round {
+  width: 30px;
+  height: 30px;
+}
+
+#bar .pill.no-border .capsule {
+  height: 30px;
+}
+
+#bar .pill.no-border .cap-main {
+  width: 30px;
+  padding-left: 0;
+}
+
+#bar .pill.no-border .cap-more {
+  width: 22px;
+  padding-right: 0;
+}
+
+#bar .pill.no-border.chevron,
+#bar .pill.no-border.desktop-btn {
+  width: 30px;
+}
+
+.no-tile-borders .tile,
+.no-tile-borders .tile.active {
   border-color: transparent;
 }
 

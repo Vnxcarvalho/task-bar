@@ -485,6 +485,74 @@ function loadImage(file) {
   });
 }
 
+// Bordas: uma chave para todos e uma para cada item. Fica em `appearance.noBorder` (ids
+// sem borda). Ate a 0.3.8 era so `appearance.borders = false` (todos sem borda).
+const BORDER_ITEMS = [
+  ["tiles", "Apps", "Ícones dos apps na barra", ""],
+  ["start", "Botão Iniciar", "O raio, no canto da barra", ""],
+  ...WIDGETS,
+];
+
+function bordersOff(a) {
+  if (a.borders === false) return new Set(BORDER_ITEMS.map(([id]) => id));
+  return new Set(Array.isArray(a.noBorder) ? a.noBorder : []);
+}
+
+function saveBorders(off) {
+  saveAppearance({ borders: null, noBorder: off.size ? [...off] : null }, { now: true });
+}
+
+function renderBorders(a) {
+  const box = $("ap-borders");
+  box.innerHTML = "";
+  const off = bordersOff(a);
+  const total = BORDER_ITEMS.length;
+
+  // Todas de uma vez. Algumas ligadas e outras nao: o interruptor fica "pela metade" e
+  // o clique liga todas.
+  const all = document.createElement("input");
+  all.type = "checkbox";
+  all.className = "switch";
+  all.checked = off.size === 0;
+  all.indeterminate = off.size > 0 && off.size < total;
+  all.classList.toggle("partial", all.indeterminate);
+  all.addEventListener("change", () => saveBorders(new Set(all.checked ? [] : BORDER_ITEMS.map(([id]) => id))));
+  const info = tr("Linha em volta dos apps e widgets e o círculo atrás dos ícones. Desligado: fica só o símbolo. {on} de {total} com borda.", { on: total - off.size, total });
+  box.appendChild(apRow("Todas as bordas", info, all).row);
+
+  // Uma por item: clique liga/desliga a borda so dele.
+  const grid = document.createElement("div");
+  grid.className = "bgrid";
+  for (const [id, name, desc, glyph] of BORDER_ITEMS) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "bchip";
+    const on = !off.has(id);
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", String(on));
+    b.title = tr(desc);
+    const ico = document.createElement("i");
+    ico.className = "fi bchip-ico";
+    ico.setAttribute("aria-hidden", "true");
+    ico.textContent = glyph;
+    const text = document.createElement("span");
+    text.className = "bchip-name";
+    text.textContent = tr(name);
+    const sw = document.createElement("span");
+    sw.className = "bchip-switch";
+    sw.setAttribute("aria-hidden", "true");
+    b.append(ico, text, sw);
+    b.addEventListener("click", () => {
+      const next = bordersOff(appearance());
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      saveBorders(next);
+    });
+    grid.appendChild(b);
+  }
+  box.appendChild(grid);
+}
+
 let winAccent = null;
 
 function renderAppearance() {
@@ -497,7 +565,8 @@ function renderAppearance() {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "theme";
-    const same = JSON.stringify(t.a) === JSON.stringify(Object.fromEntries(Object.entries(a).filter(([k]) => k !== "imageBlur" && k !== "imageDim")));
+    const own = ["imageBlur", "imageDim", "noBorder", "borders"]; // nao fazem parte do tema
+    const same = JSON.stringify(t.a) === JSON.stringify(Object.fromEntries(Object.entries(a).filter(([k]) => !own.includes(k))));
     b.classList.toggle("active", same);
     const [bg, pill, acc] = t.preview;
     const prev = document.createElement("span");
@@ -524,8 +593,8 @@ function renderAppearance() {
     name.textContent = tr(t.name);
     b.append(prev, name);
     b.addEventListener("click", () => {
-      // Mantem a imagem de fundo guardada (so troca o tipo de fundo).
-      saveAppearance({ ...t.a }, { replace: true, now: true });
+      // Mantem a imagem de fundo guardada (so troca o tipo de fundo) e as bordas escolhidas.
+      saveAppearance({ ...t.a, noBorder: a.noBorder, borders: a.borders }, { replace: true, now: true });
     });
     themes.appendChild(b);
   }
@@ -568,12 +637,7 @@ function renderAppearance() {
   if (!a.pillStyle || a.pillStyle === "solid") {
     st.append(apRow("Cor dos widgets", "Cor de fundo dos cartões dos widgets e apps.", apColor(a.pillColor || "#161617", (v, done) => saveAppearance({ pillColor: v }, { now: done, live: !done }))).row);
   }
-  const borders = document.createElement("input");
-  borders.type = "checkbox";
-  borders.className = "switch";
-  borders.checked = a.borders !== false;
-  borders.addEventListener("change", () => saveAppearance({ borders: borders.checked ? null : false }, { now: true }));
-  st.append(apRow("Bordas", "Linha fina em volta de cada widget.", borders).row);
+  renderBorders(a);
 
   // Fundo da barra
   const bgEl = $("ap-bg");

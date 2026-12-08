@@ -194,6 +194,21 @@ pub fn media(mgr: &MediaManager) -> Option<Media> {
     })
 }
 
+/// Quem esta tocando: (AppUserModelID do app, ex.: "Spotify.exe", "Chrome", "MSEdge";
+/// titulo da faixa/video).
+pub fn media_source() -> Option<(String, String)> {
+    let s = media_manager()?.GetCurrentSession().ok()?;
+    let id = s.SourceAppUserModelId().ok()?.to_string_lossy();
+    let title = s
+        .TryGetMediaPropertiesAsync()
+        .ok()
+        .and_then(|op| op.get().ok())
+        .and_then(|p| p.Title().ok())
+        .map(|t| t.to_string_lossy())
+        .unwrap_or_default();
+    (!id.is_empty()).then_some((id, title))
+}
+
 pub fn media_action(action: &str) {
     let Some(s) = media_manager().and_then(|m| m.GetCurrentSession().ok()) else {
         return;
