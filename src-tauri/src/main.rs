@@ -150,18 +150,23 @@ fn is_frame_host(exe: &str) -> bool {
     exe.to_lowercase().ends_with("applicationframehost.exe")
 }
 
+/// Item do shell (`shell:AppsFolder\...`), e nao o caminho de um exe.
+fn is_shell_path(exe: &str) -> bool {
+    exe.get(..6).is_some_and(|p| p.eq_ignore_ascii_case("shell:"))
+}
+
 /// Icone de uma janela: pelo AppUserModelID, como a barra do Windows (um mesmo exe pode
 /// ter varios icones, ex.: Brave Nightly), ou o do exe se o shell nao conhecer o id.
 fn window_icon(st: &mut Inner, w: &sys::OpenWindow) -> Option<String> {
     if let Some(id) = &w.aumid {
-        let known = *st
-            .aumid_known
-            .entry(id.clone())
-            .or_insert_with(|| sys::aumid_known(id));
-        if known {
+        if aumid_known(st, id) {
             let path = sys::aumid_icon_path(id);
-            if let Some(e) = w.exe.as_deref().filter(|e| !is_frame_host(e)) {
-                st.exe_icons.insert(e.to_lowercase(), path.clone());
+            // Um site instalado como app (Google Chat no Chrome...) roda no exe do
+            // navegador: o icone dele nao pode virar o do navegador fixado.
+            if !sys::is_web_app(id) {
+                if let Some(e) = w.exe.as_deref().filter(|e| !is_frame_host(e)) {
+                    st.exe_icons.insert(e.to_lowercase(), path.clone());
+                }
             }
             return Some(path);
         }
@@ -169,7 +174,25 @@ fn window_icon(st: &mut Inner, w: &sys::OpenWindow) -> Option<String> {
     w.exe.clone()
 }
 
-fn tile_key(w: &sys::OpenWindow) -> String {
+fn aumid_known(st: &mut Inner, id: &str) -> bool {
+    *st
+        .aumid_known
+        .entry(id.to_string())
+        .or_insert_with(|| sys::aumid_known(id))
+}
+
+/// Site instalado como app pelo navegador (Chrome, Edge, Brave...): o caminho
+/// `shell:AppsFolder\<id>` do atalho dele, que da o nome, o icone e abre o app.
+fn web_app_path(st: &mut Inner, w: &sys::OpenWindow) -> Option<String> {
+    let id = w.aumid.as_deref().filter(|id| sys::is_web_app(id))?;
+    aumid_known(st, id).then(|| sys::aumid_icon_path(id))
+}
+
+fn tile_key(st: &mut Inner, w: &sys::OpenWindow) -> String {
+    // Apps instalados pelo navegador ficam separados do navegador (como na barra do Windows).
+    if let Some(p) = web_app_path(st, w) {
+        return p.to_lowercase();
+    }
     match &w.exe {
         Some(e) if !is_frame_host(e) => e.to_lowercase(),
         // Apps UWP (e janelas sem exe legivel): um item por janela.
@@ -182,7 +205,12 @@ fn friendly_name(st: &mut Inner, exe: &str) -> String {
     if let Some(n) = st.names.get(&k) {
         return n.clone();
     }
-    let name = sys::file_description(exe).unwrap_or_else(|| {
+    let name = if is_shell_path(exe) {
+        sys::shell_display_name(exe)
+    } else {
+        sys::file_description(exe)
+    };
+    let name = name.unwrap_or_else(|| {
         Path::new(exe)
             .file_stem()
             .map(|s| s.to_string_lossy().into_owned())
@@ -270,7 +298,7 @@ fn refresh(app: &AppHandle) {
         let mut groups: HashMap<String, Vec<&sys::OpenWindow>> = HashMap::new();
         let mut seen: Vec<String> = Vec::new();
         for w in &wins {
-            let k = tile_key(w);
+            let k = tile_key(&mut st, w);
             if !groups.contains_key(&k) {
                 seen.push(k.clone());
             }
@@ -330,11 +358,13 @@ fn refresh(app: &AppHandle) {
             let group = &groups[key];
             let first = group[0];
             let icon = window_icon(&mut st, first);
-            let (name, exe) = match &first.exe {
-                Some(e) if !is_frame_host(e) => (friendly_name(&mut st, e), Some(e.clone())),
+            let web_app = web_app_path(&mut st, first);
+            let (name, exe) = match (&first.exe, web_app) {
+                // Site instalado como app: nome e "exe" (para fixar e abrir) do atalho dele.
+                (_, Some(p)) => (friendly_name(&mut st, &p), Some(p)),
+                (Some(e), None) if !is_frame_host(e) => (friendly_name(&mut st, e), Some(e.clone())),
                 // App da Store: o exe e o ApplicationFrameHost (icone vem pelo id acima).
-                Some(_) => (first.title.clone(), None),
-                None => (first.title.clone(), None),
+                _ => (first.title.clone(), None),
             };
             for (k, ws) in split_group(key, Some(group), group_on) {
                 if let Some(ws) = &ws {
@@ -754,6 +784,11 @@ async fn get_icon(state: State<'_, Shared>, path: String) -> Result<Option<Strin
 }
 
 fn launch(exe: &str) {
+    if is_shell_path(exe) {
+        // App pelo atalho do shell (ex.: site instalado pelo navegador).
+        let _ = std::process::Command::new("explorer.exe").arg(exe).spawn();
+        return;
+    }
     let mut cmd = std::process::Command::new(exe);
     if let Some(dir) = Path::new(exe).parent() {
         cmd.current_dir(dir);

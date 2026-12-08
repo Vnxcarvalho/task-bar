@@ -30,7 +30,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     keybd_event, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_LWIN, VK_MENU,
 };
 use windows::Win32::UI::Shell::{
-    IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY,
+    IShellItem, IShellItemImageFactory, SHCreateItemFromParsingName, SIGDN_NORMALDISPLAY,
+    SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     DestroyIcon, EnumWindows, GetCursorPos, GetWindowRect, GetClassNameW, GetForegroundWindow, GetIconInfo, GetWindow,
@@ -180,6 +181,25 @@ pub fn aumid_known(aumid: &str) -> bool {
 /// Caminho que o shell entende para o icone de um app pelo AppUserModelID.
 pub fn aumid_icon_path(aumid: &str) -> String {
     format!("shell:AppsFolder\\{aumid}")
+}
+
+/// O AppUserModelID e de um site instalado como app pelo navegador (PWA/atalho do Chrome,
+/// Edge, Brave...)? Os navegadores Chromium usam `<Navegador>._crx_<id do app>[.<perfil>]`.
+pub fn is_web_app(aumid: &str) -> bool {
+    aumid.to_ascii_lowercase().contains("._crx_")
+}
+
+/// Nome que o shell mostra para um item (ex.: "Google Chat" para o app instalado).
+pub fn shell_display_name(path: &str) -> Option<String> {
+    ensure_com();
+    let wpath = wide(path);
+    unsafe {
+        let item: IShellItem = SHCreateItemFromParsingName(PCWSTR(wpath.as_ptr()), None::<&IBindCtx>).ok()?;
+        let s = item.GetDisplayName(SIGDN_NORMALDISPLAY).ok()?;
+        let name = s.to_string().ok();
+        CoTaskMemFree(Some(s.0 as *const c_void));
+        name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty())
+    }
 }
 
 pub fn process_exe(pid: u32) -> Option<String> {
