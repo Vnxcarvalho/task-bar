@@ -808,6 +808,9 @@ async fn get_icon(state: State<'_, Shared>, path: String) -> Result<Option<Strin
 }
 
 fn launch(exe: &str) {
+    // Steam (janela do auxiliar) e apps da Store nao abrem pelo exe da janela.
+    let target = sys::launch_target(exe);
+    let exe = target.as_str();
     if is_shell_path(exe) {
         // App pelo atalho do shell (ex.: site instalado pelo navegador).
         let _ = std::process::Command::new("explorer.exe").arg(exe).spawn();

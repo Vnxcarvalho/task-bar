@@ -66,6 +66,8 @@ function applyAccent() {
     const root = document.documentElement.style;
     if (a.accent) root.setProperty("--accent", a.accent);
     else root.removeProperty("--accent");
+    if (a.batColor) root.setProperty("--bat", a.batColor);
+    else root.removeProperty("--bat");
     // Texto/icone em cima da cor de destaque: escuro se ela for clara (branco, amarelo).
     root.setProperty("--on-accent", isLight(a.accent) ? "#111113" : "#fff");
     document.documentElement.classList.toggle("accent-light", isLight(a.accent));

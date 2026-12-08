@@ -852,3 +852,144 @@ pub fn battery() -> Option<(u8, bool)> {
     Some((s.BatteryLifePercent, s.ACLineStatus == 1))
 }
 
+
+/// O que abrir para um app fixado. Alguns nao abrem pelo exe da janela deles:
+/// - Steam: a janela e do steamwebhelper.exe (um auxiliar que sozinho nao abre nada);
+///   abre o steam.exe, que tambem traz de volta a Steam escondida na bandeja.
+/// - Apps da Store (C:\Program Files\WindowsApps\...): o Windows nao deixa abrir o exe
+///   direto e o caminho muda a cada atualizacao; abre pelo id do app (shell:AppsFolder).
+pub fn launch_target(exe: &str) -> String {
+    store_app_target(exe)
+        .or_else(|| helper_main_exe(exe))
+        .unwrap_or_else(|| exe.to_string())
+}
+
+/// Exe auxiliar (nome com "helper"): o exe principal numa pasta acima com o nome dela
+/// (Steam\bin\cef\...\steamwebhelper.exe -> Steam\steam.exe).
+fn helper_main_exe(exe: &str) -> Option<String> {
+    let path = std::path::Path::new(exe);
+    let stem = path.file_stem()?.to_string_lossy().to_lowercase();
+    if !stem.contains("helper") {
+        return None;
+    }
+    for dir in path.ancestors().skip(1).take(6) {
+        let name = dir.file_name()?.to_string_lossy().into_owned();
+        let cand = dir.join(format!("{name}.exe"));
+        if cand.is_file() {
+            return Some(cand.to_string_lossy().into_owned());
+        }
+    }
+    None
+}
+
+fn store_app_target(exe: &str) -> Option<String> {
+    const DIR: &str = "\\windowsapps\\";
+    let i = exe.to_lowercase().find(DIR)?;
+    let rest = &exe[i + DIR.len()..];
+    let (full, rel) = rest.split_once('\\')?;
+    // Nome completo do pacote: Nome_Versao_Arquitetura_Recurso_IdDoEditor.
+    let parts: Vec<&str> = full.split('_').collect();
+    if parts.len() < 5 {
+        return None;
+    }
+    let family = format!("{}_{}", parts[0], parts[parts.len() - 1]);
+    let dir = std::path::Path::new(&exe[..i + DIR.len()]).join(full);
+    // O app atualizou desde que foi fixado: a pasta atual do pacote.
+    let dir = if dir.join("AppxManifest.xml").is_file() { dir } else { package_dir(&family)? };
+    let manifest = std::fs::read_to_string(dir.join("AppxManifest.xml")).ok()?;
+    let id = manifest_app_id(&manifest, rel)?;
+    Some(format!("shell:AppsFolder\\{family}!{id}"))
+}
+
+fn xml_attr(tag: &str, name: &str) -> Option<String> {
+    let k = format!(" {name}=\"");
+    let s = tag.find(&k)? + k.len();
+    tag[s..].split('"').next().map(str::to_string)
+}
+
+/// Id do <Application> do manifesto que roda `rel` (ou o primeiro).
+fn manifest_app_id(xml: &str, rel: &str) -> Option<String> {
+    let mut first = None;
+    for chunk in xml.split("<Application ").skip(1) {
+        let tag = format!(" {}", chunk.split('>').next().unwrap_or(""));
+        let Some(id) = xml_attr(&tag, "Id") else { continue };
+        if xml_attr(&tag, "Executable").is_some_and(|e| e.replace('/', "\\").eq_ignore_ascii_case(rel)) {
+            return Some(id);
+        }
+        first.get_or_insert(id);
+    }
+    first
+}
+
+/// Pasta instalada de um pacote da Store pela familia (nao muda entre versoes).
+fn package_dir(family: &str) -> Option<std::path::PathBuf> {
+    use windows::core::{HSTRING, PCWSTR, PWSTR};
+    use windows::Win32::Storage::Packaging::Appx::{GetPackagePathByFullName, GetPackagesByPackageFamily};
+    unsafe {
+        let fam = HSTRING::from(family);
+        let (mut count, mut len) = (0u32, 0u32);
+        let _ = GetPackagesByPackageFamily(&fam, &mut count, None, &mut len, None);
+        if count == 0 || len == 0 {
+            return None;
+        }
+        let mut names = vec![PWSTR::null(); count as usize];
+        let mut buf = vec![0u16; len as usize];
+        if GetPackagesByPackageFamily(&fam, &mut count, Some(names.as_mut_ptr()), &mut len, Some(PWSTR(buf.as_mut_ptr())))
+            .is_err()
+        {
+            return None;
+        }
+        let full = PCWSTR(names.first()?.0);
+        let mut plen = 0u32;
+        let _ = GetPackagePathByFullName(full, &mut plen, None);
+        if plen == 0 {
+            return None;
+        }
+        let mut p = vec![0u16; plen as usize];
+        if GetPackagePathByFullName(full, &mut plen, Some(PWSTR(p.as_mut_ptr()))).is_err() {
+            return None;
+        }
+        let end = p.iter().position(|c| *c == 0).unwrap_or(p.len());
+        Some(std::path::PathBuf::from(String::from_utf16_lossy(&p[..end])))
+    }
+}
+
+#[cfg(test)]
+mod launch_target_tests {
+    use super::*;
+
+    #[test]
+    fn manifest_picks_matching_app() {
+        let xml = r#"<Applications><Application Id="Other" Executable="a\b.exe"/><Application Id="Spotify" Executable="Spotify.exe" EntryPoint="x"></Application></Applications>"#;
+        assert_eq!(manifest_app_id(xml, "Spotify.exe").as_deref(), Some("Spotify"));
+        assert_eq!(manifest_app_id(xml, "nada.exe").as_deref(), Some("Other"));
+    }
+
+    #[test]
+    fn plain_exe_unchanged() {
+        assert_eq!(launch_target(r"C:\Program Files\App\app.exe"), r"C:\Program Files\App\app.exe");
+    }
+
+    /// Com um app da Store instalado de verdade (o Calculadora vem com o Windows).
+    #[test]
+    fn store_exe_to_aumid() {
+        let Some(dir) = package_dir("Microsoft.WindowsCalculator_8wekyb3d8bbwe") else { return };
+        let exe = dir.join("CalculatorApp.exe").to_string_lossy().into_owned();
+        let t = launch_target(&exe);
+        assert!(t.starts_with("shell:AppsFolder\\Microsoft.WindowsCalculator_8wekyb3d8bbwe!"), "{t}");
+        // Versao antiga que nao existe mais: acha a atual pela familia.
+        let old = r"C:\Program Files\WindowsApps\Microsoft.WindowsCalculator_1.0.0.0_x64__8wekyb3d8bbwe\CalculatorApp.exe";
+        assert_eq!(launch_target(old), t);
+    }
+
+    #[test]
+    fn helper_goes_to_main_exe() {
+        let base = std::env::temp_dir().join("taskdock-helper-test");
+        let cef = base.join("Steam").join("bin").join("cef").join("cef.win7x64");
+        std::fs::create_dir_all(&cef).unwrap();
+        std::fs::write(base.join("Steam").join("steam.exe"), b"").unwrap();
+        let helper = cef.join("steamwebhelper.exe").to_string_lossy().into_owned();
+        assert_eq!(launch_target(&helper).to_lowercase(), base.join("Steam").join("steam.exe").to_string_lossy().to_lowercase());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+}

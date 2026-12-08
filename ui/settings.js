@@ -251,6 +251,7 @@ const WIDGETS = [
   ["notif", "Notificações", "Central de notificações", "\uEA8F"],
   ["clock", "Relógio", "Data, hora e clima", "\uE823"],
   ["btn-desktop", "Área de trabalho", "Mostrar a área de trabalho (minimiza tudo)", "\uE7F4"],
+  ["desk-edge", "Canto invisível", "Faixa invisível no canto direito: clique para mostrar a área de trabalho", "\uE7F4"],
 ];
 const HIDDEN_KEY = "hiddenWidgets";
 
@@ -617,7 +618,7 @@ function renderAppearance() {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "theme";
-    const own = ["imageBlur", "imageDim", "noBorder", "borders", "logo", "logoStyle", "iconBg", "cardTheme"]; // nao fazem parte do tema
+    const own = ["imageBlur", "imageDim", "noBorder", "borders", "logo", "logoStyle", "iconBg", "cardTheme", "batStyle", "batColor"]; // nao fazem parte do tema
     const same = JSON.stringify(t.a) === JSON.stringify(Object.fromEntries(Object.entries(a).filter(([k]) => !own.includes(k))));
     b.classList.toggle("active", same);
     const [bg, pill, acc] = t.preview;
@@ -769,6 +770,19 @@ function renderAppearance() {
       ),
     ).row,
   );
+  // Bateria: anel com a porcentagem (padrao) ou so o simbolo pequeno com a barrinha.
+  st.append(
+    apRow(
+      "Bateria",
+      "Anel com a porcentagem ou só o símbolo pequeno da bateria com a barrinha.",
+      apSeg(
+        [["ring", "Anel"], ["icon", "Símbolo"]],
+        a.batStyle || "ring",
+        (v) => saveAppearance({ batStyle: v === "ring" ? null : v }, { now: true }),
+      ),
+    ).row,
+  );
+  st.append(apRow("Cor da bateria", "Cor da carga no anel ou na barrinha (abaixo de 15%, fica vermelha).", apColor(a.batColor || "#7ee2a0", (v, done) => saveAppearance({ batColor: v }, { now: done, live: !done }))).row);
   if (!a.pillStyle || a.pillStyle === "solid") {
     st.append(apRow("Cor dos widgets", "Cor de fundo dos cartões dos widgets e apps.", apColor(a.pillColor || "#161617", (v, done) => saveAppearance({ pillColor: v }, { now: done, live: !done }))).row);
   }

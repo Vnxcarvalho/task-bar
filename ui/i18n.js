@@ -257,6 +257,14 @@ const EN = {
   "Central de notificações": "Notification center",
   "Data, hora e clima": "Date, time and weather",
   "Mostrar a área de trabalho (minimiza tudo)": "Show the desktop (minimizes everything)",
+  "Canto invisível": "Invisible corner",
+  "Bateria baixa": "Low battery",
+  "Anel com a porcentagem ou só o símbolo pequeno da bateria com a barrinha.": "Ring with the percentage, or just the small battery symbol with its bar.",
+  "Anel": "Ring",
+  "Símbolo": "Symbol",
+  "Cor da bateria": "Battery color",
+  "Cor da carga no anel ou na barrinha (abaixo de 15%, fica vermelha).": "Charge color in the ring or the bar (turns red below 15%).",
+  "Faixa invisível no canto direito: clique para mostrar a área de trabalho": "Invisible strip in the right corner: click to show the desktop",
   "{on} de {total} na barra": "{on} of {total} on the bar",
 
   // ----- Configuracoes: aparencia -----

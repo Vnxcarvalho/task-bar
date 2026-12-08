@@ -1384,3 +1384,68 @@ html.theme-glass .panel {
   background: var(--text);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
 }
+
+/* Configuracoes rapidas: nivel da bateria embaixo dos sliders. */
+.c-qbat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 4px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.c-qbat[hidden] {
+  display: none;
+}
+
+.c-qbat:hover {
+  background: var(--ctrl-hover);
+}
+
+.c-qbat small {
+  color: var(--muted);
+}
+
+.c-qbat-shape {
+  position: relative;
+  flex: none;
+  width: 22px;
+  height: 11px;
+  padding: 1.5px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--muted);
+  border-radius: 3px;
+  margin-right: 3px;
+}
+
+.c-qbat-shape::after {
+  content: "";
+  position: absolute;
+  right: -4px;
+  top: 50%;
+  width: 2px;
+  height: 5px;
+  transform: translateY(-50%);
+  background: var(--muted);
+  border-radius: 0 1px 1px 0;
+}
+
+.c-qbat-shape > span {
+  display: block;
+  height: 100%;
+  border-radius: 1px;
+  background: var(--bat, #7ee2a0);
+}
+
+.c-qbat.bad .c-qbat-shape > span {
+  background: #ff5f57;
+}

@@ -625,7 +625,11 @@ const quickCard = {
       sendBright(v);
     });
     this.bright.ico.addEventListener("click", () => shell("display"));
-    body.append(this.vol.row, this.bright.row);
+    // Nivel da bateria (so em notebooks), como no rodape do painel do Windows.
+    this.bat = el("button", "c-qbat");
+    this.bat.title = tr("Energia e bateria");
+    this.bat.addEventListener("click", () => shell("battery_settings"));
+    body.append(this.vol.row, this.bright.row, this.bat);
 
     foot.appendChild(link("\uE713", "Todas as configurações", "win_settings"));
     foot.appendChild(link("\uE8A7", "Do Windows", "quick_settings"));
@@ -663,6 +667,15 @@ const quickCard = {
     this.vol.set(a.out_muted == null ? null : (a.volume ?? null));
     this.vol.ico.innerHTML = fi(a.out_muted ? "\uE74F" : "\uE767");
     this.vol.row.classList.toggle("muted", a.out_muted === true);
+    const b = cs?.battery;
+    this.bat.hidden = !b;
+    if (b) {
+      const low = !b.charging && b.percent <= 15;
+      this.bat.classList.toggle("bad", low);
+      this.bat.innerHTML =
+        `<span class="c-qbat-shape${b.charging ? " charging" : ""}"><span style="width:${Math.max(4, b.percent)}%"></span></span>` +
+        `<b>${b.percent}%</b><small>${esc(tr(b.charging ? (b.percent >= 100 ? "Carga completa" : "Carregando") : low ? "Bateria baixa" : "Na bateria"))}</small>`;
+    }
     this.bright.set(cx?.brightness ?? null);
     this.bright.row.title = cx?.brightness == null ? tr("Este monitor não permite ajustar o brilho (DDC/CI desligado?)") : "";
   },

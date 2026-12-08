@@ -779,7 +779,74 @@ svg .fill {
 }
 
 .bat .ring-fg {
-  stroke: var(--ok);
+  stroke: var(--bat, var(--ok));
+}
+
+/* Bateria no estilo "Simbolo" (Aparencia): so o desenho pequeno com a barrinha. */
+.bat-shape {
+  display: none;
+}
+
+body.bat-icon .gauge.bat {
+  width: 36px;
+}
+
+body.bat-icon .gauge.bat .ring,
+body.bat-icon .gauge.bat .gauge-ico,
+body.bat-icon .gauge.bat .gauge-val {
+  display: none;
+}
+
+body.bat-icon .bat-shape {
+  display: block;
+  position: relative;
+  width: 20px;
+  height: 11px;
+  margin-right: 2px;
+  padding: 1.5px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--dim);
+  border-radius: 3px;
+}
+
+.bat-shape::after {
+  content: "";
+  position: absolute;
+  right: -4px;
+  top: 50%;
+  width: 2px;
+  height: 5px;
+  transform: translateY(-50%);
+  border-radius: 0 1px 1px 0;
+  background: var(--dim);
+}
+
+.bat-fill {
+  display: block;
+  height: 100%;
+  width: var(--bp, 0%);
+  border-radius: 1px;
+  background: var(--bat, var(--ok));
+  transition: width 0.5s ease;
+}
+
+.bat-shape.bad .bat-fill {
+  background: var(--bad);
+}
+
+.bat-bolt {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 9px;
+  color: #fff;
+  text-shadow: 0 0 2px rgba(0, 0, 0, 0.9);
+}
+
+.bat.charging .bat-bolt {
+  display: block;
 }
 
 .gauge .ring-fg.warn {
@@ -1129,6 +1196,33 @@ svg .fill {
   transition: background 0.15s;
 }
 
+
+/* Canto invisivel: faixa fina na ponta direita (clique = mostrar area de trabalho). Uma
+   linha discreta aparece ao passar o mouse, como na barra do Windows. */
+.desk-edge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 6px;
+  z-index: 5;
+}
+
+.desk-edge::after {
+  content: "";
+  position: absolute;
+  top: 22%;
+  bottom: 22%;
+  right: 2px;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.4);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.desk-edge:hover::after {
+  opacity: 1;
+}
 
 .desktop-btn:active {
   transform: scale(0.94);

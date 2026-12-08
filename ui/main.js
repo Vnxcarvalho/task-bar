@@ -72,6 +72,7 @@ function applyHiddenWidgets() {
   } catch {}
   for (const [id, el] of widgets) el.classList.toggle("user-hidden", hidden.includes(id));
   $("btn-desktop").classList.toggle("user-hidden", hidden.includes("btn-desktop"));
+  $("desk-edge").classList.toggle("user-hidden", hidden.includes("desk-edge"));
   queueFit();
 }
 
@@ -196,6 +197,8 @@ function applyAppearance() {
   const set = (k, v) => (v == null ? root.removeProperty(k) : root.setProperty(k, v));
 
   set("--accent", a.accent || null);
+  set("--bat", a.batColor || null);
+  document.body.classList.toggle("bat-icon", a.batStyle === "icon");
   // Cor das pilulas e dos botoes dentro delas (um pouco mais claros).
   set("--pill-bg", a.pillColor || null);
   set("--btn-bg", a.pillColor ? shade(a.pillColor, 14) : null);
@@ -762,6 +765,10 @@ function renderStats(s) {
     setGauge("g-bat", p, null, null, `${p}`);
     const fg = bat.querySelector(".ring-fg");
     fg.classList.toggle("bad", !s.battery.charging && p <= 15);
+    // Estilo "Simbolo": a barrinha dentro da bateria.
+    const shape = bat.querySelector(".bat-shape");
+    shape.style.setProperty("--bp", `${Math.max(4, Math.min(100, p))}%`);
+    shape.classList.toggle("bad", !s.battery.charging && p <= 15);
     bat.title = tr(s.battery.charging ? "Bateria: {p}% (carregando)" : "Bateria: {p}%", { p });
     // Notebook; carregando, o raio (como nos outros aparelhos).
     bat.classList.toggle("charging", !!s.battery.charging);
@@ -783,6 +790,7 @@ function renderStats(s) {
 
 $("procs").addEventListener("click", () => openRadioPanel("ram", $("procs")));
 $("btn-desktop").addEventListener("click", () => invoke("shell_action", { action: "desktop" }));
+$("desk-edge").addEventListener("click", () => invoke("shell_action", { action: "desktop" }));
 
 // ---------------------------------------------------------------------------
 // Audio, midia, brilho e radios
