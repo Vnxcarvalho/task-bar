@@ -5,7 +5,6 @@ mod i18n;
 mod devices;
 mod net;
 mod audio;
-mod calendar;
 mod dnd;
 mod notif;
 mod extras;
@@ -1875,16 +1874,6 @@ fn notif_window(aumid: &str, app: &str, title: &str) -> Option<isize> {
     Some(found[0].hwnd)
 }
 
-/// Abre um link (reuniao do Meet, Zoom, Teams) no navegador padrao. So https.
-#[tauri::command]
-fn open_link(url: String) -> Result<(), String> {
-    let ok = url.starts_with("https://") && !url.chars().any(|c| c.is_whitespace() || c == '"');
-    if !ok {
-        return Err("link invalido".into());
-    }
-    std::process::Command::new("explorer.exe").arg(&url).spawn().map(|_| ()).map_err(|e| e.to_string())
-}
-
 /// "Nao perturbe" do Windows: estado atual.
 #[tauri::command]
 fn dnd_get() -> Option<bool> {
@@ -1895,16 +1884,6 @@ fn dnd_get() -> Option<bool> {
 #[tauri::command]
 fn dnd_set(on: bool) -> Option<bool> {
     dnd::set(on)
-}
-
-/// Baixa a agenda (link iCal das configuracoes) para o card do relogio.
-#[tauri::command]
-async fn calendar_fetch(app: AppHandle) -> Result<Option<String>, String> {
-    let url = app.state::<Shared>().0.lock().unwrap().config.calendar_url.clone();
-    let Some(url) = url.filter(|u| !u.trim().is_empty()) else {
-        return Ok(None);
-    };
-    mta(move || calendar::fetch(&url)).await?.map(Some)
 }
 
 /// Aba pedida para a janela de configuracoes que ainda estava sendo criada.
@@ -2227,7 +2206,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_tiles, get_icon, tile_click, tile_menu, dock_menu, dock_ready, start_pressed,
             start_click, get_extras, audio_toggle, set_volume, media_control, media_open, set_brightness,
-            radio_toggle, set_mic_volume, media_volume, set_media_volume, media_seek, mixer, set_output, set_app_volume, radio_panel_switch, notif_list, notif_dismiss, notif_clear, notif_open, dnd_get, dnd_set, calendar_fetch, open_link, take_settings_section, shell_action, get_location, hide_menu, menu_fit, open_settings, app_quit,
+            radio_toggle, set_mic_volume, media_volume, set_media_volume, media_seek, mixer, set_output, set_app_volume, radio_panel_switch, notif_list, notif_dismiss, notif_clear, notif_open, dnd_get, dnd_set, take_settings_section, shell_action, get_location, hide_menu, menu_fit, open_settings, app_quit,
             get_settings, set_setting, set_bar_height, set_tile_order, get_monitors, get_monitor_focus, toggle_tray, get_windows_accent, set_bar_effect,
             radio_panel, radio_panel_height, hide_radio_panel, wifi_list, wifi_connect, wifi_disconnect, bt_list,
             show_preview, hide_preview, preview_hover, preview_activate, preview_close,

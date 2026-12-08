@@ -99,9 +99,6 @@ pub struct Config {
     /// Win+Alt+V/M/N/C/Q abre o card do som, musica, notificacoes, calendario e ajustes.
     #[serde(default = "default_true")]
     pub card_hotkeys: bool,
-    /// Link secreto iCal da agenda (Google Agenda...) para o card do relogio.
-    #[serde(default)]
-    pub calendar_url: Option<String>,
     /// "Cartao" (fundo arredondado) atras de cada app.
     #[serde(default = "default_true")]
     pub app_cards: bool,

@@ -193,7 +193,7 @@ const SHORTCUTS = [
   ["Win + Alt + V", "Card do som (volume e saída de áudio)", "card_hotkeys"],
   ["Win + Alt + M", "Card da música que está tocando", "card_hotkeys"],
   ["Win + Alt + N", "Notificações (e o Não perturbe)", "card_hotkeys"],
-  ["Win + Alt + C", "Calendário, agenda e clima", "card_hotkeys"],
+  ["Win + Alt + C", "Calendário e clima", "card_hotkeys"],
   ["Win + Alt + Q", "Configurações rápidas", "card_hotkeys"],
   ["Esc", "Fecha o card aberto", null],
 ];
@@ -377,7 +377,6 @@ function widgetRows(id, a, off) {
       apRow("Dia e data", "Dia da semana e data ao lado da hora.", sw(a.clockDate !== false, (on) => saveAppearance({ clockDate: on ? null : false }, { now: true }))).row,
       apRow("Clima", "Temperatura e ícone do tempo embaixo da hora.", sw(a.clockWeather !== false, (on) => saveAppearance({ clockWeather: on ? null : false }, { now: true }))).row,
       $("clock-coords"),
-      agendaRow(),
     );
   } else if (id === "g-bat") {
     rows.push(
@@ -395,58 +394,6 @@ function widgetRows(id, a, off) {
     rows.push(r);
   }
   return rows;
-}
-
-/** Link iCal da agenda (Google Agenda, Outlook, iCloud) para o card do relogio. */
-function agendaRow() {
-  const row = document.createElement("div");
-  row.className = "row col";
-  const label = labelBlock(
-    "Agenda (Google Agenda e outras)",
-    "Mostra os próximos compromissos no card do relógio, com o botão Entrar das reuniões (Meet, Zoom, Teams). No Google Agenda: Configurações > clique na sua agenda > Integrar agenda > copie o Endereço secreto no formato iCal e cole aqui.",
-  ).label;
-  label.querySelector(".title").dataset.new = "calendar@0.3.11";
-  const line = document.createElement("div");
-  line.className = "coords";
-  const input = document.createElement("input");
-  input.type = "password";
-  input.placeholder = tr("https://calendar.google.com/calendar/ical/.../basic.ics");
-  input.value = cfg.calendar_url || "";
-  input.spellcheck = false;
-  input.addEventListener("focus", () => (input.type = "text"));
-  input.addEventListener("blur", () => (input.type = "password"));
-  const btn = document.createElement("button");
-  btn.className = "btn";
-  btn.textContent = tr("Salvar");
-  const status = document.createElement("span");
-  status.className = "status";
-  btn.addEventListener("click", async () => {
-    const v = input.value.trim();
-    status.classList.remove("error");
-    if (v && !/^(https|webcal):\/\//i.test(v)) {
-      status.textContent = tr("O link precisa começar com https:// (o Endereço secreto no formato iCal).");
-      status.classList.add("error");
-      return;
-    }
-    await save("calendar_url", v || null);
-    if (!v) {
-      status.textContent = tr("Agenda desligada.");
-      return;
-    }
-    status.textContent = tr("Testando...");
-    try {
-      const text = await invoke("calendar_fetch");
-      const n = (text?.match(/BEGIN:VEVENT/g) || []).length;
-      status.textContent = tr("Agenda conectada ({n} eventos). Abra o card do relógio para ver.", { n });
-      emit("agenda-changed");
-    } catch (err) {
-      status.textContent = tr("Não deu para ler: {e}", { e: String(err) });
-      status.classList.add("error");
-    }
-  });
-  line.append(input, btn);
-  row.append(label, line, status);
-  return row;
 }
 
 /** "Todos os widgets": bordas, fundo dos icones e tema dos cards de uma vez. */
