@@ -22,10 +22,12 @@ function setPowerOpen(open) {
 
 let shown = false;
 async function hide() {
-  if (!shown) return;
+  // Esconde sempre, mesmo sem `shown`: se a pagina recarregar com o menu aberto, `shown`
+  // volta a false e a janela (transparente) ficaria por cima da barra, engolindo o mouse.
+  const was = shown;
   shown = false;
   // As novidades que estavam na tela foram vistas: na proxima vez, sem pontinho.
-  markSeen(...[...panel.querySelectorAll("[data-new]")].map((el) => el.dataset.new));
+  if (was) markSeen(...[...panel.querySelectorAll("[data-new]")].map((el) => el.dataset.new));
   await invoke("hide_menu");
   // Fecha o submenu ja escondido, para o menu abrir no tamanho normal da proxima vez.
   if (powerSub.classList.contains("open")) setPowerOpen(false);
@@ -64,6 +66,8 @@ for (const el of document.querySelectorAll(".item")) {
 
 paintNews();
 fit();
+// A pagina (re)carregou: o menu comeca fechado (ver `hide`).
+invoke("hide_menu");
 
 // Ao abrir: pontinhos atualizados (podem ter sido vistos em outra janela) e foco no menu
 // (para o "blur" funcionar).

@@ -36,16 +36,8 @@
       <!-- ================= Esquerda ================= -->
       <div class="group left">
         <div class="pill start" id="start" title="Iniciar" role="button" aria-label="Iniciar">
-          <svg class="winlogo" viewBox="0 0 24 24" aria-hidden="true">
-            <defs>
-              <linearGradient id="bolt-grad" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stop-color="#ffffff" />
-                <stop offset="0.55" stop-color="#c9cbd1" />
-                <stop offset="1" stop-color="#ff2d55" />
-              </linearGradient>
-            </defs>
-            <use href="#i-bolt" fill="url(#bolt-grad)" stroke="none" />
-          </svg>
+          <!-- Logo do taskdock (cor em Configuracoes > Aparencia > Logo) -->
+          <img class="startlogo" id="start-logo" src="logos/rosa.png" alt="" draggable="false" />
         </div>
 
         <!-- App em foco -->
@@ -176,6 +168,7 @@
       </button>
     </div>
     <script src="i18n.js"></script>
+    <script src="logo.js"></script>
     <script src="main.js"></script>
   </body>
 </html>

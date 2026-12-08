@@ -299,22 +299,63 @@ svg .fill {
   background: var(--btn-hover);
 }
 
-/* Raio no lugar do logo do Windows */
-.winlogo {
-  width: 30px;
-  height: 30px;
-  stroke: none;
+/* Logo do taskdock no lugar do logo do Windows */
+.startlogo {
+  width: 32px;
+  height: 32px;
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
-  transform: rotate(8deg);
-  transition: transform 0.12s ease;
+  transition: transform 0.18s cubic-bezier(0.3, 1.4, 0.5, 1);
+  pointer-events: none;
 }
 
-.start:hover .winlogo {
-  transform: rotate(8deg) scale(1.1);
+.start:hover .startlogo {
+  transform: scale(1.1);
 }
 
-.start:active .winlogo {
-  transform: rotate(8deg) scale(0.92);
+.start:active .startlogo {
+  transform: scale(0.94);
+}
+
+/* Logo grande (Aparencia > Logo > Estilo): sem o cartao de app em volta, quase da altura
+   da barra, para parecer a marca do taskdock e nao mais um app aberto. */
+/* Media: tambem sem o cartao, um pouco menor que a pilula. */
+.logo-large {
+  --logo-size: calc(var(--pill-h) + 2 * var(--pad) - 4px);
+}
+
+.logo-medium {
+  --logo-size: calc(var(--pill-h) - 4px);
+}
+
+:is(.logo-large, .logo-medium) #bar .start {
+  width: var(--logo-size);
+  margin: 0 2px;
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+:is(.logo-large, .logo-medium) .startlogo {
+  width: var(--logo-size);
+  height: var(--logo-size);
+  flex: none;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.55));
+  transition: transform 0.18s cubic-bezier(0.3, 1.4, 0.5, 1), filter 0.18s ease;
+}
+
+:is(.logo-large, .logo-medium) .start:hover .startlogo {
+  transform: scale(1.08);
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--accent) 55%, transparent));
+}
+
+:is(.logo-large, .logo-medium) .start:active .startlogo {
+  transform: scale(0.95);
+}
+
+/* Logo pequena no "App em foco" quando o foco esta na area de trabalho */
+.focus-logo {
+  width: 26px;
+  height: 26px;
 }
 
 /* App em foco */
@@ -840,14 +881,15 @@ svg .fill {
   transition: background 0.12s ease;
 }
 
+/* Icone e setinha juntinhos no meio da capsula (a folga fica nas pontas arredondadas). */
 .cap-main {
-  width: 34px;
-  padding-left: 4px;
+  width: 30px;
+  padding-left: 8px;
 }
 
 .cap-more {
-  width: 28px;
-  padding-right: 4px;
+  width: 26px;
+  padding-right: 8px;
 }
 
 
@@ -1116,6 +1158,11 @@ svg .fill {
 /* ...e sem o circulo/capsula atras dos icones (microfone, som, Wi-Fi, Bluetooth, hotspot,
    icones ocultos, notificacoes): fica so o simbolo. Ligado/mudo continua marcado pela cor
    de destaque no proprio icone; ao passar o mouse aparece um fundo leve. */
+.no-icon-bg #bar .pill .round,
+.no-icon-bg #bar .pill .round.off,
+.no-icon-bg #bar .pill .round.accent,
+.no-icon-bg #bar .pill .capsule,
+.no-icon-bg #bar .pill .capsule.on,
 #bar .pill.no-border .round,
 #bar .pill.no-border .round.off,
 #bar .pill.no-border .round.accent,
@@ -1125,6 +1172,9 @@ svg .fill {
   box-shadow: none;
 }
 
+.no-icon-bg #bar .pill .round:hover,
+.no-icon-bg #bar .pill .cap-main:hover,
+.no-icon-bg #bar .pill .cap-more:hover,
 #bar .pill.no-border .round:hover,
 #bar .pill.no-border .cap-main:hover,
 #bar .pill.no-border .cap-more:hover {
@@ -1138,7 +1188,15 @@ svg .fill {
 }
 
 /* Sem o fundo, a folga da pilula e o circulo viram espaco vazio e os simbolos ficam longe
-   uns dos outros: encolhe para a distancia entre eles ficar como entre os itens com borda. */
+   uns dos outros: encolhe para a distancia entre eles ficar como entre os itens com borda.
+   So sem o fundo dos icones (a borda continua): uma folga pequena dentro da pilula. */
+.no-icon-bg #bar .pill.toggle,
+.no-icon-bg #bar .pill.notif,
+.no-icon-bg #bar .pill.tray,
+.no-icon-bg #bar .pill.audio {
+  padding: 0 2px;
+}
+
 #bar .pill.no-border.toggle,
 #bar .pill.no-border.notif,
 #bar .pill.no-border.tray,
@@ -1146,32 +1204,39 @@ svg .fill {
   padding: 0;
 }
 
+.no-icon-bg #bar .pill.audio,
 #bar .pill.no-border.audio {
-  gap: 0;
+  gap: 4px;
 }
 
+.no-icon-bg #bar .pill .round,
 #bar .pill.no-border .round {
-  width: 30px;
-  height: 30px;
+  width: 24px;
+  height: 24px;
 }
 
+.no-icon-bg #bar .pill .capsule,
 #bar .pill.no-border .capsule {
   height: 30px;
 }
 
+.no-icon-bg #bar .pill .cap-main,
 #bar .pill.no-border .cap-main {
-  width: 30px;
+  width: 20px;
   padding-left: 0;
 }
 
+.no-icon-bg #bar .pill .cap-more,
 #bar .pill.no-border .cap-more {
-  width: 22px;
+  width: 15px;
   padding-right: 0;
 }
 
+.no-icon-bg #bar .pill.chevron,
+.no-icon-bg #bar .pill.desktop-btn,
 #bar .pill.no-border.chevron,
 #bar .pill.no-border.desktop-btn {
-  width: 30px;
+  width: 24px;
 }
 
 .no-tile-borders .tile,

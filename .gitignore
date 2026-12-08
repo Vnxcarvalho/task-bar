@@ -2,3 +2,6 @@ node_modules/
 src-tauri/target/
 src-tauri/gen/
 .idea/
+
+# Logos originais (alta resolucao); a barra usa ui/logos/
+TaskLogos/

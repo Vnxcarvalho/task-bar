@@ -201,6 +201,16 @@ function applyAppearance() {
 
   const b = document.body.classList;
   for (const st of ["outline", "flat", "glass"]) b.toggle(`pills-${st}`, a.pillStyle === st);
+  // Logo do botao Iniciar (e do "App em foco" na area de trabalho). Grande (padrao), media
+  // (`logoStyle: "medium"`) ou dentro de um botao do tamanho de um app (`"button"`).
+  b.toggle("logo-large", a.logoStyle !== "button" && a.logoStyle !== "medium");
+  b.toggle("logo-medium", a.logoStyle === "medium");
+  const logo = logoSrc(currentLogo(a));
+  if ($("start-logo").getAttribute("src") !== logo) {
+    $("start-logo").src = logo;
+    for (const img of document.querySelectorAll(".focus-logo")) img.src = $("start-logo").src;
+  }
+
   // Bordas: todas (`borders: false`, ate a 0.3.8) ou so as de alguns itens (`noBorder`).
   const off = new Set(Array.isArray(a.noBorder) ? a.noBorder : []);
   const allOff = a.borders === false;
@@ -208,6 +218,8 @@ function applyAppearance() {
   for (const [id, el] of [...widgets, ["btn-desktop", $("btn-desktop")]]) {
     el.classList.toggle("no-border", allOff || off.has(id));
   }
+  // Sem o circulo/capsula atras dos icones (a pilula em volta fica).
+  b.toggle("no-icon-bg", a.iconBg === false);
 
   // Fundo da barra.
   const opacity = (a.bgOpacity ?? 100) / 100;
@@ -655,7 +667,12 @@ ${tr("Memória: {mem} · CPU: {cpu}%", { mem: fmtBytes(usage.bytes), cpu: usage.
   iconBox.classList.remove("has-img");
   iconBox.innerHTML = "";
   if (!t) {
-    iconBox.innerHTML = '<svg viewBox="0 0 24 24" style="width:22px;height:22px;color:#fff"><use href="#i-bolt" class="fill" /></svg>';
+    const logo = document.createElement("img");
+    logo.className = "focus-logo";
+    logo.src = $("start-logo").src;
+    logo.alt = "";
+    logo.draggable = false;
+    iconBox.appendChild(logo);
     return;
   }
   const letter = document.createElement("span");

@@ -9,6 +9,7 @@
 // O que ja foi visto fica no localStorage, compartilhado por todas as janelas do app.
 
 const NEWS = new Set([
+  "logo@0.3.10", // Aparencia > Logo do botao Iniciar
   "borders@0.3.9", // Aparencia > Bordas: todas de uma vez ou uma por item
   "menu-winx@0.3.7", // atalhos do Windows no clique direito da barra
   "menu-power@0.3.7", // "Desligar ou sair" no clique direito

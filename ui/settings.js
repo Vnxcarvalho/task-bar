@@ -18,7 +18,7 @@ const SECTIONS = {
     { type: "toggle", key: "names_on_hover", label: "Nomes ao passar o mouse", info: "Mostra o nome do app e o título da janela ao passar o mouse." },
     { type: "toggle", key: "window_previews", label: "Prévia das janelas", info: "Miniaturas ao vivo das janelas ao parar o mouse num app aberto. Clique para trazer a janela; o X fecha." },
     { type: "toggle", key: "group_windows", label: "Agrupar janelas", info: "Ligado: janelas do mesmo programa ficam num item só. Desligado: um item por janela." },
-    { type: "toggle", key: "start_button", label: "Botão Iniciar", info: "Mostra o botão Iniciar (o raio)." },
+    { type: "toggle", key: "start_button", label: "Botão Iniciar", info: "Mostra o botão Iniciar (a logo)." },
     { type: "toggle", key: "win_hotkeys", label: "Win+T e Win+1–0", info: "Win+1…Win+0 abre o 1º…10º app da barra; Win+T alterna entre os apps abertos." },
     { type: "toggle", key: "hide_in_fullscreen", label: "Modo jogo", info: "Esconde a barra enquanto um jogo, vídeo ou app está em tela cheia." },
     { type: "toggle", key: "app_badges", label: "Contador de janelas", info: "Bolinha no canto do app com o número de janelas abertas." },
@@ -390,8 +390,24 @@ function saveAppearance(next, { replace = false, now = false, live = false } = {
 /** A janela de configuracoes tambem usa a cor de destaque (sliders, links). */
 function applyOwnAccent() {
   const acc = appearance().accent;
-  if (acc) document.documentElement.style.setProperty("--accent", acc);
-  else document.documentElement.style.removeProperty("--accent");
+  const root = document.documentElement.style;
+  if (acc) root.setProperty("--accent", acc);
+  else root.removeProperty("--accent");
+  // Texto sobre a cor de destaque (aba ativa...): escuro se ela for clara (branco, amarelo).
+  root.setProperty("--on-accent", isLight(acc) ? "#111113" : "#fff");
+}
+
+/** Cor clara o bastante para texto branco ficar ilegivel por cima (luminancia relativa). */
+function isLight(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || "");
+  if (!m) return false;
+  const n = parseInt(m[1], 16);
+  const lin = (v) => {
+    v /= 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  const l = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+  return l > 0.45;
 }
 
 function apRow(label, infoText, control) {
@@ -489,7 +505,7 @@ function loadImage(file) {
 // sem borda). Ate a 0.3.8 era so `appearance.borders = false` (todos sem borda).
 const BORDER_ITEMS = [
   ["tiles", "Apps", "Ícones dos apps na barra", ""],
-  ["start", "Botão Iniciar", "O raio, no canto da barra", ""],
+  ["start", "Botão Iniciar", "A logo, no canto da barra", ""],
   ...WIDGETS,
 ];
 
@@ -519,6 +535,15 @@ function renderBorders(a) {
   all.addEventListener("change", () => saveBorders(new Set(all.checked ? [] : BORDER_ITEMS.map(([id]) => id))));
   const info = tr("Linha em volta dos apps e widgets e o círculo atrás dos ícones. Desligado: fica só o símbolo. {on} de {total} com borda.", { on: total - off.size, total });
   box.appendChild(apRow("Todas as bordas", info, all).row);
+
+  // Fundo dos icones (circulo/capsula atras do microfone, som, Wi-Fi...), separado da borda:
+  // desligado, some o fundo e a pilula em volta continua.
+  const bg = document.createElement("input");
+  bg.type = "checkbox";
+  bg.className = "switch";
+  bg.checked = a.iconBg !== false;
+  bg.addEventListener("change", () => saveAppearance({ iconBg: bg.checked ? null : false }, { now: true }));
+  box.appendChild(apRow("Fundo dos ícones", "Círculo atrás do microfone, som, Wi-Fi, Bluetooth e outros. Desligado: fica só o símbolo.", bg).row);
 
   // Uma por item: clique liga/desliga a borda so dele.
   const grid = document.createElement("div");
@@ -553,6 +578,32 @@ function renderBorders(a) {
   box.appendChild(grid);
 }
 
+/** Logo enviada: cabe inteira num quadrado de 128 px (sem cortar, fundo transparente). */
+function loadLogo(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const size = 128;
+      const w = img.naturalWidth || size;
+      const h = img.naturalHeight || size;
+      const k = Math.min(size / w, size / h);
+      const c = document.createElement("canvas");
+      c.width = size;
+      c.height = size;
+      const ctx = c.getContext("2d");
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(img, (size - w * k) / 2, (size - h * k) / 2, w * k, h * k);
+      URL.revokeObjectURL(img.src);
+      resolve(c.toDataURL("image/png"));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(img.src);
+      reject(new Error("imagem invalida"));
+    };
+    img.src = URL.createObjectURL(file);
+  });
+}
+
 let winAccent = null;
 
 function renderAppearance() {
@@ -565,7 +616,7 @@ function renderAppearance() {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "theme";
-    const own = ["imageBlur", "imageDim", "noBorder", "borders"]; // nao fazem parte do tema
+    const own = ["imageBlur", "imageDim", "noBorder", "borders", "logo", "logoStyle", "iconBg"]; // nao fazem parte do tema
     const same = JSON.stringify(t.a) === JSON.stringify(Object.fromEntries(Object.entries(a).filter(([k]) => !own.includes(k))));
     b.classList.toggle("active", same);
     const [bg, pill, acc] = t.preview;
@@ -593,8 +644,8 @@ function renderAppearance() {
     name.textContent = tr(t.name);
     b.append(prev, name);
     b.addEventListener("click", () => {
-      // Mantem a imagem de fundo guardada (so troca o tipo de fundo) e as bordas escolhidas.
-      saveAppearance({ ...t.a, noBorder: a.noBorder, borders: a.borders }, { replace: true, now: true });
+      // Mantem a imagem de fundo guardada (so troca o tipo de fundo), as bordas e a logo.
+      saveAppearance({ ...t.a, noBorder: a.noBorder, borders: a.borders, logo: a.logo, logoStyle: a.logoStyle, iconBg: a.iconBg }, { replace: true, now: true });
     });
     themes.appendChild(b);
   }
@@ -619,6 +670,77 @@ function renderAppearance() {
   custom.classList.add("custom");
   custom.title = tr("Outra cor");
   sw.appendChild(custom);
+
+  // Logo do botao Iniciar: automatica (acompanha a cor de destaque) ou uma das cores.
+  const logos = $("ap-logos");
+  logos.innerHTML = "";
+  const logoBtn = (id, title, extraClass) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = `logo-pick ${extraClass || ""}`;
+    b.title = tr(title);
+    b.classList.toggle("active", (a.logo || null) === id);
+    const img = document.createElement("img");
+    img.src = logoSrc(id ?? logoForAccent(a.accent));
+    img.alt = "";
+    img.draggable = false;
+    b.appendChild(img);
+    b.addEventListener("click", () => saveAppearance({ logo: id }, { now: true }));
+    return b;
+  };
+  logos.appendChild(logoBtn(null, "Automática: acompanha a cor de destaque", "auto"));
+  for (const [id, name] of LOGOS) logos.appendChild(logoBtn(id, name));
+
+  // Logo propria: escolhida (com um X para remover) e o "+" para enviar/trocar.
+  if (customLogo()) {
+    const mine = logoBtn("custom", "Sua logo", "custom");
+    mine.querySelector("img").src = customLogo();
+    const rm = document.createElement("span");
+    rm.className = "logo-remove";
+    rm.title = tr("Remover");
+    rm.textContent = "×";
+    rm.addEventListener("click", (e) => {
+      e.stopPropagation();
+      localStorage.removeItem(CUSTOM_LOGO_KEY);
+      saveAppearance({ logo: a.logo === "custom" ? null : a.logo }, { now: true });
+    });
+    mine.appendChild(rm);
+    logos.appendChild(mine);
+  }
+  const file = document.createElement("input");
+  file.type = "file";
+  file.accept = "image/png,image/jpeg,image/webp,image/svg+xml,image/gif,image/bmp,image/x-icon";
+  file.hidden = true;
+  const add = document.createElement("button");
+  add.type = "button";
+  add.className = "logo-pick add";
+  add.title = tr(customLogo() ? "Trocar sua logo" : "Enviar sua logo (PNG, JPG, SVG...)");
+  add.textContent = "+";
+  add.addEventListener("click", () => file.click());
+  file.addEventListener("change", async () => {
+    const f = file.files?.[0];
+    if (!f) return;
+    try {
+      localStorage.setItem(CUSTOM_LOGO_KEY, await loadLogo(f));
+      saveAppearance({ logo: "custom" }, { now: true });
+    } catch {
+      add.title = tr("Imagem inválida");
+      add.classList.add("error");
+    }
+  });
+  logos.append(add, file);
+
+  // Estilo da logo: grande (a marca do taskdock) ou dentro de um botao como os apps.
+  const ls = $("ap-logo-style");
+  ls.innerHTML = "";
+  ls.append(
+    labelBlock("Estilo da logo", "Grande e Média: sem fundo, como a marca do taskdock. Botão: num cartão do tamanho de um app.").label,
+    apSeg(
+      [["large", "Grande"], ["medium", "Média"], ["button", "Botão"]],
+      a.logoStyle === "button" || a.logoStyle === "medium" ? a.logoStyle : "large",
+      (v) => saveAppearance({ logoStyle: v === "large" ? null : v }, { now: true }),
+    ),
+  );
 
   // Estilo das pilulas
   const st = $("ap-style");
