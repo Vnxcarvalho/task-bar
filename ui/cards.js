@@ -807,7 +807,11 @@ const clockCard = {
     this.renderCal();
     this.tick();
     clearInterval(this.timer);
-    this.timer = setInterval(() => (kind === "clock" ? this.tick() : clearInterval(this.timer)), 1000);
+    this.timer = setInterval(() => {
+      // Fechou ou trocou de card: para (ao abrir de novo o card monta outro relogio).
+      if (kind !== "clock" || $("panel").classList.contains("off")) clearInterval(this.timer);
+      else this.tick();
+    }, 1000);
     this.loadWeather();
   },
   update() {},
@@ -912,6 +916,9 @@ let mountedCard = null;
 function updateCard() {
   const c = CARDS[kind];
   if (!c || c !== mountedCard) return;
+  // Painel fechado: nao redesenha (os dados chegam a cada 1-1,5 s; ao abrir, o card e
+  // montado de novo com o mais recente).
+  if ($("panel").classList.contains("off")) return;
   try {
     c.update();
   } catch (err) {

@@ -94,7 +94,10 @@ jobs:
           # Vai para o latest.json: e o texto que o app mostra no aviso de atualizacao.
           releaseBody: ${{ env.NOTES }}
           releaseDraft: false
-          prerelease: false
+          # Tag com sufixo (ex.: v0.3.11-dev.1) = versao de teste da develop: sai como
+          # pre-release. O atualizador do app le releases/latest, que ignora pre-releases,
+          # entao quem usa a versao normal nao recebe a de teste.
+          prerelease: ${{ contains(env.TAG, '-') }}
           includeUpdaterJson: true
 
       - name: Notas completas

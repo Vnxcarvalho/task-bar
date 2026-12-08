@@ -4,14 +4,17 @@
 //
 //   npm run release -- 0.2.0 "Novidades: ...; Correcoes: ..."
 //
+// Versao de teste (ex.: da develop): use um sufixo, como 0.3.11-dev.1. Ela sai como
+// pre-release e quem usa a versao normal nao recebe o aviso de atualizacao.
+//
 // As notas aparecem na pagina da release e no aviso dentro do app. Use \n para quebrar
 // linha (ex.: "- Item 1\n- Item 2").
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 
 const [version, notesArg = ""] = process.argv.slice(2);
-if (!/^\d+\.\d+\.\d+$/.test(version || "")) {
-  console.error('Uso: npm run release -- <versao> "<notas>"   (ex.: 0.2.0)');
+if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/.test(version || "")) {
+  console.error('Uso: npm run release -- <versao> "<notas>"   (ex.: 0.2.0 ou, de teste, 0.2.1-dev.1)');
   process.exit(1);
 }
 const notes = notesArg.replace(/\\n/g, "\n").trim();

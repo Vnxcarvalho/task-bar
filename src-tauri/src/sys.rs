@@ -248,8 +248,27 @@ pub fn process_exe(pid: u32) -> Option<String> {
     }
 }
 
+/// pid -> AppUserModelID do processo (a lista de janelas roda a cada 300 ms; abrir cada
+/// processo toda vez seria desperdicio). Limpo quando cresce demais (pids reaproveitados).
+static PROCESS_AUMIDS: std::sync::Mutex<Option<std::collections::HashMap<u32, Option<String>>>> =
+    std::sync::Mutex::new(None);
+
 /// AppUserModelID de um processo empacotado (app da Store/MSIX); None para os comuns.
 pub fn process_aumid(pid: u32) -> Option<String> {
+    let mut cache = PROCESS_AUMIDS.lock().unwrap();
+    let cache = cache.get_or_insert_with(std::collections::HashMap::new);
+    if let Some(v) = cache.get(&pid) {
+        return v.clone();
+    }
+    if cache.len() > 512 {
+        cache.clear();
+    }
+    let v = read_process_aumid(pid);
+    cache.insert(pid, v.clone());
+    v
+}
+
+fn read_process_aumid(pid: u32) -> Option<String> {
     use windows::Win32::Storage::Packaging::Appx::GetApplicationUserModelId;
     unsafe {
         let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
