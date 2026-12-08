@@ -59,9 +59,6 @@ const SECTIONS = {
     { type: "toggle", key: "names_on_hover", label: "Nomes e dicas ao passar o mouse", info: "Nome dos apps e a dica dos widgets (volume, bateria, Wi-Fi...) ao parar o mouse. Desligado: nenhum balão aparece na barra." },
   ],
   // ----- Widgets -----
-  "sec-relogio": [
-    { type: "seg", key: "clock_24h", label: "Formato da hora", options: [[true, "24h"], [false, "12h"]], info: "Formato da hora na barra." },
-  ],
 };
 
 // ---------------------------------------------------------------------------
@@ -277,18 +274,148 @@ function hiddenWidgets() {
   }
 }
 
-// Lista (uma coluna) com icone, nome e legenda: clicar liga/desliga o widget na barra.
+// Uma secao por widget: o cabecalho mostra/esconde na barra (interruptor) e abre as opcoes
+// dele (borda, cor e o que for so dele). "Todos os widgets", em cima, muda tudo de uma vez.
+const openWidgets = new Set(JSON.parse(sessionStorage.getItem("openWidgets") || "[]"));
+const BORDER_WIDGETS = () => WIDGETS.map(([id]) => id).filter((id) => id !== "desk-edge");
+
+function setWidgetShown(id, on) {
+  const h = new Set(hiddenWidgets());
+  if (on) h.delete(id);
+  else h.add(id);
+  localStorage.setItem(HIDDEN_KEY, JSON.stringify([...h]));
+  updateWidgetCount();
+  emit("widgets-changed");
+}
+
+/** Linha de cor com o botao de voltar ao padrao. */
+function colorRow(a, key, name, desc, def) {
+  const ctrl = document.createElement("div");
+  ctrl.className = "color-ctrl";
+  ctrl.appendChild(apColor(a[key] || def, (v, done) => saveAppearance({ [key]: v }, { now: done, live: !done })));
+  if (a[key]) {
+    const reset = document.createElement("button");
+    reset.type = "button";
+    reset.className = "color-reset";
+    reset.title = tr("Voltar ao padrão");
+    reset.innerHTML = '<i class="fi" aria-hidden="true">&#xE7A7;</i>';
+    reset.addEventListener("click", () => saveAppearance({ [key]: null }, { now: true }));
+    ctrl.appendChild(reset);
+  }
+  return apRow(name, desc, ctrl).row;
+}
+
+/** Opcoes de um widget (aparecem ao abrir a secao dele). */
+function widgetRows(id, a, off) {
+  const rows = [];
+  const sw = (on, fn) => apSwitch(on, fn);
+  if (id !== "desk-edge") {
+    rows.push(
+      apRow("Borda", "Linha em volta deste widget na barra.", sw(!off.has(id), (on) => {
+        const n = bordersOff(appearance());
+        if (on) n.delete(id);
+        else n.add(id);
+        saveBorders(n);
+      })).row,
+    );
+  }
+  if (id === "clock") {
+    rows.push(
+      apRow(
+        "Formato da hora",
+        null,
+        apSeg([[true, "24h"], [false, "12h"]], cfg.clock_24h !== false, (v) => save("clock_24h", v).then(renderWidgets)),
+      ).row,
+      apRow("Segundos", "Mostra os segundos na hora.", sw(!!a.clockSeconds, (on) => saveAppearance({ clockSeconds: on || null }, { now: true }))).row,
+      apRow("Dia e data", "Dia da semana e data ao lado da hora.", sw(a.clockDate !== false, (on) => saveAppearance({ clockDate: on ? null : false }, { now: true }))).row,
+      apRow("Clima", "Temperatura e ícone do tempo embaixo da hora.", sw(a.clockWeather !== false, (on) => saveAppearance({ clockWeather: on ? null : false }, { now: true }))).row,
+      $("clock-coords"),
+    );
+  } else if (id === "g-bat") {
+    rows.push(
+      apRow("Estilo", "Anel com a porcentagem ou só o símbolo pequeno com a barrinha.", apSeg([["ring", "Anel"], ["icon", "Símbolo"]], a.batStyle || "ring", (v) => saveAppearance({ batStyle: v === "ring" ? null : v }, { now: true }))).row,
+      colorRow(a, "batColor", "Cor", "Cor da carga (abaixo de 15% usa a cor Crítico, em Aparência > Cores).", "#7ee2a0"),
+    );
+  } else if (id === "g-cpu") {
+    rows.push(colorRow(a, "cpuColor", "Cor", "Anel na barra e gráfico no card.", "#4fc3f7"));
+  } else if (id === "g-mem") {
+    rows.push(colorRow(a, "ramColor", "Cor", "Anel na barra e gráfico no card.", "#2f7bff"));
+  } else if (id === "desk-edge") {
+    const r = document.createElement("div");
+    r.className = "row";
+    r.appendChild(labelBlock("Como funciona", "Uma faixa fina e invisível na ponta direita da barra: clique para minimizar tudo e de novo para trazer as janelas. Pode usar junto ou no lugar do botão Área de trabalho.").label);
+    rows.push(r);
+  }
+  return rows;
+}
+
+/** "Todos os widgets": bordas, fundo dos icones e tema dos cards de uma vez. */
+function renderWidgetsAll(a, off) {
+  const box = $("ap-widgets-all");
+  box.innerHTML = "";
+  const ids = BORDER_WIDGETS();
+  const offCount = ids.filter((id) => off.has(id)).length;
+  const all = apSwitch(offCount === 0, (on) => {
+    const n = bordersOff(appearance());
+    for (const id of ids) on ? n.delete(id) : n.add(id);
+    saveBorders(n);
+  });
+  all.indeterminate = offCount > 0 && offCount < ids.length;
+  all.classList.toggle("partial", all.indeterminate);
+  box.append(
+    apRow("Bordas em todos", tr("Liga ou desliga a borda de todos os widgets de uma vez ({on} de {total} com borda). Cada widget também tem a dele, abaixo.", { on: ids.length - offCount, total: ids.length }), all).row,
+    apRow("Fundo dos ícones", "Círculo atrás do microfone, som, Wi-Fi, Bluetooth e outros. Desligado: fica só o símbolo.", apSwitch(a.iconBg !== false, (on) => saveAppearance({ iconBg: on ? null : false }, { now: true }))).row,
+    apRow(
+      "Tema dos cards",
+      "Os cards que abrem ao clicar nos widgets e os painéis de Wi-Fi e Bluetooth. Sistema: claro ou escuro conforme o Windows. Vidro fosco: o que está atrás fica borrado.",
+      apSeg(
+        [["system", "Sistema"], ["dark", "Escuro"], ["light", "Claro"], ["glass", "Vidro fosco"]],
+        a.cardTheme || "system",
+        (v) => saveAppearance({ cardTheme: v === "system" ? null : v }, { now: true }),
+      ),
+    ).row,
+  );
+  const how = document.createElement("div");
+  how.className = "row";
+  how.appendChild(labelBlock("Como abrir os cards", "Clique no widget (música, CPU, memória, bateria, relógio, notificações, configurações rápidas). Volume e microfone: botão direito.").label);
+  box.appendChild(how);
+}
+
+/** Aba Apps: bordas dos apps e do botao Iniciar. */
+function renderAppBorders(a, off) {
+  const box = $("ap-app-borders");
+  box.innerHTML = "";
+  const row = (id, name, desc) =>
+    apRow(name, desc, apSwitch(!off.has(id), (on) => {
+      const n = bordersOff(appearance());
+      if (on) n.delete(id);
+      else n.add(id);
+      saveBorders(n);
+    })).row;
+  box.append(row("tiles", "Borda nos apps", "Linha em volta de cada app na barra."), row("start", "Borda no botão Iniciar", "Linha em volta da logo (estilo Botão)."));
+}
+
 function renderWidgets() {
+  const a = appearance();
+  const off = bordersOff(a);
+  renderWidgetsAll(a, off);
+  renderAppBorders(a, off);
   const hidden = new Set(hiddenWidgets());
   const list = $("widget-list");
+  // O campo do clima volta para o esconderijo antes de redesenhar (senao some junto).
+  const coords = $("clock-coords");
+  document.querySelector("#page-widgets > [hidden]").appendChild(coords);
   list.innerHTML = "";
   for (const [id, name, desc, glyph] of WIDGETS) {
-    const tile = document.createElement("button");
-    tile.type = "button";
-    tile.className = "wtile";
+    const sec = document.createElement("div");
+    sec.className = "wsec";
+    sec.classList.toggle("open", openWidgets.has(id));
+    const head = document.createElement("div");
+    head.className = "wtile";
+    head.setAttribute("role", "button");
+    head.tabIndex = 0;
     const on = !hidden.has(id);
-    tile.classList.toggle("on", on);
-    tile.setAttribute("aria-pressed", String(on));
+    head.classList.toggle("on", on);
     const ico = document.createElement("i");
     ico.className = "fi wtile-ico";
     ico.setAttribute("aria-hidden", "true");
@@ -302,22 +429,35 @@ function renderWidgets() {
     caption.className = "wtile-desc";
     caption.textContent = tr(desc);
     text.append(label, caption);
-    const sw = document.createElement("span");
-    sw.className = "wtile-switch";
-    sw.setAttribute("aria-hidden", "true");
-    tile.append(ico, text, sw);
-    tile.addEventListener("click", () => {
-      const h = new Set(hiddenWidgets());
-      const nowOn = h.has(id); // estava escondido: liga
-      if (nowOn) h.delete(id);
-      else h.add(id);
-      localStorage.setItem(HIDDEN_KEY, JSON.stringify([...h]));
-      tile.classList.toggle("on", nowOn);
-      tile.setAttribute("aria-pressed", String(nowOn));
-      updateWidgetCount();
-      emit("widgets-changed");
+    const show = apSwitch(on, (v) => {
+      head.classList.toggle("on", v);
+      setWidgetShown(id, v);
     });
-    list.appendChild(tile);
+    show.title = tr("Mostrar na barra");
+    show.addEventListener("click", (e) => e.stopPropagation());
+    const chev = document.createElement("i");
+    chev.className = "fi wsec-chev";
+    chev.setAttribute("aria-hidden", "true");
+    chev.innerHTML = "&#xE70D;";
+    head.append(ico, text, show, chev);
+    const toggle = () => {
+      sec.classList.toggle("open");
+      if (sec.classList.contains("open")) openWidgets.add(id);
+      else openWidgets.delete(id);
+      sessionStorage.setItem("openWidgets", JSON.stringify([...openWidgets]));
+    };
+    head.addEventListener("click", toggle);
+    head.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        toggle();
+      }
+    });
+    const body = document.createElement("div");
+    body.className = "wsec-body";
+    for (const r of widgetRows(id, a, off)) body.appendChild(r);
+    sec.append(head, body);
+    list.appendChild(sec);
   }
   updateWidgetCount();
 }
@@ -476,50 +616,6 @@ function apSwitch(on, onChange) {
   return input;
 }
 
-/** Aba Widgets: opcoes visuais de cada widget (ficam na aparencia, no localStorage). */
-function renderWidgetOpts(a) {
-  const clock = $("ap-clock");
-  clock.innerHTML = "";
-  clock.append(
-    apRow("Segundos", "Mostra os segundos na hora.", apSwitch(!!a.clockSeconds, (on) => saveAppearance({ clockSeconds: on || null }, { now: true }))).row,
-    apRow("Dia e data", "Dia da semana e data ao lado da hora.", apSwitch(a.clockDate !== false, (on) => saveAppearance({ clockDate: on ? null : false }, { now: true }))).row,
-    apRow("Clima", "Temperatura e ícone do tempo embaixo da hora.", apSwitch(a.clockWeather !== false, (on) => saveAppearance({ clockWeather: on ? null : false }, { now: true }))).row,
-  );
-
-  const bat = $("ap-bat");
-  bat.innerHTML = "";
-  bat.append(
-    apRow(
-      "Estilo",
-      "Anel com a porcentagem ou só o símbolo pequeno da bateria com a barrinha. A cor fica em Aparência > Cores.",
-      apSeg([["ring", "Anel"], ["icon", "Símbolo"]], a.batStyle || "ring", (v) => saveAppearance({ batStyle: v === "ring" ? null : v }, { now: true })),
-    ).row,
-  );
-
-  const cards = $("ap-cards");
-  cards.innerHTML = "";
-  cards.append(
-    apRow(
-      "Tema dos cards",
-      "Os cards que abrem ao clicar nos widgets e os painéis de Wi-Fi e Bluetooth. Sistema: claro ou escuro conforme o Windows. Vidro fosco: o que está atrás fica borrado.",
-      apSeg(
-        [["system", "Sistema"], ["dark", "Escuro"], ["light", "Claro"], ["glass", "Vidro fosco"]],
-        a.cardTheme || "system",
-        (v) => saveAppearance({ cardTheme: v === "system" ? null : v }, { now: true }),
-      ),
-    ).row,
-  );
-  const how = document.createElement("div");
-  how.className = "row";
-  how.appendChild(
-    labelBlock(
-      "Como abrir",
-      "Clique no widget para abrir o card dele (música, CPU, memória, bateria, relógio, notificações, configurações rápidas). Volume e microfone: clique com o botão direito.",
-    ).label,
-  );
-  cards.appendChild(how);
-}
-
 function apSlider(min, max, value, unit, onChange) {
   const box = document.createElement("div");
   box.className = "ap-slider";
@@ -608,11 +704,8 @@ const COLOR_GROUPS = [
     ],
   ],
   [
-    "Medidores",
+    "Alertas",
     [
-      ["cpuColor", "CPU", "Anel e gráfico de CPU.", "#4fc3f7"],
-      ["ramColor", "Memória", "Anel e gráfico de memória.", "#2f7bff"],
-      ["batColor", "Bateria", "Carga da bateria (abaixo de 15% usa a cor Crítico).", "#7ee2a0"],
       ["warnColor", "Atenção", "Uso alto (CPU acima de 70%, memória acima de 75%).", "#ffb86b"],
       ["badColor", "Crítico", "Uso muito alto e bateria baixa.", "#ff5f6d"],
     ],
@@ -626,7 +719,8 @@ const COLOR_GROUPS = [
     ],
   ],
 ];
-const COLOR_KEYS = COLOR_GROUPS.flatMap(([, items]) => items.map(([k]) => k));
+// Restaurar todas as cores tambem limpa as dos widgets (CPU, memoria, bateria).
+const COLOR_KEYS = [...COLOR_GROUPS.flatMap(([, items]) => items.map(([k]) => k)), "cpuColor", "ramColor", "batColor"];
 
 function renderColors(a) {
   const box = $("ap-colors");
@@ -645,7 +739,7 @@ function renderColors(a) {
       if (a[key]) {
         const reset = document.createElement("button");
         reset.type = "button";
-        reset.className = "icon-btn color-reset";
+        reset.className = "color-reset";
         reset.title = tr("Voltar ao padrão");
         reset.innerHTML = '<i class="fi" aria-hidden="true">&#xE7A7;</i>';
         reset.addEventListener("click", () => saveAppearance({ [key]: null }, { now: true }));
@@ -664,66 +758,6 @@ function renderColors(a) {
     row.appendChild(b);
     box.appendChild(row);
   }
-}
-
-function renderBorders(a) {
-  const box = $("ap-borders");
-  box.innerHTML = "";
-  const off = bordersOff(a);
-  const total = BORDER_ITEMS.length;
-
-  // Todas de uma vez. Algumas ligadas e outras nao: o interruptor fica "pela metade" e
-  // o clique liga todas.
-  const all = document.createElement("input");
-  all.type = "checkbox";
-  all.className = "switch";
-  all.checked = off.size === 0;
-  all.indeterminate = off.size > 0 && off.size < total;
-  all.classList.toggle("partial", all.indeterminate);
-  all.addEventListener("change", () => saveBorders(new Set(all.checked ? [] : BORDER_ITEMS.map(([id]) => id))));
-  const info = tr("Linha em volta dos apps e widgets e o círculo atrás dos ícones. Desligado: fica só o símbolo. {on} de {total} com borda.", { on: total - off.size, total });
-  box.appendChild(apRow("Todas as bordas", info, all).row);
-
-  // Fundo dos icones (circulo/capsula atras do microfone, som, Wi-Fi...), separado da borda:
-  // desligado, some o fundo e a pilula em volta continua.
-  const bg = document.createElement("input");
-  bg.type = "checkbox";
-  bg.className = "switch";
-  bg.checked = a.iconBg !== false;
-  bg.addEventListener("change", () => saveAppearance({ iconBg: bg.checked ? null : false }, { now: true }));
-  box.appendChild(apRow("Fundo dos ícones", "Círculo atrás do microfone, som, Wi-Fi, Bluetooth e outros. Desligado: fica só o símbolo.", bg).row);
-
-  // Uma por item: clique liga/desliga a borda so dele.
-  const grid = document.createElement("div");
-  grid.className = "bgrid";
-  for (const [id, name, desc, glyph] of BORDER_ITEMS) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "bchip";
-    const on = !off.has(id);
-    b.classList.toggle("on", on);
-    b.setAttribute("aria-pressed", String(on));
-    b.title = tr(desc);
-    const ico = document.createElement("i");
-    ico.className = "fi bchip-ico";
-    ico.setAttribute("aria-hidden", "true");
-    ico.textContent = glyph;
-    const text = document.createElement("span");
-    text.className = "bchip-name";
-    text.textContent = tr(name);
-    const sw = document.createElement("span");
-    sw.className = "bchip-switch";
-    sw.setAttribute("aria-hidden", "true");
-    b.append(ico, text, sw);
-    b.addEventListener("click", () => {
-      const next = bordersOff(appearance());
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      saveBorders(next);
-    });
-    grid.appendChild(b);
-  }
-  box.appendChild(grid);
 }
 
 /** Logo enviada: cabe inteira num quadrado de 128 px (sem cortar, fundo transparente). */
@@ -913,9 +947,8 @@ function renderAppearance() {
   if (!a.pillStyle || a.pillStyle === "solid") {
     st.append(apRow("Cor dos widgets", "Cor de fundo dos cartões dos widgets e apps.", apColor(a.pillColor || "#161617", (v, done) => saveAppearance({ pillColor: v }, { now: done, live: !done }))).row);
   }
-  renderBorders(a);
   renderColors(a);
-  renderWidgetOpts(a);
+  renderWidgets();
 
   // Fundo da barra
   const bgEl = $("ap-bg");

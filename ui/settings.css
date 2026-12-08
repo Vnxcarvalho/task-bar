@@ -1094,3 +1094,62 @@ h2 {
   width: 28px;
   height: 28px;
 }
+
+/* Botao de voltar a cor ao padrao: so o icone, fundo leve ao passar o mouse. */
+.color-reset {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.color-reset:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text);
+}
+
+/* Aba Widgets: uma secao por widget, com as opcoes dele ao abrir. */
+.wsec + .wsec {
+  border-top: 1px solid var(--line);
+}
+
+.wsec-chev {
+  flex: none;
+  width: 18px;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+  transition: transform 0.15s;
+}
+
+.wsec.open .wsec-chev {
+  transform: rotate(180deg);
+}
+
+.wsec-body {
+  display: none;
+  padding: 0 14px 6px 60px;
+}
+
+.wsec.open .wsec-body {
+  display: block;
+}
+
+.wsec.open > .wtile {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.wsec-body .row {
+  padding: 6px 0;
+  min-height: 42px;
+}
+
+.wsec-body .row.col {
+  padding: 10px 0;
+}
