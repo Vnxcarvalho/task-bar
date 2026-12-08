@@ -1731,3 +1731,9 @@ html.no-anim *::after {
 .c-event-join:hover {
   filter: brightness(1.1);
 }
+
+/* Botoes de texto no cabecalho: sempre numa linha so. */
+.c-head-btn {
+  white-space: nowrap;
+  flex: none;
+}

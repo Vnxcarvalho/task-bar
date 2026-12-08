@@ -258,6 +258,7 @@ const EN = {
   "Data, hora e clima": "Date, time and weather",
   "Mostrar a área de trabalho (minimiza tudo)": "Show the desktop (minimizes everything)",
   "Canto invisível": "Invisible corner",
+  "Limpar": "Clear",
   "Notificações ({n})": "Notifications ({n})",
   "Configurações de som": "Sound settings",
   "Sem saída de som": "No sound output",

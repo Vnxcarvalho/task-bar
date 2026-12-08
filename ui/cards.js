@@ -892,7 +892,8 @@ const notifCard = {
   title: "Notificações",
   mount(body, foot) {
     this.body = body;
-    this.clear = el("button", "c-head-btn", esc(tr("Limpar tudo")));
+    this.clear = el("button", "c-head-btn", esc(tr("Limpar")));
+    this.clear.title = tr("Limpar tudo");
     this.clear.hidden = true;
     this.clear.addEventListener("click", async () => {
       await invoke("notif_clear").catch(() => {});
