@@ -32,7 +32,7 @@ body {
   overflow: hidden;
   user-select: none;
   cursor: default;
-  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-family: var(--font, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif);
   font-size: 12.5px;
   color: var(--text);
 }

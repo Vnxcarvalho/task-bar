@@ -529,6 +529,78 @@ function saveBorders(off) {
   saveAppearance({ borders: null, noBorder: off.size ? [...off] : null }, { now: true });
 }
 
+// Cores de cada parte (por cima do tema; escolher um tema as limpa). [chave, nome, legenda, padrao]
+const COLOR_GROUPS = [
+  [
+    "Barra",
+    [
+      ["textColor", "Texto", "Nomes, porcentagens, relógio e data.", "#f4f4f6"],
+      ["iconColor", "Ícones", "Ícones dos botões: som, microfone, Wi-Fi, notificações...", "#f4f4f6"],
+      ["btnColor", "Botões", "Círculos e cápsulas atrás dos ícones.", "#242426"],
+      ["borderColor", "Bordas", "Contorno dos widgets e dos apps (se as bordas estiverem ligadas).", "#2a2a2b"],
+      ["trackColor", "Trilhos", "Fundo dos anéis de CPU, RAM e bateria e das barras.", "#2a2a2d"],
+      ["dotColor", "Indicador de app aberto", "Ponto e barrinha embaixo dos apps. Padrão: a cor de destaque.", null],
+    ],
+  ],
+  [
+    "Medidores",
+    [
+      ["cpuColor", "CPU", "Anel e gráfico de CPU.", "#4fc3f7"],
+      ["ramColor", "Memória", "Anel e gráfico de memória.", "#2f7bff"],
+      ["batColor", "Bateria", "Carga da bateria (abaixo de 15% usa a cor Crítico).", "#7ee2a0"],
+      ["warnColor", "Atenção", "Uso alto (CPU acima de 70%, memória acima de 75%).", "#ffb86b"],
+      ["badColor", "Crítico", "Uso muito alto e bateria baixa.", "#ff5f6d"],
+    ],
+  ],
+  [
+    "Cards",
+    [
+      ["cardBg", "Fundo", "Fundo dos cards e dos painéis de Wi-Fi e Bluetooth.", "#1b1b1d"],
+      ["cardText", "Texto", "Textos dos cards.", "#f4f4f6"],
+      ["cardRow", "Linhas e botões", "Itens das listas, botões e blocos dentro dos cards.", "#2a2a2d"],
+    ],
+  ],
+];
+const COLOR_KEYS = COLOR_GROUPS.flatMap(([, items]) => items.map(([k]) => k));
+
+function renderColors(a) {
+  const box = $("ap-colors");
+  if (!box) return;
+  box.innerHTML = "";
+  for (const [group, items] of COLOR_GROUPS) {
+    const h = document.createElement("div");
+    h.className = "color-group";
+    h.textContent = tr(group);
+    box.appendChild(h);
+    for (const [key, name, desc, def] of items) {
+      const value = a[key] || def || a.accent || "#ff2d55";
+      const ctrl = document.createElement("div");
+      ctrl.className = "color-ctrl";
+      ctrl.appendChild(apColor(value, (v, done) => saveAppearance({ [key]: v }, { now: done, live: !done })));
+      if (a[key]) {
+        const reset = document.createElement("button");
+        reset.type = "button";
+        reset.className = "icon-btn color-reset";
+        reset.title = tr("Voltar ao padrão");
+        reset.innerHTML = '<i class="fi" aria-hidden="true">&#xE7A7;</i>';
+        reset.addEventListener("click", () => saveAppearance({ [key]: null }, { now: true }));
+        ctrl.appendChild(reset);
+      }
+      box.appendChild(apRow(name, desc, ctrl).row);
+    }
+  }
+  if (COLOR_KEYS.some((k) => a[k])) {
+    const row = document.createElement("div");
+    row.className = "row";
+    const b = document.createElement("button");
+    b.className = "btn";
+    b.textContent = tr("Restaurar todas as cores");
+    b.addEventListener("click", () => saveAppearance(Object.fromEntries(COLOR_KEYS.map((k) => [k, null])), { now: true }));
+    row.appendChild(b);
+    box.appendChild(row);
+  }
+}
+
 function renderBorders(a) {
   const box = $("ap-borders");
   box.innerHTML = "";
@@ -618,7 +690,7 @@ function renderAppearance() {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "theme";
-    const own = ["imageBlur", "imageDim", "noBorder", "borders", "logo", "logoStyle", "iconBg", "cardTheme", "batStyle", "batColor"]; // nao fazem parte do tema
+    const own = ["imageBlur", "imageDim", "noBorder", "borders", "logo", "logoStyle", "iconBg", "cardTheme", "batStyle", "font"]; // nao fazem parte do tema
     const same = JSON.stringify(t.a) === JSON.stringify(Object.fromEntries(Object.entries(a).filter(([k]) => !own.includes(k))));
     b.classList.toggle("active", same);
     const [bg, pill, acc] = t.preview;
@@ -782,11 +854,23 @@ function renderAppearance() {
       ),
     ).row,
   );
-  st.append(apRow("Cor da bateria", "Cor da carga no anel ou na barrinha (abaixo de 15%, fica vermelha).", apColor(a.batColor || "#7ee2a0", (v, done) => saveAppearance({ batColor: v }, { now: done, live: !done }))).row);
+  // Fonte da barra e dos cards (as que vem com o Windows).
+  st.append(
+    apRow(
+      "Fonte",
+      "Letra da barra e dos cards.",
+      apSeg(
+        [["default", "Padrão"], ["segoe", "Segoe UI"], ["bahnschrift", "Bahnschrift"], ["cascadia", "Cascadia"], ["georgia", "Georgia"], ["comic", "Comic"]],
+        a.font || "default",
+        (v) => saveAppearance({ font: v === "default" ? null : v }, { now: true }),
+      ),
+    ).row,
+  );
   if (!a.pillStyle || a.pillStyle === "solid") {
     st.append(apRow("Cor dos widgets", "Cor de fundo dos cartões dos widgets e apps.", apColor(a.pillColor || "#161617", (v, done) => saveAppearance({ pillColor: v }, { now: done, live: !done }))).row);
   }
   renderBorders(a);
+  renderColors(a);
 
   // Fundo da barra
   const bgEl = $("ap-bg");

@@ -66,14 +66,44 @@ function applyAccent() {
     const root = document.documentElement.style;
     if (a.accent) root.setProperty("--accent", a.accent);
     else root.removeProperty("--accent");
-    if (a.batColor) root.setProperty("--bat", a.batColor);
-    else root.removeProperty("--bat");
     // Texto/icone em cima da cor de destaque: escuro se ela for clara (branco, amarelo).
     root.setProperty("--on-accent", isLight(a.accent) ? "#111113" : "#fff");
     document.documentElement.classList.toggle("accent-light", isLight(a.accent));
     cardTheme = a.cardTheme || "system";
+    cardColors = a;
   } catch {}
   applyTheme();
+}
+
+/** Cores dos cards (Aparencia > Cores), por cima do tema. No vidro fosco o fundo fica
+ *  translucido. */
+let cardColors = {};
+const CARD_FONTS = {
+  segoe: '"Segoe UI", system-ui, sans-serif',
+  bahnschrift: 'Bahnschrift, "Segoe UI", sans-serif',
+  cascadia: '"Cascadia Code", Consolas, monospace',
+  georgia: 'Georgia, "Times New Roman", serif',
+  comic: '"Comic Sans MS", "Segoe Print", cursive',
+};
+function applyCardColors(glass) {
+  const a = cardColors || {};
+  const root = document.documentElement.style;
+  const set = (k, v) => (v ? root.setProperty(k, v) : root.removeProperty(k));
+  const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
+  set("--bg", a.cardBg ? (glass ? mix(a.cardBg, 55) : a.cardBg) : null);
+  set("--text", a.cardText || null);
+  set("--text-2", a.cardText ? mix(a.cardText, 78) : null);
+  set("--muted", a.cardText ? mix(a.cardText, 55) : null);
+  set("--faint", a.cardText ? mix(a.cardText, 28) : null);
+  // Linhas, botoes e chips: a mesma cor em tons diferentes.
+  const r = a.cardRow;
+  set("--row", r || null);
+  set("--chip", r || null);
+  set("--row-hover", r ? `color-mix(in srgb, ${r} 82%, #fff)` : null);
+  set("--ctrl", r ? `color-mix(in srgb, ${r} 80%, #fff)` : null);
+  set("--ctrl-hover", r ? `color-mix(in srgb, ${r} 70%, #fff)` : null);
+  for (const [k, v] of [["--bat", a.batColor], ["--cpu", a.cpuColor], ["--ram", a.ramColor], ["--warn", a.warnColor], ["--bad", a.badColor]]) set(k, v || null);
+  set("--font", CARD_FONTS[a.font] || null);
 }
 
 // Tema dos paineis: Sistema (segue o Windows), Escuro, Claro ou Vidro fosco.
@@ -89,6 +119,7 @@ function applyTheme() {
   // Card de musica aberto: refaz as cores da capa no tema novo.
   if (kind === "media" && mediaCard.lastArt) tintFromArt(mediaCard.lastArt);
   const glass = t === "glass";
+  applyCardColors(glass);
   if (glass !== glassOn) {
     glassOn = glass;
     invoke("set_bar_effect", { frosted: glass }).catch(() => {});

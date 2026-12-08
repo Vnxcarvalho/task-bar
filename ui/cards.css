@@ -230,8 +230,21 @@
   stroke: var(--track);
 }
 
+/* Cor do medidor (Aparencia > Cores): a mesma da barra para CPU, memoria e bateria. */
+.panel[data-kind="cpu"] {
+  --metric: var(--cpu, #4fc3f7);
+}
+
+.panel[data-kind="ram"] {
+  --metric: var(--ram, #2f7bff);
+}
+
+.panel[data-kind="battery"] {
+  --metric: var(--bat, #7ee2a0);
+}
+
 .c-ring .fg {
-  stroke: var(--accent);
+  stroke: var(--metric, var(--accent));
   stroke-linecap: round;
   transition: stroke-dasharray 0.5s ease;
 }
@@ -718,13 +731,13 @@
 
 .c-spark .line {
   fill: none;
-  stroke: var(--accent);
+  stroke: var(--metric, var(--accent));
   stroke-width: 1.6;
   vector-effect: non-scaling-stroke;
 }
 
 .c-spark .area {
-  fill: color-mix(in srgb, var(--accent) 22%, transparent);
+  fill: color-mix(in srgb, var(--metric, var(--accent)) 22%, transparent);
 }
 
 /* ----- Configuracoes rapidas ----- */

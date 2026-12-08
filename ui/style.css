@@ -573,7 +573,7 @@ svg .fill {
   width: 4px;
   height: 4px;
   border-radius: 999px;
-  background: var(--accent);
+  background: var(--dot, var(--accent));
   transform: translateX(-50%) scale(0);
   transition: all 0.15s ease;
 }
@@ -919,7 +919,9 @@ body.bat-icon .bat-shape {
 .chevron {
   width: 48px;
   justify-content: center;
-  color: var(--dim);
+  /* Mesma cor de icone dos outros botoes (antes mais apagado). */
+  color: var(--icon, rgba(255, 255, 255, 0.9));
+  cursor: pointer;
   transition: background 0.12s ease;
 }
 
@@ -1367,10 +1369,20 @@ body.bat-icon .bat-shape {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
-/* Widget com o card aberto (ui/cards.js): contorno na cor de destaque. */
-#bar .pill.card-open,
+/* Widget com o card aberto (ui/cards.js): a propria borda na cor de destaque; sem borda
+   (Aparencia > Bordas) so um fundo leve, sem contorno nenhum. */
+#bar .pill.card-open {
+  border-color: var(--accent);
+}
+
+#bar .pill.no-border.card-open,
+.pills-flat #bar .pill.card-open {
+  border-color: transparent;
+  background: rgba(255, 255, 255, 0.08);
+}
+
 #bar .round.card-open {
-  box-shadow: inset 0 0 0 1.5px var(--accent);
+  background: var(--btn-hover);
 }
 
 /* Bolinha no sino: ha notificacoes na central. */

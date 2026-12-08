@@ -186,6 +186,15 @@ function shade(hex, amt) {
   return `#${c.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
 }
 
+/** Fontes (Aparencia > Estilo > Fonte); as que vem com o Windows 10/11. */
+const FONTS = {
+  segoe: '"Segoe UI", system-ui, sans-serif',
+  bahnschrift: 'Bahnschrift, "Segoe UI", sans-serif',
+  cascadia: '"Cascadia Code", Consolas, monospace',
+  georgia: 'Georgia, "Times New Roman", serif',
+  comic: '"Comic Sans MS", "Segoe Print", cursive',
+};
+
 let barFrosted = false; // efeito acrilico ligado nesta janela
 
 function applyAppearance() {
@@ -203,6 +212,23 @@ function applyAppearance() {
   set("--pill-bg", a.pillColor || null);
   set("--btn-bg", a.pillColor ? shade(a.pillColor, 14) : null);
   set("--btn-hover", a.pillColor ? shade(a.pillColor, 26) : null);
+  // Cores personalizadas (Aparencia > Cores): cada uma por cima do tema.
+  if (a.btnColor) {
+    set("--btn-bg", a.btnColor);
+    set("--btn-hover", shade(a.btnColor, 12));
+  }
+  set("--text", a.textColor || null);
+  set("--muted", a.textColor ? `color-mix(in srgb, ${a.textColor} 50%, transparent)` : null);
+  set("--dim", a.textColor ? `color-mix(in srgb, ${a.textColor} 72%, transparent)` : null);
+  set("--icon", a.iconColor || null);
+  set("--pill-border", a.borderColor || null);
+  set("--track", a.trackColor || null);
+  set("--dot", a.dotColor || null);
+  set("--cpu", a.cpuColor || null);
+  set("--ram", a.ramColor || null);
+  set("--warn", a.warnColor || null);
+  set("--bad", a.badColor || null);
+  set("--font", FONTS[a.font] || null);
 
   const b = document.body.classList;
   for (const st of ["outline", "flat", "glass"]) b.toggle(`pills-${st}`, a.pillStyle === st);
