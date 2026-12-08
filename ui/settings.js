@@ -38,6 +38,7 @@ const SECTIONS = {
     { type: "toggle", key: "magnification", label: "Ampliação", info: "Os ícones perto do cursor crescem, como no Dock do macOS." },
   ],
   "sec-comportamento": [
+    { type: "seg", key: "language", label: "Idioma", options: [["pt", "Português"], ["en", "English"]], info: "Idioma do taskdock: barra, menus e configurações." },
     { type: "seg", key: "clock_24h", label: "Relógio", options: [[true, "24h"], [false, "12h"]], info: "Formato da hora na barra." },
     { type: "toggle", key: "launch_at_startup", label: "Abrir com o Windows", info: "Abre o taskdock automaticamente quando você entra no Windows." },
     { type: "button", label: "Ordem dos itens", text: "Restaurar", info: "Volta widgets e apps para a posição original.", action: resetLayout },
@@ -57,26 +58,33 @@ const SECTIONS = {
 
 const updaters = []; // funcoes que atualizam os controles quando `cfg` muda
 
-function info(text) {
-  const i = document.createElement("span");
-  i.className = "info";
-  i.textContent = "i";
-  i.title = text;
-  return i;
+/** Coluna de texto da linha: titulo (com um valor ao lado, opcional) e legenda embaixo. */
+function labelBlock(text, sub) {
+  const label = document.createElement("span");
+  label.className = "label";
+  const title = document.createElement("span");
+  title.className = "title";
+  title.textContent = tr(text);
+  label.appendChild(title);
+  if (sub) {
+    const s = document.createElement("span");
+    s.className = "sub";
+    s.textContent = tr(sub);
+    label.appendChild(s);
+  }
+  return { label, title };
 }
 
 function rowFor(item) {
   const row = document.createElement("div");
   row.className = "row";
-  const label = document.createElement("span");
-  label.className = "label";
-  label.textContent = item.label;
-  row.append(label, info(item.info));
+  const { label, title } = labelBlock(item.label, item.info);
+  row.append(label);
 
   if (item.type === "slider") {
     const value = document.createElement("span");
     value.className = "value";
-    label.appendChild(value);
+    title.appendChild(value);
     const input = document.createElement("input");
     input.type = "range";
     input.className = "slider";
@@ -112,7 +120,7 @@ function rowFor(item) {
     seg.className = "seg";
     const buttons = item.options.map(([v, text]) => {
       const b = document.createElement("button");
-      b.textContent = text;
+      b.textContent = tr(text);
       b.addEventListener("click", () => save(item.key, v));
       seg.appendChild(b);
       return [v, b];
@@ -125,7 +133,7 @@ function rowFor(item) {
   } else if (item.type === "button") {
     const b = document.createElement("button");
     b.className = "btn";
-    b.textContent = item.text;
+    b.textContent = tr(item.text);
     b.addEventListener("click", () => item.action(b));
     row.appendChild(b);
   } else if (item.type === "monitors") {
@@ -140,7 +148,7 @@ function rowFor(item) {
       for (const m of mons) {
         const b = document.createElement("button");
         b.textContent = m.index;
-        b.title = `${m.name || "Monitor"} — ${m.width}×${m.height}${m.primary ? " (principal)" : ""}`;
+        b.title = `${m.name || tr("Monitor")} — ${m.width}×${m.height}${m.primary ? tr(" (principal)") : ""}`;
         b.classList.toggle("active", !cfg.all_displays && m.index === current);
         // O principal fica salvo como 0 ("sempre o principal").
         b.addEventListener("click", () => save("display_choice", m.primary ? 0 : m.index));
@@ -149,8 +157,8 @@ function rowFor(item) {
       // Uma barra em cada monitor.
       if (mons.length > 1 || cfg.all_displays) {
         const all = document.createElement("button");
-        all.textContent = "Todos";
-        all.title = "Mostra a barra em todos os monitores";
+        all.textContent = tr("Todos");
+        all.title = tr("Mostra a barra em todos os monitores");
         all.classList.toggle("active", !!cfg.all_displays);
         all.addEventListener("click", () => save("display_choice", "all"));
         dots.appendChild(all);
@@ -184,8 +192,8 @@ async function save(key, value) {
 
 async function resetLayout(btn) {
   await emit("reset-layout");
-  btn.textContent = "Restaurado";
-  setTimeout(() => (btn.textContent = "Restaurar"), 1500);
+  btn.textContent = tr("Restaurado");
+  setTimeout(() => (btn.textContent = tr("Restaurar")), 1500);
 }
 
 // ---------------------------------------------------------------------------
@@ -205,13 +213,13 @@ $("btn-coords").addEventListener("click", async () => {
   const lon = parseCoord($("lon").value, 180);
   status.classList.remove("error");
   if (Number.isNaN(lat) || Number.isNaN(lon) || (lat == null) !== (lon == null)) {
-    status.textContent = "Informe latitude (-90 a 90) e longitude (-180 a 180), ou deixe as duas em branco.";
+    status.textContent = tr("Informe latitude (-90 a 90) e longitude (-180 a 180), ou deixe as duas em branco.");
     status.classList.add("error");
     return;
   }
   try {
     cfg = await invoke("set_setting", { key: "location", value: { latitude: lat, longitude: lon } });
-    status.textContent = lat == null ? "Usando a localização do Windows." : "Salvo.";
+    status.textContent = tr(lat == null ? "Usando a localização do Windows." : "Salvo.");
   } catch (err) {
     status.textContent = String(err);
     status.classList.add("error");
@@ -275,10 +283,10 @@ function renderWidgets() {
     text.className = "wtile-text";
     const label = document.createElement("span");
     label.className = "wtile-name";
-    label.textContent = name;
+    label.textContent = tr(name);
     const caption = document.createElement("span");
     caption.className = "wtile-desc";
-    caption.textContent = desc;
+    caption.textContent = tr(desc);
     text.append(label, caption);
     const sw = document.createElement("span");
     sw.className = "wtile-switch";
@@ -303,7 +311,7 @@ function renderWidgets() {
 function updateWidgetCount() {
   const hidden = new Set(hiddenWidgets());
   const on = WIDGETS.filter(([id]) => !hidden.has(id)).length;
-  $("widget-count").textContent = `${on} de ${WIDGETS.length} na barra`;
+  $("widget-count").textContent = tr("{on} de {total} na barra", { on, total: WIDGETS.length });
   $("widgets-all").hidden = on === WIDGETS.length;
 }
 
@@ -364,12 +372,14 @@ function appearance() {
 }
 
 let apTimer = null;
-function saveAppearance(next, { replace = false, now = false } = {}) {
+// `live`: o usuario ainda esta arrastando (slider/cor). Nao redesenha a aba, senao o
+// controle que esta sendo arrastado e recriado e o arraste para no meio.
+function saveAppearance(next, { replace = false, now = false, live = false } = {}) {
   const a = replace ? next : { ...appearance(), ...next };
   for (const k of Object.keys(a)) if (a[k] == null) delete a[k];
   localStorage.setItem(APPEARANCE_KEY, JSON.stringify(a));
   applyOwnAccent();
-  renderAppearance();
+  if (!live) renderAppearance();
   // Arrastando um slider: manda com um pequeno intervalo.
   clearTimeout(apTimer);
   if (now) emit("appearance-changed");
@@ -386,11 +396,8 @@ function applyOwnAccent() {
 function apRow(label, infoText, control) {
   const row = document.createElement("div");
   row.className = "row";
-  const l = document.createElement("span");
-  l.className = "label";
-  l.textContent = label;
+  const { label: l } = labelBlock(label, infoText);
   row.append(l);
-  if (infoText) row.append(info(infoText));
   if (control) row.append(control);
   return { row, label: l };
 }
@@ -400,7 +407,7 @@ function apSeg(options, value, onPick) {
   seg.className = "seg";
   for (const [v, text] of options) {
     const b = document.createElement("button");
-    b.textContent = text;
+    b.textContent = tr(text);
     b.classList.toggle("active", v === value);
     b.addEventListener("click", () => onPick(v));
     seg.appendChild(b);
@@ -448,8 +455,10 @@ function apSlider(min, max, value, unit, onChange) {
   paint(value);
   input.addEventListener("input", () => {
     paint(Number(input.value));
-    onChange(Number(input.value));
+    onChange(Number(input.value), false);
   });
+  // Soltou: agora sim pode redesenhar a aba.
+  input.addEventListener("change", () => onChange(Number(input.value), true));
   box.append(v, input);
   return box;
 }
@@ -492,18 +501,26 @@ function renderAppearance() {
     const [bg, pill, acc] = t.preview;
     const prev = document.createElement("span");
     prev.className = "theme-prev";
-    prev.style.background = t.a.bgType === "gradient" ? `linear-gradient(90deg, ${t.a.bgColor}, ${t.a.bgColor2})` : bg;
-    for (let i = 0; i < 3; i++) {
+    const dock = document.createElement("span");
+    dock.className = "theme-dock";
+    const kind = t.a.bgType || "solid";
+    if (kind === "gradient") dock.style.background = `linear-gradient(90deg, ${t.a.bgColor}, ${t.a.bgColor2})`;
+    else if (kind === "frosted") dock.classList.add("frosted");
+    else if (kind === "transparent") dock.classList.add("clear");
+    else dock.style.background = bg;
+    // Apps de exemplo; o ultimo leva a cor de destaque do tema.
+    for (const c of ["#0a84ff", "#30d158", "#ff9f0a", "#ff453a", acc]) {
       const p = document.createElement("span");
-      p.className = "theme-pill";
-      p.style.background = t.a.pillStyle === "glass" ? "rgba(255,255,255,0.14)" : pill;
-      if (t.a.pillStyle === "flat") p.style.background = "transparent";
-      if (i === 2) p.style.boxShadow = `inset 0 0 0 2px ${acc}`;
-      prev.appendChild(p);
+      p.className = "theme-app";
+      p.style.background = c;
+      if (t.a.pillStyle === "glass") p.style.boxShadow = "0 0 0 1.5px rgba(255,255,255,0.35)";
+      else if (t.a.pillStyle !== "flat") p.style.boxShadow = `0 0 0 1.5px ${pill}`;
+      dock.appendChild(p);
     }
+    prev.appendChild(dock);
     const name = document.createElement("span");
     name.className = "theme-name";
-    name.textContent = t.name;
+    name.textContent = tr(t.name);
     b.append(prev, name);
     b.addEventListener("click", () => {
       // Mantem a imagem de fundo guardada (so troca o tipo de fundo).
@@ -520,7 +537,7 @@ function renderAppearance() {
     const b = document.createElement("button");
     b.type = "button";
     b.className = `swatch ${extraClass || ""}`;
-    b.title = title;
+    b.title = tr(title);
     b.style.background = color;
     b.classList.toggle("active", acc.toLowerCase() === color.toLowerCase());
     b.addEventListener("click", () => saveAppearance({ accent: color === "#ff2d55" ? null : color }, { now: true }));
@@ -528,9 +545,9 @@ function renderAppearance() {
   };
   for (const [c, n] of ACCENTS) sw.appendChild(swatch(c, n));
   if (winAccent) sw.appendChild(swatch(winAccent, "Cor do Windows", "win"));
-  const custom = apColor(acc, (v, done) => saveAppearance({ accent: v }, { now: done }));
+  const custom = apColor(acc, (v, done) => saveAppearance({ accent: v }, { now: done, live: !done }));
   custom.classList.add("custom");
-  custom.title = "Outra cor";
+  custom.title = tr("Outra cor");
   sw.appendChild(custom);
 
   // Estilo das pilulas
@@ -548,7 +565,7 @@ function renderAppearance() {
     ).row,
   );
   if (!a.pillStyle || a.pillStyle === "solid") {
-    st.append(apRow("Cor dos widgets", "Cor de fundo dos cartões dos widgets e apps.", apColor(a.pillColor || "#161617", (v, done) => saveAppearance({ pillColor: v }, { now: done }))).row);
+    st.append(apRow("Cor dos widgets", "Cor de fundo dos cartões dos widgets e apps.", apColor(a.pillColor || "#161617", (v, done) => saveAppearance({ pillColor: v }, { now: done, live: !done }))).row);
   }
   const borders = document.createElement("input");
   borders.type = "checkbox";
@@ -573,10 +590,10 @@ function renderAppearance() {
     ).row,
   );
   if (type === "solid" || type === "gradient") {
-    bgEl.append(apRow(type === "gradient" ? "Cor inicial" : "Cor", null, apColor(a.bgColor || "#0b0b0c", (v, done) => saveAppearance({ bgColor: v }, { now: done }))).row);
+    bgEl.append(apRow(type === "gradient" ? "Cor inicial" : "Cor", null, apColor(a.bgColor || "#0b0b0c", (v, done) => saveAppearance({ bgColor: v }, { now: done, live: !done }))).row);
   }
   if (type === "gradient") {
-    bgEl.append(apRow("Cor final", null, apColor(a.bgColor2 || "#1b2a4a", (v, done) => saveAppearance({ bgColor2: v }, { now: done }))).row);
+    bgEl.append(apRow("Cor final", null, apColor(a.bgColor2 || "#1b2a4a", (v, done) => saveAppearance({ bgColor2: v }, { now: done, live: !done }))).row);
     bgEl.append(
       apRow(
         "Direção",
@@ -586,11 +603,11 @@ function renderAppearance() {
     );
   }
   if (type === "solid" || type === "gradient") {
-    bgEl.append(apRow("Opacidade", "Abaixo de 100% a barra fica translúcida e mostra o que está atrás.", apSlider(10, 100, a.bgOpacity ?? 100, "%", (v) => saveAppearance({ bgOpacity: v === 100 ? null : v }))).row);
+    bgEl.append(apRow("Opacidade", "Abaixo de 100% a barra fica translúcida e mostra o que está atrás.", apSlider(10, 100, a.bgOpacity ?? 100, "%", (v, done) => saveAppearance({ bgOpacity: v === 100 ? null : v }, { now: done, live: !done }))).row);
   }
   if (type === "frosted") {
-    bgEl.append(apRow("Cor do vidro", "Cor por cima do vidro fosco.", apColor(a.bgColor || "#0b0b0c", (v, done) => saveAppearance({ bgColor: v }, { now: done }))).row);
-    bgEl.append(apRow("Intensidade da cor", "Quanto da cor aparece por cima do vidro: 0% é só o vidro.", apSlider(0, 90, a.bgOpacity ?? 35, "%", (v) => saveAppearance({ bgOpacity: v }))).row);
+    bgEl.append(apRow("Cor do vidro", "Cor por cima do vidro fosco.", apColor(a.bgColor || "#0b0b0c", (v, done) => saveAppearance({ bgColor: v }, { now: done, live: !done }))).row);
+    bgEl.append(apRow("Intensidade da cor", "Quanto da cor aparece por cima do vidro: 0% é só o vidro.", apSlider(0, 90, a.bgOpacity ?? 35, "%", (v, done) => saveAppearance({ bgOpacity: v }, { now: done, live: !done }))).row);
   }
   if (type === "image") {
     const has = !!localStorage.getItem(APPEARANCE_IMAGE_KEY);
@@ -608,7 +625,7 @@ function renderAppearance() {
     file.hidden = true;
     const choose = document.createElement("button");
     choose.className = "btn";
-    choose.textContent = has ? "Trocar" : "Escolher imagem";
+    choose.textContent = tr(has ? "Trocar" : "Escolher imagem");
     choose.addEventListener("click", () => file.click());
     file.addEventListener("change", async () => {
       const f = file.files?.[0];
@@ -617,14 +634,14 @@ function renderAppearance() {
         localStorage.setItem(APPEARANCE_IMAGE_KEY, await loadImage(f));
         saveAppearance({ bgType: "image" }, { now: true });
       } catch {
-        choose.textContent = "Imagem inválida";
+        choose.textContent = tr("Imagem inválida");
       }
     });
     pick.append(choose, file);
     if (has) {
       const rm = document.createElement("button");
       rm.className = "btn";
-      rm.textContent = "Remover";
+      rm.textContent = tr("Remover");
       rm.addEventListener("click", () => {
         localStorage.removeItem(APPEARANCE_IMAGE_KEY);
         saveAppearance({ bgType: null }, { now: true });
@@ -632,8 +649,8 @@ function renderAppearance() {
       pick.appendChild(rm);
     }
     bgEl.append(apRow("Imagem", "A imagem cobre a barra inteira (corta o que sobrar). Prefira imagens largas.", pick).row);
-    bgEl.append(apRow("Escurecer", "Deixa a imagem mais escura para os widgets ficarem legíveis.", apSlider(0, 80, a.imageDim ?? 30, "%", (v) => saveAppearance({ imageDim: v }))).row);
-    bgEl.append(apRow("Desfoque", "Desfoca a imagem.", apSlider(0, 20, a.imageBlur ?? 0, "px", (v) => saveAppearance({ imageBlur: v }))).row);
+    bgEl.append(apRow("Escurecer", "Deixa a imagem mais escura para os widgets ficarem legíveis.", apSlider(0, 80, a.imageDim ?? 30, "%", (v, done) => saveAppearance({ imageDim: v }, { now: done, live: !done }))).row);
+    bgEl.append(apRow("Desfoque", "Desfoca a imagem.", apSlider(0, 20, a.imageBlur ?? 0, "px", (v, done) => saveAppearance({ imageBlur: v }, { now: done, live: !done }))).row);
   }
 }
 
@@ -652,9 +669,10 @@ applyOwnAccent();
 renderAppearance();
 
 function showTab(name) {
+  sessionStorage.setItem("settingsTab", name);
   for (const t of document.querySelectorAll(".tab")) t.classList.toggle("active", t.dataset.tab === name);
   for (const p of document.querySelectorAll(".page")) p.classList.toggle("active", p.id === `page-${name}`);
-  window.scrollTo(0, 0);
+  document.querySelector(".content").scrollTo(0, 0);
 }
 
 for (const t of document.querySelectorAll(".tab")) {
@@ -666,6 +684,7 @@ async function reload() {
   for (let i = 0; ; i++) {
     try {
       cfg = await invoke("get_settings");
+      syncLang(cfg);
       break;
     } catch (err) {
       if (i >= 100) throw err;
@@ -678,7 +697,7 @@ async function reload() {
 }
 
 listen("settings-section", (e) => {
-  const tab = { widgets: "widgets", aparencia: "aparencia", atualizacoes: "sobre", sobre: "sobre" }[e.payload] || "geral";
+  const tab = { widgets: "widgets", aparencia: "aparencia", atualizacoes: "sobre", sobre: "sobre", geral: "geral" }[e.payload] || "dock";
   showTab(tab);
   reload();
 });
@@ -687,7 +706,7 @@ listen("settings-changed", (e) => {
   refreshControls();
 });
 
-showTab("geral");
+showTab(sessionStorage.getItem("settingsTab") || "dock");
 reload();
 
 // ---------------------------------------------------------------------------
@@ -716,7 +735,7 @@ function showUpdateInfo(u) {
 
 async function loadUpdate() {
   const r = await invoke("get_update");
-  $("upd-current").textContent = `versão ${r.current}`;
+  $("upd-current").textContent = tr("Versão {v}", { v: r.current });
   showUpdateInfo(r.update);
 }
 
@@ -725,13 +744,13 @@ $("btn-check").addEventListener("click", async () => {
   const status = $("upd-status");
   btn.disabled = true;
   status.classList.remove("error");
-  status.textContent = "Procurando...";
+  status.textContent = tr("Procurando...");
   try {
     const u = await invoke("check_update");
     showUpdateInfo(u);
-    status.textContent = u ? "" : "Você já tem a versão mais recente.";
+    status.textContent = u ? "" : tr("Você já tem a versão mais recente.");
   } catch (err) {
-    status.textContent = `Não deu para verificar agora: ${err}`;
+    status.textContent = tr("Não deu para verificar agora: {err}", { err });
     status.classList.add("error");
   }
   btn.disabled = false;
@@ -744,13 +763,13 @@ $("btn-install").addEventListener("click", async () => {
   $("btn-check").disabled = true;
   $("upd-bar").hidden = false;
   status.classList.remove("error");
-  status.textContent = "Baixando...";
+  status.textContent = tr("Baixando...");
   try {
     await invoke("install_update");
     // Em geral o app fecha antes de chegar aqui (o instalador assume).
-    status.textContent = "Instalando... o taskdock vai reabrir sozinho.";
+    status.textContent = tr("Instalando... o taskdock vai reabrir sozinho.");
   } catch (err) {
-    status.textContent = `Falha ao atualizar: ${err}`;
+    status.textContent = tr("Falha ao atualizar: {err}", { err });
     status.classList.add("error");
     btn.disabled = false;
     $("btn-check").disabled = false;
@@ -763,10 +782,10 @@ listen("update-progress", (e) => {
   const mb = (b) => (b / 1048576).toFixed(1);
   if (total) {
     $("upd-fill").style.width = `${Math.min(100, (downloaded / total) * 100)}%`;
-    $("upd-status").textContent = `Baixando... ${mb(downloaded)} de ${mb(total)} MB`;
-    if (downloaded >= total) $("upd-status").textContent = "Instalando... o taskdock vai reabrir sozinho.";
+    $("upd-status").textContent = tr("Baixando... {mb} de {total} MB", { mb: mb(downloaded), total: mb(total) });
+    if (downloaded >= total) $("upd-status").textContent = tr("Instalando... o taskdock vai reabrir sozinho.");
   } else {
-    $("upd-status").textContent = `Baixando... ${mb(downloaded)} MB`;
+    $("upd-status").textContent = tr("Baixando... {mb} MB", { mb: mb(downloaded) });
   }
 });
 

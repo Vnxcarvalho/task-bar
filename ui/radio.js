@@ -66,7 +66,7 @@ function shell(action) {
 function link(glyph, text, action) {
   const b = document.createElement("button");
   b.className = "link";
-  b.innerHTML = `<i class="fi" aria-hidden="true">${glyph}</i>${esc(text)}`;
+  b.innerHTML = `<i class="fi" aria-hidden="true">${glyph}</i>${esc(tr(text))}`;
   b.addEventListener("click", () => shell(action));
   return b;
 }
@@ -74,14 +74,14 @@ function link(glyph, text, action) {
 function notice(glyph, html, buttons = []) {
   const d = document.createElement("div");
   d.className = "notice";
-  d.innerHTML = `<i class="fi" aria-hidden="true">${glyph}</i><span>${html}</span>`;
+  d.innerHTML = `<i class="fi" aria-hidden="true">${glyph}</i><span>${tr(html)}</span>`;
   if (buttons.length) {
     const a = document.createElement("div");
     a.className = "actions";
     for (const [text, action, primary] of buttons) {
       const b = document.createElement("button");
       b.className = primary ? "btn primary" : "btn";
-      b.textContent = text;
+      b.textContent = tr(text);
       b.addEventListener("click", () => shell(action));
       a.appendChild(b);
     }
@@ -123,7 +123,7 @@ function wifiItem(n) {
 
   const row = document.createElement("div");
   row.className = "item-row";
-  const sub = busy === n.ssid ? "Conectando..." : n.connected ? "Conectado" : n.secure ? "Protegida" : "Aberta";
+  const sub = tr(busy === n.ssid ? "Conectando..." : n.connected ? "Conectado" : n.secure ? "Protegida" : "Aberta");
   row.innerHTML =
     `<span class="item-ico"><i class="fi" aria-hidden="true">${WIFI_BARS[Math.max(0, Math.min(4, n.bars))]}</i></span>` +
     `<span class="item-text"><span class="item-name">${esc(n.ssid)}</span><span class="item-sub">${sub}</span></span>` +
@@ -142,7 +142,7 @@ function wifiItem(n) {
       a.className = "actions";
       const b = document.createElement("button");
       b.className = "btn";
-      b.textContent = "Desconectar";
+      b.textContent = tr("Desconectar");
       b.addEventListener("click", async () => {
         busy = n.ssid;
         render();
@@ -159,7 +159,7 @@ function wifiItem(n) {
         pass = document.createElement("input");
         pass.type = "password";
         pass.className = "pass";
-        pass.placeholder = "Senha da rede";
+        pass.placeholder = tr("Senha da rede");
         pass.addEventListener("keydown", (e) => {
           if (e.key === "Enter") connect.click();
         });
@@ -168,7 +168,7 @@ function wifiItem(n) {
       }
       const auto = document.createElement("label");
       auto.className = "check";
-      auto.innerHTML = `<input type="checkbox" checked /> Conectar automaticamente`;
+      auto.innerHTML = `<input type="checkbox" checked /> ${tr("Conectar automaticamente")}`;
       d.appendChild(auto);
       if (errorFor[n.ssid]) {
         const er = document.createElement("span");
@@ -180,7 +180,7 @@ function wifiItem(n) {
       a.className = "actions";
       const connect = document.createElement("button");
       connect.className = "btn primary";
-      connect.textContent = busy === n.ssid ? "Conectando..." : "Conectar";
+      connect.textContent = tr(busy === n.ssid ? "Conectando..." : "Conectar");
       connect.disabled = busy != null;
       connect.addEventListener("click", async () => {
         const password = pass ? pass.value : null;
@@ -238,7 +238,7 @@ function renderWifi(body, foot) {
     if (others.length) {
       const s = document.createElement("div");
       s.className = "section";
-      s.textContent = "Redes disponíveis";
+      s.textContent = tr("Redes disponíveis");
       body.appendChild(s);
       for (const n of others) body.appendChild(wifiItem(n));
     }
@@ -258,10 +258,10 @@ function btItem(d) {
   row.className = "item-row";
   row.innerHTML =
     `<span class="item-ico"><i class="fi" aria-hidden="true">${DEVICE_GLYPH[d.kind] || DEVICE_GLYPH.other}</i></span>` +
-    `<span class="item-text"><span class="item-name">${esc(d.name)}</span><span class="item-sub">${d.connected ? "Conectado" : "Pareado"}</span></span>` +
+    `<span class="item-text"><span class="item-name">${esc(d.name)}</span><span class="item-sub">${tr(d.connected ? "Conectado" : "Pareado")}</span></span>` +
     (d.battery != null ? `<span class="item-bat"><i class="fi" aria-hidden="true"></i>${d.battery}%</span>` : "");
   // Conectar/desconectar aparelhos Bluetooth nao tem API publica no Windows: abre a pagina.
-  row.title = "Gerenciar nas Configurações do Windows";
+  row.title = tr("Gerenciar nas Configurações do Windows");
   row.addEventListener("click", () => shell("bluetooth_menu"));
   item.appendChild(row);
   return item;
@@ -284,7 +284,7 @@ function renderBluetooth(body, foot) {
       if (!list.length) continue;
       const s = document.createElement("div");
       s.className = "section";
-      s.textContent = title;
+      s.textContent = tr(title);
       body.appendChild(s);
       for (const d of list) body.appendChild(btItem(d));
     }

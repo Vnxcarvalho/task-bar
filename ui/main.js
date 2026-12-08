@@ -627,8 +627,8 @@ function renderFocus() {
   const t = tiles.find((x) => x.key === monitorFocusKey);
   const usage = t ? focusUsage[t.key] : null;
   const iconBox = $("focus-icon");
-  $("focus-name").textContent = t ? t.name : "Área de trabalho";
-  $("focus-sub").textContent = usage ? `${fmtBytes(usage.bytes)} · ${Math.round(usage.cpu)}%` : t ? "na tela" : "";
+  $("focus-name").textContent = t ? t.name : tr("Área de trabalho");
+  $("focus-sub").textContent = usage ? `${fmtBytes(usage.bytes)} · ${Math.round(usage.cpu)}%` : t ? tr("na tela") : "";
   // O tooltip vem como "Nome — titulo"; mostra so o titulo.
   let title = "–";
   if (t) {
@@ -638,7 +638,7 @@ function renderFocus() {
   $("focus-title").textContent = title;
   $("focus").title = t
     ? t.tip + (usage ? `
-Memória: ${fmtBytes(usage.bytes)} · CPU: ${usage.cpu.toFixed(1)}%` : "")
+${tr("Memória: {mem} · CPU: {cpu}%", { mem: fmtBytes(usage.bytes), cpu: usage.cpu.toFixed(1) })}` : "")
     : "";
   const pct = usage && totalMem ? Math.min(100, (usage.bytes / totalMem) * 100) : 0;
   $("focus-bar").style.width = `${pct}%`;
@@ -726,7 +726,7 @@ function renderStats(s) {
   setGauge("g-cpu", s.cpu, 70, 90);
   setGauge("g-mem", s.mem, 75, 90);
   $("g-cpu").title = `CPU: ${Math.round(s.cpu)}%`;
-  $("g-mem").title = `Memória: ${s.mem}%${s.total_mem ? ` de ${fmtBytes(s.total_mem)}` : ""}`;
+  $("g-mem").title = s.total_mem ? tr("Memória: {pct}% de {total}", { pct: s.mem, total: fmtBytes(s.total_mem) }) : tr("Memória: {pct}%", { pct: s.mem });
 
   const bat = $("g-bat");
   if (s.battery) {
@@ -735,7 +735,7 @@ function renderStats(s) {
     setGauge("g-bat", p, null, null, `${p}`);
     const fg = bat.querySelector(".ring-fg");
     fg.classList.toggle("bad", !s.battery.charging && p <= 15);
-    bat.title = s.battery.charging ? `Bateria: ${p}% (carregando)` : `Bateria: ${p}%`;
+    bat.title = tr(s.battery.charging ? "Bateria: {p}% (carregando)" : "Bateria: {p}%", { p });
     // Notebook; carregando, o raio (como nos outros aparelhos).
     bat.classList.toggle("charging", !!s.battery.charging);
     bat.querySelector(".gauge-ico").textContent = s.battery.charging ? "\uE945" : "\uE7F8";
@@ -777,13 +777,13 @@ function renderAudio(a) {
   const micMuted = a.mic_muted === true;
   mic.classList.toggle("off", micMuted);
   setIcon(mic, micMuted ? "mic-off" : "mic");
-  mic.title = a.mic_muted == null ? "Sem microfone" : micMuted ? "Microfone mudo (clique para ativar)" : "Microfone ativo (clique para silenciar)";
+  mic.title = tr(a.mic_muted == null ? "Sem microfone" : micMuted ? "Microfone mudo (clique para ativar)" : "Microfone ativo (clique para silenciar)");
 
   const out = $("btn-out");
   const outMuted = a.out_muted === true;
   out.classList.toggle("off", outMuted);
   setIcon(out, outMuted ? "mute" : "volume");
-  out.title = outMuted ? "Som mudo" : `Volume ${a.volume ?? "–"}% (roda do mouse ajusta, clique silencia)`;
+  out.title = outMuted ? tr("Som mudo") : tr("Volume {v}% (roda do mouse ajusta, clique silencia)", { v: a.volume ?? "–" });
 }
 
 function renderMedia(m) {
@@ -791,7 +791,7 @@ function renderMedia(m) {
   const wrap = box.querySelector(".media-title");
   const text = $("media-text");
   box.classList.toggle("idle", !m);
-  const label = m ? (m.artist ? `${m.title} — ${m.artist}` : m.title) : "Nada tocando";
+  const label = m ? (m.artist ? `${m.title} — ${m.artist}` : m.title) : tr("Nada tocando");
   if (text.textContent !== label) {
     text.textContent = label;
     box.title = label;
@@ -837,7 +837,7 @@ let dragging = false;
 function renderBrightness(v) {
   const box = $("bright");
   box.classList.toggle("disabled", v == null);
-  box.title = v == null ? "Este monitor não permite ajustar o brilho (DDC/CI desligado?)" : "";
+  box.title = v == null ? tr("Este monitor não permite ajustar o brilho (DDC/CI desligado?)") : "";
   if (dragging) return;
   $("bright-value").textContent = v == null ? "–" : `${v}%`;
   $("bright-fill").style.width = `${v ?? 0}%`;
@@ -917,11 +917,11 @@ function renderDevices(list) {
     if (!d.charging) {
       fg.style.stroke = pct <= 15 ? "var(--bad)" : pct <= 30 ? "var(--warn)" : "";
     }
-    const amount = d.percent != null ? `${d.percent}%` : `bateria ${LEVEL_TEXT[d.level] || "?"}`;
+    const amount = d.percent != null ? `${d.percent}%` : tr("bateria {level}", { level: LEVEL_TEXT[d.level] ? tr(LEVEL_TEXT[d.level]) : "?" });
     el.title =
       `${d.name}: ${amount}` +
-      (d.charging ? " (carregando)" : "") +
-      (d.stale ? " · em repouso, última leitura conhecida" : "");
+      (d.charging ? tr(" (carregando)") : "") +
+      (d.stale ? tr(" · em repouso, última leitura conhecida") : "");
     box.appendChild(el);
   }
 }
@@ -1082,15 +1082,15 @@ $("clock").addEventListener("click", () => invoke("shell_action", { action: "not
 
 function renderClock() {
   const now = new Date();
-  $("clock-wday").textContent = now.toLocaleDateString([], { weekday: "long" }).toUpperCase();
-  const month = now.toLocaleDateString([], { month: "short" }).replace(".", "");
+  $("clock-wday").textContent = now.toLocaleDateString(LOCALE, { weekday: "long" }).toUpperCase();
+  const month = now.toLocaleDateString(LOCALE, { month: "short" }).replace(".", "");
   $("clock-day").textContent = `${now.getDate()} ${month.charAt(0).toUpperCase()}${month.slice(1)}`;
-  $("clock-time").textContent = now.toLocaleTimeString([], {
+  $("clock-time").textContent = now.toLocaleTimeString(LOCALE, {
     hour: "2-digit",
     minute: "2-digit",
     hour12: !cfg.clock_24h,
   });
-  $("clock").title = now.toLocaleDateString([], { dateStyle: "full" });
+  $("clock").title = now.toLocaleDateString(LOCALE, { dateStyle: "full" });
 }
 
 // ---------------------------------------------------------------------------
@@ -1163,8 +1163,8 @@ const updatePill = $("update-pill");
 function showUpdate(info) {
   if (!info) return;
   updatePill.hidden = false;
-  $("update-text").textContent = `Atualizar para ${info.version}`;
-  updatePill.title = `Versão ${info.version} disponível (você tem a ${info.current})`;
+  $("update-text").textContent = tr("Atualizar para {v}", { v: info.version });
+  updatePill.title = tr("Versão {v} disponível (você tem a {cur})", { v: info.version, cur: info.current });
 }
 
 updatePill.addEventListener("click", () => invoke("open_settings", { section: "atualizacoes" }));
@@ -1206,7 +1206,9 @@ async function start() {
     }
   });
 
-  applySettings(await invokeReady("get_settings"));
+  const initial = await invokeReady("get_settings");
+  syncLang(initial);
+  applySettings(initial);
   setInterval(renderClock, 5000);
   new ResizeObserver(reportHeight).observe(bar);
 

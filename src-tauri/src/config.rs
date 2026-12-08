@@ -50,6 +50,10 @@ fn default_taskbar_mode() -> String {
     "hidden".into()
 }
 
+fn default_language() -> String {
+    "pt".into()
+}
+
 /// Todas as opcoes do app. Campos novos sempre com `#[serde(default)]`, para que um
 /// config.json antigo continue valendo.
 #[derive(Serialize, Deserialize, Clone)]
@@ -115,6 +119,9 @@ pub struct Config {
     pub lock_dock: bool,
 
     // ----- Comportamento -----
+    /// Idioma da interface: "pt" ou "en".
+    #[serde(default = "default_language")]
+    pub language: String,
     /// Esconde a barra enquanto um app esta em tela cheia ("modo jogo").
     #[serde(default = "default_true")]
     pub hide_in_fullscreen: bool,
@@ -177,6 +184,9 @@ impl Config {
         }
         if !matches!(self.taskbar_mode.as_str(), "hidden" | "autohide") {
             self.taskbar_mode = default_taskbar_mode();
+        }
+        if !matches!(self.language.as_str(), "pt" | "en") {
+            self.language = default_language();
         }
     }
 }

@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod config;
+mod i18n;
 mod devices;
 mod net;
 mod extras;
@@ -208,7 +209,7 @@ fn make_tile(
     };
     let tip = match group {
         Some(g) if g.len() == 1 && g[0].title != name => format!("{name} — {}", g[0].title),
-        Some(g) if g.len() > 1 => format!("{name} · {} janelas", g.len()),
+        Some(g) if g.len() > 1 => format!("{name} · {} {}", g.len(), i18n::t("janelas", "windows")),
         _ => name.clone(),
     };
     Tile {
@@ -860,9 +861,9 @@ fn tile_menu(
 
     if tile.running {
         let label = if tile.count > 1 {
-            "Fechar todas as janelas"
+            i18n::t("Fechar todas as janelas", "Close all windows")
         } else {
-            "Fechar janela"
+            i18n::t("Fechar janela", "Close window")
         };
         let item = MenuItem::with_id(&app, format!("close|{key}"), label, true, None::<&str>)
             .map_err(e)?;
@@ -871,9 +872,9 @@ fn tile_menu(
     }
     if tile.exe.is_some() {
         let (id, label) = if tile.pinned {
-            ("unpin", "Desafixar do dock")
+            ("unpin", i18n::t("Desafixar do dock", "Unpin from dock"))
         } else {
-            ("pin", "Fixar no dock")
+            ("pin", i18n::t("Fixar no dock", "Pin to dock"))
         };
         let item = MenuItem::with_id(&app, format!("{id}|{key}"), label, true, None::<&str>)
             .map_err(e)?;
@@ -1048,6 +1049,10 @@ fn set_setting(app: AppHandle, key: String, value: serde_json::Value) -> Result<
     }
     if old.win_hotkeys != new.win_hotkeys {
         hotkeys::set_enabled(new.win_hotkeys);
+    }
+    if old.language != new.language {
+        apply_language(&app, &new.language);
+        let _ = app.emit("language-changed", new.language.clone());
     }
     let display_changed = old.display != new.display || old.all_displays != new.all_displays;
     if display_changed {
@@ -1741,6 +1746,40 @@ fn stop_other_instances() {
 /// Check "Substituir a barra..." da bandeja: guardado para refletir mudancas feitas pelo menu do dock.
 struct TrayCheck(CheckMenuItem<tauri::Wry>);
 
+/// Itens de texto da bandeja: guardados para trocar de idioma sem recriar o menu.
+struct TrayItems {
+    toggle: MenuItem<tauri::Wry>,
+    settings: MenuItem<tauri::Wry>,
+    quit: MenuItem<tauri::Wry>,
+}
+
+fn tray_texts() -> [&'static str; 4] {
+    [
+        i18n::t("Mostrar/ocultar dock", "Show/hide dock"),
+        i18n::t("Configurações", "Settings"),
+        i18n::t("Substituir a barra de tarefas do Windows", "Replace the Windows taskbar"),
+        i18n::t("Sair", "Quit"),
+    ]
+}
+
+/// Troca o idioma do que o backend mostra (bandeja e titulo das configuracoes); as janelas
+/// web recarregam sozinhas ao receber "language-changed".
+fn apply_language(app: &AppHandle, lang: &str) {
+    i18n::set_language(lang);
+    let [toggle, settings, replace, quit] = tray_texts();
+    if let Some(t) = app.try_state::<TrayItems>() {
+        let _ = t.toggle.set_text(toggle);
+        let _ = t.settings.set_text(settings);
+        let _ = t.quit.set_text(quit);
+    }
+    if let Some(t) = app.try_state::<TrayCheck>() {
+        let _ = t.0.set_text(replace);
+    }
+    if let Some(w) = app.get_webview_window("settings") {
+        let _ = w.set_title(i18n::t("Configurações do taskdock", "taskdock Settings"));
+    }
+}
+
 fn main() {
     // Modos sem interface: recuperacao manual e vigia. Rodam antes de iniciar o Tauri.
     let args: Vec<String> = std::env::args().collect();
@@ -1809,6 +1848,10 @@ fn main() {
             let config_dir = config::config_dir();
             let config = config::load(&config_dir);
             let replace = config.replace_taskbar;
+            i18n::set_language(&config.language);
+            if let Some(w) = app.get_webview_window("settings") {
+                let _ = w.set_title(i18n::t("Configurações do taskdock", "taskdock Settings"));
+            }
             taskbar::set_hide_native(config.taskbar_mode == "hidden");
             hotkeys::set_enabled(config.win_hotkeys);
             app.manage(Shared(Mutex::new(Inner {
@@ -1819,17 +1862,18 @@ fn main() {
 
             // Icone na bandeja (so aparece com a barra do Windows visivel; com ela escondida
             // use o clique direito no fundo do dock).
-            let toggle = MenuItem::with_id(app, "toggle|", "Mostrar/ocultar dock", true, None::<&str>)?;
+            let [toggle_text, settings_text, replace_text, quit_text] = tray_texts();
+            let toggle = MenuItem::with_id(app, "toggle|", toggle_text, true, None::<&str>)?;
             let replace_item = CheckMenuItem::with_id(
                 app,
                 "replace|",
-                "Substituir a barra de tarefas do Windows",
+                replace_text,
                 true,
                 replace,
                 None::<&str>,
             )?;
-            let settings = MenuItem::with_id(app, "settings|", "Configurações", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit|", "Sair", true, None::<&str>)?;
+            let settings = MenuItem::with_id(app, "settings|", settings_text, true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit|", quit_text, true, None::<&str>)?;
             let tray_menu = Menu::with_items(app, &[&toggle, &settings, &replace_item, &quit])?;
             let mut tray = TrayIconBuilder::new().tooltip("taskdock").menu(&tray_menu);
             if let Some(icon) = app.default_window_icon() {
@@ -1837,6 +1881,7 @@ fn main() {
             }
             tray.build(app)?;
             app.manage(TrayCheck(replace_item));
+            app.manage(TrayItems { toggle, settings, quit });
 
             // Fim de sessao (logoff/desligar): devolve a barra antes de o Windows nos encerrar.
             if let Some(Ok(hwnd)) = app.get_webview_window("dock").map(|w| w.hwnd()) {

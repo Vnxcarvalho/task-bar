@@ -113,7 +113,7 @@ pub async fn install(app: &AppHandle) -> Result<(), String> {
         .lock()
         .unwrap()
         .clone()
-        .ok_or("nenhuma atualização encontrada")?;
+        .ok_or(crate::i18n::t("nenhuma atualização encontrada", "no update found"))?;
     let mut downloaded = 0u64;
     let handle = app.clone();
     // O download confere a assinatura com a chave publica do app antes de devolver.
@@ -138,7 +138,7 @@ pub async fn install(app: &AppHandle) -> Result<(), String> {
         .arg("--after-update")
         .arg(std::process::id().to_string())
         .spawn()
-        .map_err(|e| format!("não consegui abrir a versão nova: {e}"))?;
+        .map_err(|e| format!("{}: {e}", crate::i18n::t("não consegui abrir a versão nova", "couldn't open the new version")))?;
     app.exit(0); // devolve a barra do Windows (RunEvent::Exit)
     Ok(())
 }
@@ -155,20 +155,22 @@ fn replace_exe(exe: &Path, bytes: &[u8]) -> Result<(), String> {
     let new = sibling(exe, ".new");
     let old = sibling(exe, ".old");
     std::fs::write(&new, bytes).map_err(|e| {
-        format!(
-            "sem permissão para gravar em {} ({e}). Baixe a versão nova no GitHub.",
-            exe.parent().map(|p| p.display().to_string()).unwrap_or_default()
-        )
+        let dir = exe.parent().map(|p| p.display().to_string()).unwrap_or_default();
+        if crate::i18n::is_en() {
+            format!("no permission to write to {dir} ({e}). Download the new version from GitHub.")
+        } else {
+            format!("sem permissão para gravar em {dir} ({e}). Baixe a versão nova no GitHub.")
+        }
     })?;
     let _ = std::fs::remove_file(&old);
     if let Err(e) = std::fs::rename(exe, &old) {
         let _ = std::fs::remove_file(&new);
-        return Err(format!("não consegui trocar o arquivo: {e}"));
+        return Err(format!("{}: {e}", crate::i18n::t("não consegui trocar o arquivo", "couldn't replace the file")));
     }
     if let Err(e) = std::fs::rename(&new, exe) {
         let _ = std::fs::rename(&old, exe); // desfaz
         let _ = std::fs::remove_file(&new);
-        return Err(format!("não consegui trocar o arquivo: {e}"));
+        return Err(format!("{}: {e}", crate::i18n::t("não consegui trocar o arquivo", "couldn't replace the file")));
     }
     Ok(())
 }

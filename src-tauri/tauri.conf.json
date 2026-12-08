@@ -62,14 +62,14 @@
         "label": "settings",
         "title": "Configurações do taskdock",
         "url": "settings.html",
-        "width": 540,
+        "width": 780,
         "height": 720,
         "resizable": true,
         "maximizable": false,
         "center": true,
         "visible": false,
         "skipTaskbar": false,
-        "minWidth": 480,
+        "minWidth": 640,
         "minHeight": 400
       },
       {

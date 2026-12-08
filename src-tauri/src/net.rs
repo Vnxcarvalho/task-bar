@@ -118,12 +118,12 @@ pub fn wifi_state(scan: bool) -> WifiState {
 /// Conecta numa rede. Sem senha usa o perfil salvo no Windows (ou rede aberta); se a rede
 /// pedir senha e nao houver perfil, devolve "need_password". Devolve "ok" ou o motivo.
 pub fn wifi_connect(ssid: &str, password: Option<&str>, auto: bool) -> String {
-    let Some(a) = adapter() else { return "Sem placa de Wi-Fi".into() };
+    let Some(a) = adapter() else { return crate::i18n::t("Sem placa de Wi-Fi", "No Wi-Fi adapter").into() };
     let Some(net) = networks(&a)
         .into_iter()
         .find(|n| n.Ssid().map(|s| s.to_string() == ssid).unwrap_or(false))
     else {
-        return "Rede fora de alcance".into();
+        return crate::i18n::t("Rede fora de alcance", "Network out of range").into();
     };
     let kind = if auto { WiFiReconnectionKind::Automatic } else { WiFiReconnectionKind::Manual };
     let result = match password {
@@ -138,13 +138,13 @@ pub fn wifi_connect(ssid: &str, password: Option<&str>, auto: bool) -> String {
     match result.and_then(|r| r.ConnectionStatus()) {
         Ok(WiFiConnectionStatus::Success) => "ok".into(),
         Ok(WiFiConnectionStatus::InvalidCredential) if password.is_none() => "need_password".into(),
-        Ok(WiFiConnectionStatus::InvalidCredential) => "Senha incorreta".into(),
-        Ok(WiFiConnectionStatus::NetworkNotAvailable) => "Rede fora de alcance".into(),
-        Ok(WiFiConnectionStatus::Timeout) => "A rede não respondeu".into(),
-        Ok(WiFiConnectionStatus::AccessRevoked) => "Acesso ao Wi-Fi negado pelo Windows".into(),
-        Ok(WiFiConnectionStatus::UnsupportedAuthenticationProtocol) => "Tipo de segurança não suportado".into(),
-        Ok(_) => "Não foi possível conectar".into(),
-        Err(e) => format!("Não foi possível conectar ({})", e.message()),
+        Ok(WiFiConnectionStatus::InvalidCredential) => crate::i18n::t("Senha incorreta", "Wrong password").into(),
+        Ok(WiFiConnectionStatus::NetworkNotAvailable) => crate::i18n::t("Rede fora de alcance", "Network out of range").into(),
+        Ok(WiFiConnectionStatus::Timeout) => crate::i18n::t("A rede não respondeu", "The network didn't respond").into(),
+        Ok(WiFiConnectionStatus::AccessRevoked) => crate::i18n::t("Acesso ao Wi-Fi negado pelo Windows", "Windows denied Wi-Fi access").into(),
+        Ok(WiFiConnectionStatus::UnsupportedAuthenticationProtocol) => crate::i18n::t("Tipo de segurança não suportado", "Security type not supported").into(),
+        Ok(_) => crate::i18n::t("Não foi possível conectar", "Couldn't connect").into(),
+        Err(e) => format!("{} ({})", crate::i18n::t("Não foi possível conectar", "Couldn't connect"), e.message()),
     }
 }
 

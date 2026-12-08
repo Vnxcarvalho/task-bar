@@ -21,10 +21,10 @@ listen("preview-data", (e) => {
     head.className = "head";
     const title = document.createElement("span");
     title.className = "title";
-    title.textContent = c.title || "Janela";
+    title.textContent = c.title || tr("Janela");
     const close = document.createElement("button");
     close.className = "close";
-    close.title = "Fechar janela";
+    close.title = tr("Fechar janela");
     close.innerHTML = '<i class="fi" aria-hidden="true">\uE8BB</i>';
     close.addEventListener("click", (ev) => {
       ev.stopPropagation();
@@ -34,7 +34,7 @@ listen("preview-data", (e) => {
 
     const empty = document.createElement("div");
     empty.className = "empty";
-    empty.textContent = "minimizada";
+    empty.textContent = tr("minimizada");
 
     cell.append(head, empty);
     cell.addEventListener("click", () => invoke("preview_activate", { hwnd: c.hwnd }));

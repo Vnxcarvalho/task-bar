@@ -6,96 +6,162 @@
     <link rel="stylesheet" href="settings.css" />
   </head>
   <body>
-    <nav class="tabs">
-      <button class="tab" data-tab="geral"><i class="fi" aria-hidden="true">&#xE713;</i>Geral</button>
-      <button class="tab" data-tab="aparencia"><i class="fi" aria-hidden="true">&#xE790;</i>Aparência</button>
-      <button class="tab" data-tab="widgets"><i class="fi" aria-hidden="true">&#xF0E2;</i>Widgets</button>
-      <button class="tab" data-tab="sobre"><i class="fi" aria-hidden="true">&#xE946;</i>Sobre<span class="tab-dot" id="tab-dot" hidden></span></button>
-    </nav>
+    <aside class="side">
+      <!-- Gradientes dos icones do menu (display:none quebraria os url(#...)). -->
+      <svg class="ico-defs" aria-hidden="true">
+        <defs>
+          <linearGradient id="g-red" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff9a9e" /><stop offset="1" stop-color="#e3203f" /></linearGradient>
+          <linearGradient id="g-red-l" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff1f1" /><stop offset="1" stop-color="#ffb1b8" /></linearGradient>
+          <linearGradient id="g-amber" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe08a" /><stop offset="1" stop-color="#ff7a1a" /></linearGradient>
+          <linearGradient id="g-violet" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e9c2ff" /><stop offset="1" stop-color="#8f3dff" /></linearGradient>
+          <linearGradient id="g-pink" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffc2e4" /><stop offset="1" stop-color="#ff4fa3" /></linearGradient>
+          <linearGradient id="g-steel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0f0f4" /><stop offset="1" stop-color="#6e6e78" /></linearGradient>
+          <linearGradient id="g-blue" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a6ecff" /><stop offset="1" stop-color="#1677ff" /></linearGradient>
+          <linearGradient id="g-gloss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".75" /><stop offset="1" stop-color="#fff" stop-opacity="0" /></linearGradient>
+        </defs>
+      </svg>
+      <nav class="tabs">
+        <button class="tab" data-tab="dock">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="2" y="13" width="20" height="8.5" rx="3.2" fill="url(#g-red)" />
+            <rect x="3.2" y="13.6" width="17.6" height="3" rx="1.5" fill="url(#g-gloss)" />
+            <rect x="4.6" y="7.5" width="4.4" height="4.4" rx="1.3" fill="url(#g-red-l)" />
+            <rect x="9.8" y="3.6" width="4.4" height="8.3" rx="1.3" fill="url(#g-red)" />
+            <rect x="15" y="6" width="4.4" height="5.9" rx="1.3" fill="url(#g-red-l)" />
+          </svg>Dock</button>
+        <button class="tab" data-tab="aparencia">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 2.5a9.5 9.5 0 0 0 0 19c1.3 0 2-.8 2-1.8 0-.5-.2-.9-.5-1.3-.3-.3-.5-.7-.5-1.2 0-1 .8-1.8 1.8-1.8h2.1a4.7 4.7 0 0 0 4.6-4.7c0-4.5-4.3-8.2-9.5-8.2z" fill="url(#g-amber)" />
+            <path d="M12 3.6c-3.6 0-6.6 2.2-7.8 5.3 2.4-1.9 6.6-2.6 10.6-1.3 2.3.7 4.4 1.9 5.6 3.1-.4-4-4-7.1-8.4-7.1z" fill="url(#g-gloss)" />
+            <circle cx="7" cy="12.2" r="1.7" fill="#ff3b5c" />
+            <circle cx="8.6" cy="7.6" r="1.7" fill="#34d27b" />
+            <circle cx="13.2" cy="6.4" r="1.7" fill="#3a8bff" />
+            <circle cx="17.2" cy="9" r="1.7" fill="#b45cff" />
+          </svg>Aparência</button>
+        <button class="tab" data-tab="widgets">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="2.5" y="2.5" width="8.6" height="8.6" rx="2.4" fill="url(#g-violet)" />
+            <rect x="12.9" y="2.5" width="8.6" height="8.6" rx="2.4" fill="url(#g-pink)" />
+            <rect x="2.5" y="12.9" width="8.6" height="8.6" rx="2.4" fill="url(#g-pink)" />
+            <circle cx="17.2" cy="17.2" r="4.5" fill="url(#g-violet)" />
+            <rect x="3.4" y="3.2" width="6.8" height="3" rx="1.5" fill="url(#g-gloss)" />
+            <rect x="13.8" y="3.2" width="6.8" height="3" rx="1.5" fill="url(#g-gloss)" />
+          </svg>Widgets</button>
+        <button class="tab" data-tab="geral">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+            <g fill="url(#g-steel)">
+              <rect x="10.3" y="1.5" width="3.4" height="5" rx="1.1" />
+              <rect x="10.3" y="1.5" width="3.4" height="5" rx="1.1" transform="rotate(45 12 12)" />
+              <rect x="10.3" y="1.5" width="3.4" height="5" rx="1.1" transform="rotate(90 12 12)" />
+              <rect x="10.3" y="1.5" width="3.4" height="5" rx="1.1" transform="rotate(135 12 12)" />
+              <rect x="10.3" y="1.5" width="3.4" height="5" rx="1.1" transform="rotate(180 12 12)" />
+              <rect x="10.3" y="1.5" width="3.4" height="5" rx="1.1" transform="rotate(225 12 12)" />
+              <rect x="10.3" y="1.5" width="3.4" height="5" rx="1.1" transform="rotate(270 12 12)" />
+              <rect x="10.3" y="1.5" width="3.4" height="5" rx="1.1" transform="rotate(315 12 12)" />
+              <circle cx="12" cy="12" r="7.2" />
+            </g>
+            <circle cx="12" cy="12" r="3.6" fill="url(#g-red)" />
+            <ellipse cx="11" cy="10.9" rx="1.5" ry="1" fill="#fff" opacity=".55" />
+          </svg>Geral</button>
+        <button class="tab" data-tab="sobre">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="9.5" fill="url(#g-blue)" />
+            <ellipse cx="12" cy="7.2" rx="6.6" ry="3.8" fill="url(#g-gloss)" />
+            <circle cx="12" cy="7.6" r="1.5" fill="#fff" />
+            <rect x="10.7" y="10.3" width="2.6" height="7.4" rx="1.3" fill="#fff" />
+          </svg>Sobre<span class="tab-dot" id="tab-dot" hidden></span></button>
+      </nav>
+    </aside>
 
-    <!-- As linhas de cada secao sao montadas pelo settings.js a partir de uma lista. -->
-    <main class="page" id="page-geral">
-      <h2>Barra</h2>
-      <div class="card" id="sec-aparencia"></div>
+    <div class="content">
+      <!-- As linhas de cada secao sao montadas pelo settings.js a partir de uma lista. -->
+      <main class="page" id="page-dock">
+        <h2>Barra</h2>
+        <div class="card" id="sec-aparencia"></div>
 
-      <h2>Comportamento</h2>
-      <div class="card" id="sec-comportamento"></div>
+        <h2>Tela</h2>
+        <div class="card" id="sec-tela"></div>
+      </main>
 
-      <h2>Tela</h2>
-      <div class="card" id="sec-tela"></div>
-
-      <h2>Clima</h2>
-      <div class="card">
-        <div class="row col">
-          <span class="hint">Deixe em branco para usar a localização do Windows.</span>
-          <div class="coords">
-            <input type="text" inputmode="decimal" id="lat" placeholder="Latitude (ex.: -23.55)" />
-            <input type="text" inputmode="decimal" id="lon" placeholder="Longitude (ex.: -46.63)" />
-            <button class="btn" id="btn-coords">Salvar</button>
+      <main class="page" id="page-aparencia">
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">Tema</span>
+            <button class="link-btn" id="ap-reset" type="button">Restaurar padrão</button>
           </div>
-          <span class="status" id="coords-status"></span>
-        </div>
-      </div>
-    </main>
-
-    <main class="page" id="page-aparencia">
-      <div class="widgets-head">
-        <h2>Temas</h2>
-        <button class="link-btn" id="ap-reset" type="button">Restaurar padrão</button>
-      </div>
-      <div class="themes" id="ap-themes"></div>
-
-      <h2>Cor de destaque</h2>
-      <div class="card">
-        <div class="row col">
-          <span class="hint">Usada no sino, no dia da semana, nos controles e nos destaques.</span>
-          <div class="swatches" id="ap-accents"></div>
-        </div>
-      </div>
-
-      <h2>Estilo</h2>
-      <div class="card" id="ap-style"></div>
-      <div class="card spaced" id="sec-estilo"></div>
-
-      <h2>Fundo da barra</h2>
-      <div class="card" id="ap-bg"></div>
-    </main>
-
-    <main class="page" id="page-widgets">
-      <div class="widgets-head">
-        <h2>Mostrar na barra</h2>
-        <span class="value" id="widget-count"></span>
-        <button class="link-btn" id="widgets-all" type="button">Mostrar todos</button>
-      </div>
-      <div class="wgrid" id="widget-list"></div>
-      <p class="hint foot">Clique para mostrar ou esconder. Dica: arraste qualquer item da barra para mudar de lugar.</p>
-    </main>
-
-    <main class="page" id="page-sobre">
-      <h2>Atualizações</h2>
-      <div class="card">
-        <div class="row">
-          <span class="label">taskdock <span class="value" id="upd-current"></span></span>
-          <button class="btn" id="btn-check">Procurar atualizações</button>
-        </div>
-        <div class="row col" id="upd-box" hidden>
-          <div class="upd-head">
-            <span class="label">Versão <span id="upd-version"></span> disponível</span>
-            <button class="btn primary" id="btn-install">Baixar e instalar</button>
+          <div class="themes" id="ap-themes"></div>
+          <div class="row accent-row">
+            <span class="label"><span class="title">Cor de destaque</span></span>
+            <div class="swatches" id="ap-accents"></div>
           </div>
-          <div class="upd-notes" id="upd-notes"></div>
-          <div class="upd-bar" id="upd-bar" hidden><div id="upd-fill"></div></div>
         </div>
-        <div class="row">
-          <span class="status" id="upd-status"></span>
-        </div>
-      </div>
-      <p class="hint foot">
-        O taskdock procura atualizações sozinho ao abrir e a cada 6 horas. Ao instalar, ele
-        fecha, atualiza e abre de novo.
-      </p>
-    </main>
 
+        <h2>Estilo</h2>
+        <div class="card" id="ap-style"></div>
+        <div class="card spaced" id="sec-estilo"></div>
+
+        <h2>Fundo da barra</h2>
+        <div class="card" id="ap-bg"></div>
+      </main>
+
+      <main class="page" id="page-widgets">
+        <div class="widgets-head">
+          <h2>Mostrar na barra</h2>
+          <span class="value" id="widget-count"></span>
+          <button class="link-btn" id="widgets-all" type="button">Mostrar todos</button>
+        </div>
+        <div class="wgrid" id="widget-list"></div>
+        <p class="hint foot">Clique para mostrar ou esconder. Dica: arraste qualquer item da barra para mudar de lugar.</p>
+      </main>
+
+      <main class="page" id="page-geral">
+        <h2>Comportamento</h2>
+        <div class="card" id="sec-comportamento"></div>
+
+        <h2>Clima</h2>
+        <div class="card">
+          <div class="row col">
+            <span class="hint">Deixe em branco para usar a localização do Windows.</span>
+            <div class="coords">
+              <input type="text" inputmode="decimal" id="lat" placeholder="Latitude (ex.: -23.55)" />
+              <input type="text" inputmode="decimal" id="lon" placeholder="Longitude (ex.: -46.63)" />
+              <button class="btn" id="btn-coords">Salvar</button>
+            </div>
+            <span class="status" id="coords-status"></span>
+          </div>
+        </div>
+      </main>
+
+      <main class="page" id="page-sobre">
+        <div class="about">
+          <img class="about-icon" src="app-icon.png" alt="" draggable="false" />
+          <span class="about-name">taskdock</span>
+          <span class="about-ver" id="upd-current"></span>
+          <span class="about-copy">© 2026 Vnxcarvalho · Todos os direitos reservados</span>
+        </div>
+
+        <h2>Atualizações</h2>
+        <div class="card">
+          <div class="row">
+            <span class="label"><span class="title">Procurar atualizações</span><span class="sub">O taskdock procura sozinho ao abrir e a cada 6 horas. Ao instalar, ele fecha, atualiza e abre de novo.</span></span>
+            <button class="btn" id="btn-check">Procurar</button>
+          </div>
+          <div class="row col" id="upd-box" hidden>
+            <div class="upd-head">
+              <span class="label"><span class="title">Versão <span id="upd-version"></span> disponível</span></span>
+              <button class="btn primary" id="btn-install">Baixar e instalar</button>
+            </div>
+            <div class="upd-notes" id="upd-notes"></div>
+            <div class="upd-bar" id="upd-bar" hidden><div id="upd-fill"></div></div>
+          </div>
+          <div class="row status-row">
+            <span class="status" id="upd-status"></span>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <script src="i18n.js"></script>
     <script src="settings.js"></script>
   </body>
 </html>

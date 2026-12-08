@@ -577,8 +577,32 @@ unsafe fn icon_info_to_image(ii: &ICONINFO) -> Option<RgbaImage> {
     })
 }
 
-/// Plano B: icone/miniatura que o shell do Windows entregar.
+/// Pixels do icone generico (folha em branco) que o shell entrega enquanto ainda nao tem
+/// o icone de verdade no cache: pego de um arquivo de tipo que nao existe.
+fn generic_shell_icon() -> Option<&'static Vec<u8>> {
+    static GENERIC: std::sync::OnceLock<Option<Vec<u8>>> = std::sync::OnceLock::new();
+    GENERIC
+        .get_or_init(|| {
+            let f = std::env::temp_dir().join("taskdock-icone-generico.taskdocksemtipo");
+            std::fs::write(&f, b"").ok()?;
+            let img = raw_shell_image(&f.to_string_lossy()).ok();
+            let _ = std::fs::remove_file(&f);
+            img.map(|i| i.px)
+        })
+        .as_ref()
+}
+
+/// Plano B: icone/miniatura que o shell do Windows entregar. O generico (folha em branco)
+/// conta como falha, para nao ficar guardado: o frontend tenta de novo depois.
 fn icon_from_shell(path: &str) -> Result<RgbaImage, String> {
+    let img = raw_shell_image(path)?;
+    if generic_shell_icon().is_some_and(|g| *g == img.px) {
+        return Err("o shell ainda so tem o icone generico".into());
+    }
+    Ok(img)
+}
+
+fn raw_shell_image(path: &str) -> Result<RgbaImage, String> {
     unsafe {
         let wpath = wide(path);
         let factory: IShellItemImageFactory =
@@ -635,6 +659,24 @@ mod tests {
         ] {
             println!("{p} => {:?}", super::icon_data_url(p).map(|s| s.len()));
         }
+    }
+
+    /// Diagnostico: `cargo test windows_probe -- --nocapture --ignored`
+    #[test]
+    #[ignore]
+    fn windows_probe() {
+        for w in super::list_windows() {
+            let known = w.aumid.as_deref().map(super::aumid_known);
+            let res = w.exe.as_deref().map(|e| super::icon_from_resources(e).is_some());
+            let shell = w.aumid.as_deref().map(|a| {
+                super::icon_from_shell(&super::aumid_icon_path(a)).map(|i| (i.w, i.h))
+            });
+            println!(
+                "{:?}\n  exe={:?}\n  aumid={:?} known={:?}\n  exe_res={:?} aumid_shell={:?}",
+                w.title, w.exe, w.aumid, known, res, shell
+            );
+        }
+        println!("generico: {:?}", super::generic_shell_icon().map(|g| g.len()));
     }
 }
 
