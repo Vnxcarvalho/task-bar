@@ -177,7 +177,8 @@ function header() {
   $("panel").removeAttribute("style");
   $("panel").classList.remove("tinted");
   // Botoes que um card poe no cabecalho (ex.: "Limpar tudo" das notificacoes).
-  for (const b of document.querySelectorAll(".head .c-head-btn")) b.remove();
+  for (const b of document.querySelectorAll(".head .c-head-btn, .head .c-head-ico")) b.remove();
+  $("panel").dataset.kind = kind;
   if (card) {
     $("head-ico").textContent = card.glyph;
     $("head-title").textContent = tr(card.title);
@@ -400,6 +401,19 @@ function render() {
     mountedCard = CARDS[kind];
   } else if (kind === "wifi") renderWifi(body, foot);
   else renderBluetooth(body, foot);
+  // Atalhos (Configuracoes, Data e hora...) viram icones no canto superior direito, no
+  // lugar dos botoes do rodape.
+  const anchor = $("btn-refresh");
+  for (const l of [...foot.querySelectorAll(".link")]) {
+    const b = document.createElement("button");
+    b.className = "icon-btn c-head-ico";
+    b.title = l.textContent.trim();
+    b.innerHTML = l.querySelector(".fi")?.outerHTML || "";
+    b.disabled = l.disabled;
+    b.addEventListener("click", () => l.click());
+    anchor.parentNode.insertBefore(b, anchor);
+    l.remove();
+  }
 }
 
 let loadSeq = 0;

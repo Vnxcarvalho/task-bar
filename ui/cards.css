@@ -1269,3 +1269,67 @@ html.theme-glass .panel {
   border-radius: 8px;
   border-color: rgba(255, 255, 255, 0.12);
 }
+
+/* ===== Atalhos no canto superior direito (no lugar dos botoes do rodape) ===== */
+
+.c-head-ico {
+  width: 26px;
+  height: 26px;
+  font-size: 13px;
+}
+
+.c-head-ico:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.head .c-head-ico + .c-head-ico {
+  margin-left: -6px;
+}
+
+/* ===== Notificacoes: mais baixo e compacto ===== */
+
+.panel[data-kind="notif"] {
+  max-height: 400px;
+}
+
+.panel[data-kind="notif"] .body {
+  gap: 0;
+}
+
+.c-ngroup {
+  gap: 3px;
+  padding: 2px 0 6px;
+}
+
+.c-napp {
+  padding: 2px 4px;
+  font-size: 11px;
+}
+
+.c-napp img,
+.c-nletter {
+  width: 15px;
+  height: 15px;
+}
+
+.c-notif {
+  padding: 7px 28px 7px 9px;
+  border-radius: 8px;
+}
+
+.c-ntop b {
+  font-size: 12px;
+}
+
+.c-notif p {
+  margin-top: 2px;
+  font-size: 11.5px;
+  line-height: 1.3;
+  -webkit-line-clamp: 2;
+}
+
+.c-nclose {
+  top: 6px;
+  right: 6px;
+}

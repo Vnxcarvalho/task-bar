@@ -460,7 +460,7 @@ function usageCard({ glyph, title, ringCls, hist, value, warn, bad, sub, listTit
       this.chart = el("div", "c-chart");
       this.list = el("div", "c-procs");
       body.append(top, this.chart, el("div", "section", esc(tr(listTitle))), this.list);
-      body.appendChild(actions([["Gerenciador de Tarefas", shellBtn("taskmgr"), true]]));
+      foot.appendChild(link("\uE9D9", "Gerenciador de Tarefas", "taskmgr"));
       foot.appendChild(link("\uE7F8", "Sobre o sistema", "system"));
       this.lastProcs = "";
       this.update();
