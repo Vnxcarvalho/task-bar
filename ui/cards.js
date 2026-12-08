@@ -347,6 +347,12 @@ const micCard = levelCard({
 // Midia
 // ---------------------------------------------------------------------------
 
+/** Opcoes do card de musica (Widgets > Midia), na aparencia. */
+function mediaOpts() {
+  const a = (typeof cardColors !== "undefined" && cardColors) || {};
+  return { art: a.mediaArt !== false, progress: a.mediaProgress !== false, volume: a.mediaVolume !== false, tint: a.mediaTint !== false };
+}
+
 const mediaCard = {
   glyph: "\uE8D6",
   title: "Tocando agora",
@@ -362,6 +368,11 @@ const mediaCard = {
       hide();
     });
     this.text = el("div", "c-media-text");
+    this.text.addEventListener("click", () => {
+      if (!cx?.media) return;
+      invoke("media_open");
+      hide();
+    });
     this.ctrl = el("div", "c-media-ctrl");
     const btn = (glyph, title, action) => {
       const b = el("button", "c-round", fi(glyph));
@@ -457,7 +468,7 @@ const mediaCard = {
   /** Posicao atual: a informada pelo app mais o tempo desde entao (se estiver tocando). */
   tickProgress() {
     const m = cx?.media;
-    const show = !!(m && m.duration > 0 && m.position != null);
+    const show = !!(m && m.duration > 0 && m.position != null) && mediaOpts().progress;
     this.prog.hidden = !show;
     if (!show || this.seeking) return;
     let pos = m.position;
@@ -474,7 +485,7 @@ const mediaCard = {
   async loadVolume() {
     const v = await invoke("media_volume").catch(() => null);
     if (kind !== "media") return;
-    this.vol.hidden = v == null;
+    this.vol.hidden = v == null || !mediaOpts().volume;
     if (v != null) {
       if (v > 0) this.lastVol = v;
       this.paintVol(v);
@@ -487,9 +498,18 @@ const mediaCard = {
     }
     this.paint();
   },
+  /** Aplica as opcoes de novo (mudaram nas Configuracoes com o card aberto). */
+  applyOpts() {
+    this.volFor = null;
+    this.lastArt = undefined;
+    this.paint();
+  },
   paint() {
     const m = cx?.media;
+    const o = mediaOpts();
     this.box.classList.toggle("idle", !m);
+    this.box.classList.toggle("no-art", !o.art);
+    this.art.hidden = !o.art;
     const text = m
       ? `<b>${esc(m.title)}</b><small>${esc(m.artist || "")}</small>`
       : `<b>${esc(tr("Nada tocando"))}</b><small>${esc(tr("Toque algo no Spotify, no navegador..."))}</small>`;
@@ -527,7 +547,7 @@ function tintFromArt(art) {
     panel.removeAttribute("style");
     panel.classList.remove("tinted");
   };
-  if (!art) return clear();
+  if (!art || !mediaOpts().tint) return clear();
   const img = new Image();
   img.onload = () => {
     if (kind !== "media" || mediaCard.lastArt !== art) return;
@@ -879,6 +899,16 @@ const notifCard = {
       this.load();
     });
     $("panel").querySelector(".head").insertBefore(this.clear, $("btn-refresh"));
+    this.dndBtn = el("button", "icon-btn c-dnd", fi("&#xE708;"));
+    this.dndBtn.addEventListener("click", async () => {
+      const want = !this.dnd;
+      this.setDnd(want);
+      const got = await invoke("dnd_set", { on: want }).catch(() => null);
+      if (got != null) this.setDnd(got);
+    });
+    $("panel").querySelector(".head").insertBefore(this.dndBtn, this.clear);
+    this.setDnd(cs?.dnd ?? null);
+    invoke("dnd_get").then((v) => v != null && kind === "notif" && this.setDnd(v)).catch(() => {});
     foot.appendChild(link("\uE713", "Configurações", "notif_settings"));
     foot.appendChild(link("\uE8A7", "Central do Windows", "notifications"));
     this.state = null;
@@ -887,6 +917,20 @@ const notifCard = {
   },
   unmount() {
     this.clear?.remove();
+    this.dndBtn?.remove();
+  },
+  /** "Nao perturbe": botao aceso e o aviso no topo da lista. */
+  setDnd(on) {
+    if (on == null) {
+      this.dndBtn.hidden = true;
+      return;
+    }
+    const changed = this.dnd !== on;
+    this.dnd = on;
+    this.dndBtn.hidden = false;
+    this.dndBtn.classList.toggle("on", on);
+    this.dndBtn.title = tr(on ? "Não perturbe: ligado (clique para desligar)" : "Não perturbe: desligado (clique para ligar)");
+    if (changed && this.state) this.paint();
   },
   async load() {
     const s = await invoke("notif_list").catch(() => null);
@@ -903,6 +947,9 @@ const notifCard = {
     body.innerHTML = "";
     const s = this.state;
     this.clear.hidden = !s?.items?.length;
+    if (this.dnd) {
+      body.appendChild(el("div", "c-dnd-note", fi("&#xE708;") + esc(tr("Não perturbe ligado: os avisos não aparecem na tela, mas continuam chegando aqui."))));
+    }
     if (!s) return body.appendChild(notice("\uEA8F", "Carregando..."));
     if (!s.allowed) {
       return body.appendChild(
@@ -932,9 +979,9 @@ const notifCard = {
           "c-notif",
           `<div class="c-ntop"><b>${esc(n.title || first.app)}</b><small>${esc(ago(n.time))}</small></div>` + (n.body ? `<p>${esc(n.body)}</p>` : ""),
         );
-        item.title = tr("Abrir o app");
+        item.title = tr("Abrir a janela do app");
         item.addEventListener("click", () => {
-          invoke("notif_open", { aumid: n.aumid });
+          invoke("notif_open", { aumid: n.aumid, app: first.app || null, title: n.title || null });
           invoke("notif_dismiss", { id: n.id });
           hide();
         });
@@ -1021,6 +1068,206 @@ const WEATHER_TEXT = (code) =>
 
 let weatherCache = null; // { at, data }
 
+// ---------------------------------------------------------------------------
+// Agenda (iCal): leitura simples dos eventos, com repeticoes (diaria, semanal, mensal, anual)
+// ---------------------------------------------------------------------------
+
+let agendaCache = null;
+
+function icsText(v) {
+  return v.replace(/\\n/gi, "\n").replace(/\\([,;\\])/g, "$1");
+}
+
+/** Hora no fuso `tz` (ex.: America/Sao_Paulo) -> Date. Fuso desconhecido: hora local. */
+function icsZoned(y, mo, d, h, mi, s, tz) {
+  try {
+    const fmt = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    const off = (t) => {
+      const p = fmt.formatToParts(new Date(t));
+      const g = (k) => +p.find((x) => x.type === k).value;
+      return Date.UTC(g("year"), g("month") - 1, g("day"), g("hour"), g("minute"), g("second")) - t;
+    };
+    const guess = Date.UTC(y, mo, d, h, mi, s);
+    let t = guess - off(guess);
+    t = guess - off(t);
+    return new Date(t);
+  } catch {
+    return new Date(y, mo, d, h, mi, s);
+  }
+}
+
+function icsDate(v, p = {}) {
+  const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?/.exec(v || "");
+  if (!m) return null;
+  const y = +m[1], mo = +m[2] - 1, d = +m[3];
+  if (!m[4]) return new Date(y, mo, d); // dia inteiro
+  const h = +m[4], mi = +m[5], s = +(m[6] || 0);
+  if (m[7]) return new Date(Date.UTC(y, mo, d, h, mi, s));
+  if (p.TZID) return icsZoned(y, mo, d, h, mi, s, p.TZID.replace(/"/g, ""));
+  return new Date(y, mo, d, h, mi, s);
+}
+
+function icsDuration(v) {
+  const m = /^([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?/.exec(v || "");
+  if (!m) return null;
+  return ((+m[2] || 0) * 7 * 864e5 + (+m[3] || 0) * 864e5 + (+m[4] || 0) * 36e5 + (+m[5] || 0) * 6e4 + (+m[6] || 0) * 1e3) * (m[1] === "-" ? -1 : 1);
+}
+
+function icsParse(text) {
+  const lines = text.replace(/\r?\n[ \t]/g, "").split(/\r?\n/);
+  const events = [];
+  let cur = null;
+  for (const line of lines) {
+    if (line === "BEGIN:VEVENT") {
+      cur = { exdates: [] };
+      continue;
+    }
+    if (line === "END:VEVENT") {
+      if (cur) events.push(cur);
+      cur = null;
+      continue;
+    }
+    if (!cur) continue;
+    const i = line.indexOf(":");
+    if (i < 0) continue;
+    const [name, ...params] = line.slice(0, i).split(";");
+    const p = Object.fromEntries(params.map((x) => x.split("=")));
+    const value = line.slice(i + 1);
+    switch (name.toUpperCase()) {
+      case "SUMMARY": cur.title = icsText(value); break;
+      case "LOCATION": cur.location = icsText(value); break;
+      case "DESCRIPTION": cur.desc = icsText(value); break;
+      case "URL": cur.url = value; break;
+      case "UID": cur.uid = value; break;
+      case "STATUS": cur.status = value.toUpperCase(); break;
+      case "X-GOOGLE-CONFERENCE": cur.meet = value; break;
+      case "DTSTART":
+        cur.start = icsDate(value, p);
+        cur.allDay = p.VALUE === "DATE" || /^\d{8}$/.test(value);
+        break;
+      case "DTEND": cur.end = icsDate(value, p); break;
+      case "DURATION": cur.dur = icsDuration(value); break;
+      case "RRULE": cur.rrule = Object.fromEntries(value.split(";").map((x) => x.split("="))); break;
+      case "EXDATE": for (const v of value.split(",")) cur.exdates.push(+icsDate(v, p)); break;
+      case "RECURRENCE-ID": cur.recurId = +icsDate(value, p); break;
+    }
+  }
+  return events;
+}
+
+const ICS_DAYS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
+
+/** Inicios das repeticoes de `start` ate `to` (pula direto para perto de `from`). */
+function icsExpand(start, r, from, to) {
+  const interval = Math.max(1, +(r.INTERVAL || 1));
+  const count = r.COUNT ? +r.COUNT : Infinity;
+  const until = r.UNTIL ? icsDate(r.UNTIL) : null;
+  const H = start.getHours(), M = start.getMinutes(), S = start.getSeconds();
+  const out = [];
+  let n = 0;
+  const take = (d) => {
+    if (d < start) return true;
+    if ((until && d > until) || d > to || n >= count) return false;
+    n++;
+    out.push(d);
+    return true;
+  };
+  const days = r.BYDAY ? r.BYDAY.split(",") : null;
+  // Sem COUNT da para pular os periodos antigos (eventos que repetem ha anos).
+  const skip = (unit) => (count === Infinity ? Math.max(0, Math.floor((from - start) / unit / interval) - 1) : 0);
+  if (r.FREQ === "DAILY") {
+    for (let i = skip(864e5); i < 4000; i++) {
+      if (!take(new Date(start.getFullYear(), start.getMonth(), start.getDate() + i * interval, H, M, S))) break;
+    }
+  } else if (r.FREQ === "WEEKLY") {
+    const wd = (days || [ICS_DAYS[start.getDay()]]).map((x) => ICS_DAYS.indexOf(x.slice(-2))).filter((x) => x >= 0).sort();
+    const week0 = new Date(start.getFullYear(), start.getMonth(), start.getDate() - start.getDay());
+    outer: for (let w = skip(7 * 864e5); w < 2000; w++) {
+      for (const dw of wd) {
+        const d = new Date(week0.getFullYear(), week0.getMonth(), week0.getDate() + w * interval * 7 + dw, H, M, S);
+        if (!take(d)) break outer;
+      }
+    }
+  } else if (r.FREQ === "MONTHLY") {
+    const nth = days && /^-?\d/.exec(days[0]) ? /^(-?\d)(\w\w)$/.exec(days[0]) : null;
+    for (let i = skip(30 * 864e5); i < 600; i++) {
+      const y = start.getFullYear(), mo = start.getMonth() + i * interval;
+      let d;
+      if (nth) {
+        // Ex.: 2TU = segunda terca do mes; -1FR = ultima sexta.
+        const want = ICS_DAYS.indexOf(nth[2]);
+        const k = +nth[1];
+        if (k > 0) {
+          const first = new Date(y, mo, 1);
+          d = new Date(y, mo, 1 + ((want - first.getDay() + 7) % 7) + (k - 1) * 7, H, M, S);
+        } else {
+          const last = new Date(y, mo + 1, 0);
+          d = new Date(y, mo, last.getDate() - ((last.getDay() - want + 7) % 7) + (k + 1) * 7, H, M, S);
+        }
+        if (d.getMonth() !== new Date(y, mo, 1).getMonth()) continue;
+      } else {
+        d = new Date(y, mo, start.getDate(), H, M, S);
+        if (d.getDate() !== start.getDate()) continue; // dia 31 em mes curto
+      }
+      if (!take(d)) break;
+    }
+  } else if (r.FREQ === "YEARLY") {
+    for (let i = skip(365 * 864e5); i < 200; i++) {
+      if (!take(new Date(start.getFullYear() + i * interval, start.getMonth(), start.getDate(), H, M, S))) break;
+    }
+  }
+  return out;
+}
+
+/** Ocorrencias entre `from` e `to`, em ordem (canceladas e excecoes de fora). */
+function icsOccurrences(events, from, to) {
+  const moved = new Map();
+  for (const e of events) {
+    if (e.recurId != null && e.uid) {
+      if (!moved.has(e.uid)) moved.set(e.uid, new Set());
+      moved.get(e.uid).add(e.recurId);
+    }
+  }
+  const out = [];
+  for (const e of events) {
+    if (!e.start || e.status === "CANCELLED") continue;
+    const len = e.end ? e.end - e.start : e.dur ?? (e.allDay ? 864e5 : 0);
+    const push = (st) => {
+      const en = new Date(+st + len);
+      if ((en > from || +en === +st && st >= from) && st < to) out.push({ ...e, start: st, end: en });
+    };
+    if (!e.rrule || e.recurId != null) {
+      push(e.start);
+      continue;
+    }
+    const skip = new Set([...e.exdates, ...(moved.get(e.uid) || [])]);
+    for (const st of icsExpand(e.start, e.rrule, from, to)) if (!skip.has(+st)) push(st);
+  }
+  return out.sort((a, b) => a.start - b.start);
+}
+
+/** "Hoje 14:00 – 15:00", "Amanhã, o dia todo", "qua., 10 de dez. 09:30". */
+function agendaWhen(e, today) {
+  const day = new Date(e.start.getFullYear(), e.start.getMonth(), e.start.getDate());
+  const diff = Math.round((day - today) / 864e5);
+  const label =
+    diff === 0 ? tr("Hoje") : diff === 1 ? tr("Amanhã") : e.start.toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short" });
+  if (e.allDay) return `${label}, ${tr("o dia todo")}`;
+  const t = (d) => d.toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
+  return `${label} ${t(e.start)}${+e.end > +e.start ? ` – ${t(e.end)}` : ""}`;
+}
+
+/** Link da reuniao (Google Meet, Zoom, Teams), se houver. */
+function meetingLink(e) {
+  if (e.meet && /^https:\/\//.test(e.meet)) return e.meet;
+  const re = /https:\/\/(?:meet\.google\.com\/[a-z0-9-]+|[\w.-]*zoom\.us\/j\/[^\s"<>]+|teams\.(?:microsoft|live)\.com\/[^\s"<>]+)/i;
+  for (const t of [e.location, e.desc, e.url]) {
+    const m = t && re.exec(t);
+    if (m) return m[0];
+  }
+  return null;
+}
+
 const clockCard = {
   glyph: "",
   title: "Calendário",
@@ -1031,6 +1278,10 @@ const clockCard = {
     body.appendChild(this.head);
     this.cal = el("div", "c-cal");
     body.appendChild(this.cal);
+    this.agenda = el("div", "c-agenda");
+    this.agenda.hidden = true;
+    body.appendChild(this.agenda);
+    this.loadAgenda();
     this.weather = el("div", "c-weather");
     body.appendChild(this.weather);
     foot.appendChild(link("", "Data e hora", "date_time"));
@@ -1099,6 +1350,56 @@ const clockCard = {
       grid.appendChild(c);
     }
     this.cal.appendChild(grid);
+  },
+  /** Proximos compromissos (link iCal em Configuracoes > Widgets > Relogio). */
+  async loadAgenda(force = false) {
+    if (!force && agendaCache && Date.now() - agendaCache.at < 10 * 60 * 1000) return this.paintAgenda();
+    try {
+      const text = await invoke("calendar_fetch");
+      agendaCache = { at: Date.now(), events: text ? icsParse(text) : null, error: null };
+    } catch (err) {
+      agendaCache = { at: Date.now(), events: null, error: String(err) };
+    }
+    if (kind === "clock") this.paintAgenda();
+  },
+  paintAgenda() {
+    const box = this.agenda;
+    const c = agendaCache;
+    box.innerHTML = "";
+    box.hidden = !c || (!c.events && !c.error);
+    if (box.hidden) return;
+    const head = el("div", "section", esc(tr("Agenda")));
+    box.appendChild(head);
+    if (c.error) {
+      box.appendChild(el("div", "c-agenda-empty", esc(tr("Não deu para ler a agenda. Confira o link em Configurações > Widgets > Relógio."))));
+      return;
+    }
+    const now = new Date();
+    const from = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const to = new Date(from.getFullYear(), from.getMonth(), from.getDate() + 7);
+    const list = icsOccurrences(c.events, now, to).slice(0, 4);
+    if (!list.length) {
+      box.appendChild(el("div", "c-agenda-empty", esc(tr("Nada nos próximos 7 dias."))));
+      return;
+    }
+    for (const e of list) {
+      const row = el("div", "c-event");
+      const live = e.start <= now && e.end > now;
+      row.classList.toggle("live", live);
+      const when = live ? tr("Agora") : agendaWhen(e, from);
+      row.innerHTML = `<span class="c-event-bar"></span><span class="c-event-text"><b>${esc(e.title || tr("(sem título)"))}</b><small>${esc(when)}</small></span>`;
+      const link = meetingLink(e);
+      if (link) {
+        const join = el("button", "c-event-join", fi("&#xE714;") + esc(tr("Entrar")));
+        join.title = link;
+        join.addEventListener("click", () => {
+          invoke("open_link", { url: link }).catch(() => {});
+          hide();
+        });
+        row.appendChild(join);
+      }
+      box.appendChild(row);
+    }
   },
   async loadWeather() {
     const show = (d) => {

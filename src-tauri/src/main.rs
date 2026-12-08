@@ -5,6 +5,8 @@ mod i18n;
 mod devices;
 mod net;
 mod audio;
+mod calendar;
+mod dnd;
 mod notif;
 mod extras;
 mod hotkeys;
@@ -111,6 +113,8 @@ struct Stats {
     cpu_procs: Option<Vec<ProcCpu>>,
     /// Quantas notificacoes ha na central (bolinha no sino; junto com `procs`).
     notif_count: Option<usize>,
+    /// "Nao perturbe" do Windows ligado (junto com `procs`).
+    dnd: Option<bool>,
     /// Uso dos apps em foco em cada monitor: chave do app -> memoria e CPU.
     focus_usage: HashMap<String, AppUsage>,
     total_mem: u64,
@@ -1021,7 +1025,35 @@ fn hide_menu(app: AppHandle) {
 
 /// Abre a janela de configuracoes, na aba `section` ("geral" ou "widgets").
 fn show_settings(app: &AppHandle, section: Option<String>) {
-    if let Some(w) = app.get_webview_window("settings") {
+    let Some(w) = app.get_webview_window("settings") else {
+        // Criar janela na thread principal trava no Windows: cria em outra. A aba vai pela
+        // SETTINGS_SECTION (a pagina pergunta ao carregar).
+        *SETTINGS_SECTION.lock().unwrap() = Some(section.unwrap_or_else(|| "geral".into()));
+        let app = app.clone();
+        std::thread::spawn(move || {
+            if app.get_webview_window("settings").is_some() {
+                return;
+            }
+            let built = tauri::WebviewWindowBuilder::new(&app, "settings", tauri::WebviewUrl::App("settings.html".into()))
+                .title(i18n::t("Configurações do taskdock", "taskdock Settings"))
+                .inner_size(780.0, 720.0)
+                .min_inner_size(640.0, 400.0)
+                .resizable(true)
+                .maximizable(false)
+                .center()
+                .background_color(tauri::window::Color(28, 28, 30, 255))
+                .visible(true)
+                .focused(true)
+                .build();
+            if let Ok(w) = built {
+                if let Ok(hwnd) = w.hwnd() {
+                    sys::activate(hwnd.0 as isize);
+                }
+            }
+        });
+        return;
+    };
+    {
         let _ = w.center();
         let _ = w.show();
         let _ = w.unminimize();
@@ -1132,6 +1164,9 @@ fn set_setting(app: AppHandle, key: String, value: serde_json::Value) -> Result<
     }
     if old.taskbar_mode != new.taskbar_mode {
         taskbar::set_hide_native(new.taskbar_mode == "hidden");
+    }
+    if old.card_hotkeys != new.card_hotkeys {
+        hotkeys::set_cards(new.card_hotkeys);
     }
     if old.win_hotkeys != new.win_hotkeys {
         hotkeys::set_enabled(new.win_hotkeys);
@@ -1792,10 +1827,93 @@ async fn notif_clear() -> Result<(), String> {
 
 /// Clique numa notificacao: abre o app dela (pelo AppUserModelID).
 #[tauri::command]
-fn notif_open(aumid: String) {
+fn notif_open(aumid: String, app: Option<String>, title: Option<String>) {
+    if let Some(h) = notif_window(&aumid, app.as_deref().unwrap_or(""), title.as_deref().unwrap_or("")) {
+        sys::activate(h);
+        return;
+    }
     if !aumid.is_empty() && sys::aumid_known(&aumid) {
         launch(&sys::aumid_icon_path(&aumid));
     }
+}
+
+/// A janela aberta do app que mandou a notificacao: o mesmo AppUserModelID ou, para apps
+/// comuns (cujo id e livre, ex.: "com.squirrel.Discord.Discord", "Chrome"), o nome do exe
+/// dentro do id ou igual ao nome do app. Entre varias, a que tem o titulo da notificacao
+/// no titulo da janela (a conversa certa), senao a mais ao topo.
+fn notif_window(aumid: &str, app: &str, title: &str) -> Option<isize> {
+    let id = aumid.to_lowercase();
+    let app = app.to_lowercase();
+    let title = title.trim().to_lowercase();
+    if id.is_empty() && app.is_empty() {
+        return None;
+    }
+    let windows = sys::list_windows();
+    let matches = |w: &sys::OpenWindow| {
+        if !id.is_empty() && w.aumid.as_deref().map(str::to_lowercase).as_deref() == Some(id.as_str()) {
+            return true;
+        }
+        let Some(exe) = w.exe.as_deref() else { return false };
+        let stem = std::path::Path::new(exe)
+            .file_stem()
+            .map(|s| s.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        if stem.len() < 3 || matches!(stem.as_str(), "applicationframehost" | "explorer") {
+            return false;
+        }
+        (!id.is_empty() && id.contains(&stem)) || (!app.is_empty() && (app == stem || app.replace(' ', "") == stem))
+    };
+    let found: Vec<&sys::OpenWindow> = windows.iter().filter(|w| matches(w)).collect();
+    if found.is_empty() {
+        return None;
+    }
+    if title.len() >= 2 {
+        if let Some(w) = found.iter().find(|w| w.title.to_lowercase().contains(&title)) {
+            return Some(w.hwnd);
+        }
+    }
+    Some(found[0].hwnd)
+}
+
+/// Abre um link (reuniao do Meet, Zoom, Teams) no navegador padrao. So https.
+#[tauri::command]
+fn open_link(url: String) -> Result<(), String> {
+    let ok = url.starts_with("https://") && !url.chars().any(|c| c.is_whitespace() || c == '"');
+    if !ok {
+        return Err("link invalido".into());
+    }
+    std::process::Command::new("explorer.exe").arg(&url).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// "Nao perturbe" do Windows: estado atual.
+#[tauri::command]
+fn dnd_get() -> Option<bool> {
+    dnd::get()
+}
+
+/// Liga/desliga o "Nao perturbe". Devolve o estado que o Windows aceitou.
+#[tauri::command]
+fn dnd_set(on: bool) -> Option<bool> {
+    dnd::set(on)
+}
+
+/// Baixa a agenda (link iCal das configuracoes) para o card do relogio.
+#[tauri::command]
+async fn calendar_fetch(app: AppHandle) -> Result<Option<String>, String> {
+    let url = app.state::<Shared>().0.lock().unwrap().config.calendar_url.clone();
+    let Some(url) = url.filter(|u| !u.trim().is_empty()) else {
+        return Ok(None);
+    };
+    mta(move || calendar::fetch(&url)).await?.map(Some)
+}
+
+/// Aba pedida para a janela de configuracoes que ainda estava sendo criada.
+static SETTINGS_SECTION: Mutex<Option<String>> = Mutex::new(None);
+
+/// A janela de configuracoes, recem-criada, pergunta qual aba abrir.
+#[tauri::command]
+fn take_settings_section() -> Option<String> {
+    SETTINGS_SECTION.lock().unwrap().take()
 }
 
 #[tauri::command]
@@ -1935,6 +2053,12 @@ fn on_hotkey(app: &AppHandle, h: hotkeys::Hotkey) {
         }
     };
     match h {
+        hotkeys::Hotkey::Card(kind) => {
+            // A barra sabe onde fica cada widget: ela abre o card em cima dele.
+            if let Some(w) = app.get_webview_window("dock") {
+                let _ = w.emit("hotkey-card", kind);
+            }
+        }
         hotkeys::Hotkey::Nth(i) => {
             if let Some(key) = order.get(i) {
                 click_tile(app, key);
@@ -2103,21 +2227,12 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_tiles, get_icon, tile_click, tile_menu, dock_menu, dock_ready, start_pressed,
             start_click, get_extras, audio_toggle, set_volume, media_control, media_open, set_brightness,
-            radio_toggle, set_mic_volume, media_volume, set_media_volume, media_seek, mixer, set_output, set_app_volume, radio_panel_switch, notif_list, notif_dismiss, notif_clear, notif_open, shell_action, get_location, hide_menu, menu_fit, open_settings, app_quit,
+            radio_toggle, set_mic_volume, media_volume, set_media_volume, media_seek, mixer, set_output, set_app_volume, radio_panel_switch, notif_list, notif_dismiss, notif_clear, notif_open, dnd_get, dnd_set, calendar_fetch, open_link, take_settings_section, shell_action, get_location, hide_menu, menu_fit, open_settings, app_quit,
             get_settings, set_setting, set_bar_height, set_tile_order, get_monitors, get_monitor_focus, toggle_tray, get_windows_accent, set_bar_effect,
             radio_panel, radio_panel_height, hide_radio_panel, wifi_list, wifi_connect, wifi_disconnect, bt_list,
             show_preview, hide_preview, preview_hover, preview_activate, preview_close,
             get_update, check_update, install_update
         ])
-        .on_window_event(|window, event| {
-            // Fechar a janela de configuracoes so a esconde (ela e reaproveitada).
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == "settings" {
-                    api.prevent_close();
-                    let _ = window.hide();
-                }
-            }
-        })
         .setup(|app| {
             let config_dir = config::config_dir();
             let config = config::load(&config_dir);
@@ -2128,6 +2243,7 @@ fn main() {
             }
             taskbar::set_hide_native(config.taskbar_mode == "hidden");
             hotkeys::set_enabled(config.win_hotkeys);
+            hotkeys::set_cards(config.card_hotkeys);
             app.manage(Shared(Mutex::new(Inner {
                 config_dir,
                 config,
@@ -2224,11 +2340,13 @@ fn main() {
                     std::thread::sleep(Duration::from_millis(1500));
                     let mut cpu_procs = None;
                     let mut notif_count = None;
+                    let mut dnd = None;
                     let procs = if tick % 2 == 0 {
                         let (top, top_cpu, usage) = memory_widgets(&handle);
                         focus_usage = usage;
                         cpu_procs = Some(top_cpu);
                         notif_count = extras::in_mta(notif::count).flatten();
+                        dnd = dnd::get();
                         Some(top)
                     } else {
                         None
@@ -2244,6 +2362,7 @@ fn main() {
                         procs,
                         cpu_procs,
                         notif_count,
+                        dnd,
                         focus_usage: focus_usage.clone(),
                         total_mem: sys::total_memory(),
                     };

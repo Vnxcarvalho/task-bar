@@ -59,20 +59,6 @@
         "visible": false
       },
       {
-        "label": "settings",
-        "title": "Configurações do taskdock",
-        "url": "settings.html",
-        "width": 780,
-        "height": 720,
-        "resizable": true,
-        "maximizable": false,
-        "center": true,
-        "visible": false,
-        "skipTaskbar": false,
-        "minWidth": 640,
-        "minHeight": 400
-      },
-      {
         "label": "preview",
         "title": "taskdock preview",
         "url": "preview.html",

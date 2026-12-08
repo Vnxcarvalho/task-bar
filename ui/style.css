@@ -1419,3 +1419,8 @@ body.bat-icon .bat-shape {
   transition: none !important;
   animation: none !important;
 }
+
+/* "Nao perturbe" ligado: lua no lugar do sino, sem a bolinha. */
+#btn-notif.dnd::after {
+  display: none;
+}

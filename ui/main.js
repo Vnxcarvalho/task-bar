@@ -837,9 +837,16 @@ function renderStats(s) {
 
   if (s.procs) renderProcs(s.procs);
   // Bolinha no sino quando ha notificacoes na central.
+  if (s.dnd != null && s.dnd !== dndOn) {
+    // "Nao perturbe" ligado: o sino vira lua.
+    dndOn = s.dnd;
+    $("btn-notif").classList.toggle("dnd", dndOn);
+    $("btn-notif").querySelector(".fi").innerHTML = dndOn ? "&#xE708;" : "&#xEA8F;";
+  }
   if (s.notif_count != null) {
     $("btn-notif").classList.toggle("has-notif", s.notif_count > 0);
-    $("btn-notif").title = s.notif_count > 0 ? tr("Notificações ({n})", { n: s.notif_count }) : tr("Notificações");
+    $("btn-notif").title =
+      (s.notif_count > 0 ? tr("Notificações ({n})", { n: s.notif_count }) : tr("Notificações")) + (dndOn ? " · " + tr("Não perturbe ligado") : "");
   }
   totalMem = s.total_mem;
   focusUsage = s.focus_usage || {};
@@ -1059,6 +1066,17 @@ function cardOnRightClick(el, kind, anchor = el) {
   });
 }
 $("devices").addEventListener("click", () => openRadioPanel("bluetooth", $("devices")));
+
+var dndOn = null;
+
+// Win+Alt+V/M/N/C/Q: abre o card em cima do widget (ou no meio da barra, se ele estiver
+// escondido). De novo fecha, como o clique.
+const HOTKEY_ANCHOR = { volume: "btn-out", media: "media", notif: "btn-notif", clock: "clock", quick: "btn-quick" };
+listen("hotkey-card", (e) => {
+  const el = $(HOTKEY_ANCHOR[e.payload]);
+  const visible = el && el.getClientRects().length > 0 && el.getBoundingClientRect().width > 0;
+  openRadioPanel(e.payload, visible ? el : $("bar"));
+});
 
 function renderExtras(x) {
   x = { ...x, audio: mergeAudio(x.audio) };

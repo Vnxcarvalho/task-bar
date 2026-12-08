@@ -73,6 +73,7 @@ function applyAccent() {
     cardColors = a;
   } catch {}
   applyTheme();
+  if (kind === "media" && mountedCard === mediaCard) mediaCard.applyOpts();
 }
 
 /** Cores dos cards (Aparencia > Cores), por cima do tema. No vidro fosco o fundo fica
@@ -128,6 +129,11 @@ function applyTheme() {
 }
 lightQuery.addEventListener("change", applyTheme);
 listen("appearance-changed", applyAccent);
+// Link da agenda trocado nas Configuracoes: le de novo na proxima abertura do relogio.
+listen("agenda-changed", () => {
+  agendaCache = null;
+  if (kind === "clock" && mountedCard === clockCard) clockCard.loadAgenda(true);
+});
 // A gravacao do localStorage pela janela de Configuracoes chega aqui um pouco depois do
 // aviso acima: o evento "storage" garante que o tema novo seja lido.
 window.addEventListener("storage", (e) => {
@@ -429,6 +435,9 @@ function render() {
   const foot = $("foot");
   body.innerHTML = "";
   foot.innerHTML = "";
+  // Tira os botoes que o card anterior pos no cabecalho (Limpar tudo, Nao perturbe).
+  mountedCard?.unmount?.();
+  for (const b of $("panel").querySelectorAll(".head .c-head-btn, .head .c-dnd")) b.remove();
   mountedCard = null;
   if (CARDS[kind]) {
     CARDS[kind].mount(body, foot);

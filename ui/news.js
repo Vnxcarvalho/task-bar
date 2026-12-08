@@ -12,6 +12,8 @@ const NEWS = new Set([
   "settings@0.3.11", // Configuracoes reorganizadas: aba Apps
   "widgetopts@0.3.11", // Widgets > Relogio e clima, Bateria, Cards
   "colors@0.3.11", // Aparencia > Cores
+  "shortcuts@0.3.11", // Geral > Atalhos de teclado
+  "calendar@0.3.11", // Widgets > Relogio > Agenda
   "logo@0.3.10", // Aparencia > Logo do botao Iniciar
   "borders@0.3.9", // Aparencia > Bordas: todas de uma vez ou uma por item
   "menu-winx@0.3.7", // atalhos do Windows no clique direito da barra

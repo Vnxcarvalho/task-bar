@@ -30,8 +30,11 @@ const SECTIONS = {
     { type: "toggle", key: "hide_in_fullscreen", label: "Modo jogo", info: "Esconde a barra enquanto um jogo, vídeo ou app está em tela cheia." },
     { type: "toggle", key: "auto_hide", label: "Ocultar automaticamente", info: "A barra some quando o mouse sai dela e volta ao encostar o mouse na borda da tela." },
     { type: "toggle", key: "lock_dock", label: "Travar a barra", info: "Impede mudar os itens de lugar arrastando." },
-    { type: "toggle", key: "win_hotkeys", label: "Win+T e Win+1–0", info: "Win+1…Win+0 abre o 1º…10º app da barra; Win+T alterna entre os apps abertos." },
     { type: "button", label: "Ordem dos itens", text: "Restaurar", info: "Volta widgets e apps para a posição original.", action: resetLayout },
+  ],
+  "sec-atalhos": [
+    { type: "toggle", key: "win_hotkeys", label: "Atalhos dos apps", info: "Win+1…Win+0 abre o 1º…10º app da barra; Win+T alterna entre os apps abertos." },
+    { type: "toggle", key: "card_hotkeys", label: "Atalhos dos cards", info: "Win+Alt + uma letra abre o card de um widget (lista abaixo). De novo fecha." },
   ],
   // ----- Barra -----
   "sec-estilo": [
@@ -184,7 +187,42 @@ for (const [id, items] of Object.entries(SECTIONS)) {
   for (const item of items) card.appendChild(rowFor(item));
 }
 
+const SHORTCUTS = [
+  ["Win + 1 … 0", "Abre (ou traz para a frente) o 1º…10º app da barra", "win_hotkeys"],
+  ["Win + T", "Passa para o próximo app aberto", "win_hotkeys"],
+  ["Win + Alt + V", "Card do som (volume e saída de áudio)", "card_hotkeys"],
+  ["Win + Alt + M", "Card da música que está tocando", "card_hotkeys"],
+  ["Win + Alt + N", "Notificações (e o Não perturbe)", "card_hotkeys"],
+  ["Win + Alt + C", "Calendário, agenda e clima", "card_hotkeys"],
+  ["Win + Alt + Q", "Configurações rápidas", "card_hotkeys"],
+  ["Esc", "Fecha o card aberto", null],
+];
+
+function renderShortcuts() {
+  const box = $("atalhos-list");
+  box.innerHTML = "";
+  for (const [keys, what, key] of SHORTCUTS) {
+    const row = document.createElement("div");
+    row.className = "row shortcut";
+    row.classList.toggle("off", !!key && cfg[key] === false);
+    const k = document.createElement("span");
+    k.className = "keys";
+    for (const part of keys.split(" + ")) {
+      const kbd = document.createElement("kbd");
+      kbd.textContent = part;
+      k.appendChild(kbd);
+    }
+    const t = document.createElement("span");
+    t.className = "label";
+    t.innerHTML = `<span class="sub"></span>`;
+    t.firstChild.textContent = tr(what);
+    row.append(k, t);
+    box.appendChild(row);
+  }
+}
+
 function refreshControls() {
+  renderShortcuts();
   for (const u of updaters) u();
   $("lat").value = cfg.latitude ?? "";
   $("lon").value = cfg.longitude ?? "";
@@ -319,7 +357,16 @@ function widgetRows(id, a, off) {
       })).row,
     );
   }
-  if (id === "clock") {
+  if (id === "media") {
+    const opt = (key, name, desc) =>
+      apRow(name, desc, sw(a[key] !== false, (on) => saveAppearance({ [key]: on ? null : false }, { now: true }))).row;
+    rows.push(
+      opt("mediaArt", "Capa", "A capa do álbum no card. Clique nela (ou no nome da música) para abrir o app."),
+      opt("mediaProgress", "Barra de progresso", "Tempo da música; clique ou arraste para pular (se o app deixar)."),
+      opt("mediaVolume", "Volume do app", "Barrinha que muda o volume só do app que está tocando."),
+      opt("mediaTint", "Cores da capa", "O card fica no tom da capa. Desligado: usa as cores do tema dos cards."),
+    );
+  } else if (id === "clock") {
     rows.push(
       apRow(
         "Formato da hora",
@@ -330,6 +377,7 @@ function widgetRows(id, a, off) {
       apRow("Dia e data", "Dia da semana e data ao lado da hora.", sw(a.clockDate !== false, (on) => saveAppearance({ clockDate: on ? null : false }, { now: true }))).row,
       apRow("Clima", "Temperatura e ícone do tempo embaixo da hora.", sw(a.clockWeather !== false, (on) => saveAppearance({ clockWeather: on ? null : false }, { now: true }))).row,
       $("clock-coords"),
+      agendaRow(),
     );
   } else if (id === "g-bat") {
     rows.push(
@@ -347,6 +395,58 @@ function widgetRows(id, a, off) {
     rows.push(r);
   }
   return rows;
+}
+
+/** Link iCal da agenda (Google Agenda, Outlook, iCloud) para o card do relogio. */
+function agendaRow() {
+  const row = document.createElement("div");
+  row.className = "row col";
+  const label = labelBlock(
+    "Agenda (Google Agenda e outras)",
+    "Mostra os próximos compromissos no card do relógio, com o botão Entrar das reuniões (Meet, Zoom, Teams). No Google Agenda: Configurações > clique na sua agenda > Integrar agenda > copie o Endereço secreto no formato iCal e cole aqui.",
+  ).label;
+  label.querySelector(".title").dataset.new = "calendar@0.3.11";
+  const line = document.createElement("div");
+  line.className = "coords";
+  const input = document.createElement("input");
+  input.type = "password";
+  input.placeholder = tr("https://calendar.google.com/calendar/ical/.../basic.ics");
+  input.value = cfg.calendar_url || "";
+  input.spellcheck = false;
+  input.addEventListener("focus", () => (input.type = "text"));
+  input.addEventListener("blur", () => (input.type = "password"));
+  const btn = document.createElement("button");
+  btn.className = "btn";
+  btn.textContent = tr("Salvar");
+  const status = document.createElement("span");
+  status.className = "status";
+  btn.addEventListener("click", async () => {
+    const v = input.value.trim();
+    status.classList.remove("error");
+    if (v && !/^(https|webcal):\/\//i.test(v)) {
+      status.textContent = tr("O link precisa começar com https:// (o Endereço secreto no formato iCal).");
+      status.classList.add("error");
+      return;
+    }
+    await save("calendar_url", v || null);
+    if (!v) {
+      status.textContent = tr("Agenda desligada.");
+      return;
+    }
+    status.textContent = tr("Testando...");
+    try {
+      const text = await invoke("calendar_fetch");
+      const n = (text?.match(/BEGIN:VEVENT/g) || []).length;
+      status.textContent = tr("Agenda conectada ({n} eventos). Abra o card do relógio para ver.", { n });
+      emit("agenda-changed");
+    } catch (err) {
+      status.textContent = tr("Não deu para ler: {e}", { e: String(err) });
+      status.classList.add("error");
+    }
+  });
+  line.append(input, btn);
+  row.append(label, line, status);
+  return row;
 }
 
 /** "Todos os widgets": bordas, fundo dos icones e tema dos cards de uma vez. */
@@ -789,7 +889,7 @@ function renderAppearance() {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "theme";
-    const own = ["imageBlur", "imageDim", "noBorder", "borders", "logo", "logoStyle", "iconBg", "cardTheme", "batStyle", "font", "animations", "clockSeconds", "clockDate", "clockWeather"]; // nao fazem parte do tema
+    const own = ["imageBlur", "imageDim", "noBorder", "borders", "logo", "logoStyle", "iconBg", "cardTheme", "batStyle", "font", "animations", "clockSeconds", "clockDate", "clockWeather", "mediaArt", "mediaProgress", "mediaVolume", "mediaTint"]; // nao fazem parte do tema
     const same = JSON.stringify(t.a) === JSON.stringify(Object.fromEntries(Object.entries(a).filter(([k]) => !own.includes(k))));
     b.classList.toggle("active", same);
     const [bg, pill, acc] = t.preview;
@@ -1121,14 +1221,19 @@ async function reload() {
   $("coords-status").textContent = "";
 }
 
-listen("settings-section", (e) => {
+function openSection(name) {
   // A janela acabou de abrir: pontinhos de acordo com o que ja foi visto.
   paintNews(document.querySelector(".content"));
   paintTabNews();
-  const tab = { widgets: "widgets", aparencia: "aparencia", atualizacoes: "sobre", sobre: "sobre", geral: "geral", apps: "apps", barra: "dock", dock: "dock" }[e.payload] || "geral";
+  const tab = { widgets: "widgets", aparencia: "aparencia", atualizacoes: "sobre", sobre: "sobre", geral: "geral", apps: "apps", barra: "dock", dock: "dock", atalhos: "geral" }[name] || "geral";
   showTab(tab);
   reload();
-});
+}
+listen("settings-section", (e) => openSection(e.payload));
+// A janela so e criada ao abrir: a aba pedida fica guardada no backend.
+invoke("take_settings_section")
+  .then((s) => openSection(s || "geral"))
+  .catch(() => {});
 listen("settings-changed", (e) => {
   cfg = e.payload;
   refreshControls();

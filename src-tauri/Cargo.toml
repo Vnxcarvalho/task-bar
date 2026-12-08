@@ -35,6 +35,7 @@ features = [
   "Storage_Streams",
   "UI_Notifications",
   "UI_Notifications_Management",
+  "Web_Http",
   "Win32_Devices_DeviceAndDriverInstallation",
   "Win32_Devices_Display",
   "Win32_Devices_Properties",
