@@ -224,6 +224,72 @@ pub fn media_source() -> Option<(String, String)> {
     (!id.is_empty()).then_some((id, title))
 }
 
+/// O processo `pid` e do app `src` (o SourceAppUserModelId da midia, em minusculas)?
+/// "spotify.exe" (nome do exe), "chrome"/"msedge" (nome sem .exe; o audio do navegador
+/// sai por um processo dele) ou o id de um app da Store (ex.: o Spotify da Store).
+fn pid_is_app(pid: u32, src: &str) -> bool {
+    let Some(exe) = crate::sys::process_exe(pid) else { return false };
+    let path = std::path::Path::new(&exe);
+    let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let stem = path.file_stem().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+    name == src
+        || stem == src
+        || (!stem.is_empty() && src.starts_with(&format!("{stem}.")))
+        || crate::sys::process_aumid(pid).is_some_and(|a| a.to_lowercase() == src)
+}
+
+/// Volumes das sessoes de audio (as do Mixer de Volume) do app que esta tocando.
+fn media_volumes() -> Vec<windows::Win32::Media::Audio::ISimpleAudioVolume> {
+    use windows::core::Interface;
+    use windows::Win32::Media::Audio::{IAudioSessionControl2, IAudioSessionManager2, ISimpleAudioVolume};
+    let Some((source, _)) = media_source() else { return Vec::new() };
+    let src = source.to_lowercase();
+    let mut out = Vec::new();
+    unsafe {
+        let Ok(en) = CoCreateInstance::<_, IMMDeviceEnumerator>(&MMDeviceEnumerator, None, CLSCTX_ALL) else {
+            return out;
+        };
+        let Ok(dev) = en.GetDefaultAudioEndpoint(eRender, eConsole) else { return out };
+        let Ok(mgr) = dev.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None) else { return out };
+        let Ok(list) = mgr.GetSessionEnumerator() else { return out };
+        for i in 0..list.GetCount().unwrap_or(0) {
+            let Ok(ctl) = list.GetSession(i) else { continue };
+            let Ok(ctl2) = ctl.cast::<IAudioSessionControl2>() else { continue };
+            let pid = ctl2.GetProcessId().unwrap_or(0);
+            if pid == 0 || !pid_is_app(pid, &src) {
+                continue;
+            }
+            if let Ok(v) = ctl.cast::<ISimpleAudioVolume>() {
+                out.push(v);
+            }
+        }
+    }
+    out
+}
+
+/// Volume (0-100) do app que esta tocando, no Mixer de Volume; None se nao achar a sessao.
+pub fn media_app_volume() -> Option<u8> {
+    let v = media_volumes().into_iter().next()?;
+    unsafe {
+        if v.GetMute().ok()?.as_bool() {
+            return Some(0);
+        }
+        Some((v.GetMasterVolume().ok()? * 100.0).round() as u8)
+    }
+}
+
+/// Ajusta o volume do app que esta tocando (todas as sessoes dele, ex.: abas do navegador).
+pub fn set_media_app_volume(value: u8) -> bool {
+    let list = media_volumes();
+    for v in &list {
+        unsafe {
+            let _ = v.SetMasterVolume(value.min(100) as f32 / 100.0, std::ptr::null());
+            let _ = v.SetMute(false, std::ptr::null());
+        }
+    }
+    !list.is_empty()
+}
+
 pub fn media_action(action: &str) {
     let Some(s) = media_manager().and_then(|m| m.GetCurrentSession().ok()) else {
         return;

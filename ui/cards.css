@@ -1333,3 +1333,54 @@ html.theme-glass .panel {
   top: 6px;
   right: 6px;
 }
+
+/* Musica: volume so do app que esta tocando (Mixer de Volume). */
+.c-mvol {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 0 4px 2px;
+}
+
+.c-mvol[hidden] {
+  display: none;
+}
+
+.c-mvol-ico {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.c-mvol-ico:hover {
+  color: var(--text);
+}
+
+.c-mvol input[type="range"] {
+  --p: 0%;
+  flex: 1;
+  appearance: none;
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--accent) var(--p), color-mix(in srgb, var(--text) 18%, transparent) var(--p));
+  outline: none;
+  cursor: pointer;
+}
+
+.c-mvol input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+}

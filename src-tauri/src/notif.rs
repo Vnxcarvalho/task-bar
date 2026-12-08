@@ -123,8 +123,16 @@ pub fn dismiss(id: u32) {
     }
 }
 
+/// Limpa a central. O ClearNotifications do Windows pode falhar em silencio para apps fora
+/// da Store (o "Limpar tudo" nao fazia nada): dispensa uma por uma, como o X de cada item.
 pub fn clear() {
-    if let Some(l) = listener() {
-        let _ = l.ClearNotifications();
+    let Some(l) = listener() else { return };
+    let _ = l.ClearNotifications();
+    if let Some(list) = l.GetNotificationsAsync(NotificationKinds::Toast).ok().and_then(|op| op.get().ok()) {
+        for n in list {
+            if let Ok(id) = n.Id() {
+                let _ = l.RemoveNotification(id);
+            }
+        }
     }
 }

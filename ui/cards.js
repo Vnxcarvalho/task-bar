@@ -262,11 +262,55 @@ const mediaCard = {
     this.play = btn("\uF5B0", "Tocar/pausar", "toggle");
     this.play.classList.add("big");
     this.ctrl.append(btn("\uF8AC", "Anterior", "prev"), this.play, btn("\uF8AD", "Próxima", "next"));
-    this.box.append(this.art, this.text, this.ctrl);
+    // Volume so do app que esta tocando (o mesmo do Mixer de Volume do Windows).
+    const sendVol = throttled((v) => invoke("set_media_volume", { value: v }));
+    this.vol = el("div", "c-mvol");
+    this.vol.hidden = true;
+    this.volIco = el("button", "c-mvol-ico", fi(""));
+    this.volIco.title = tr("Silenciar o app");
+    this.volInput = el("input");
+    this.volInput.type = "range";
+    this.volInput.min = 0;
+    this.volInput.max = 100;
+    const paintVol = (v) => {
+      this.volInput.value = v;
+      this.volInput.style.setProperty("--p", `${v}%`);
+      this.volIco.innerHTML = fi(v === 0 ? "" : v < 34 ? "" : v < 67 ? "" : "");
+      this.vol.title = tr("Volume do app: {v}%", { v });
+    };
+    this.paintVol = paintVol;
+    const setVol = (v) => {
+      if (v > 0) this.lastVol = v;
+      paintVol(v);
+      sendVol(v);
+    };
+    this.volInput.addEventListener("input", () => setVol(+this.volInput.value));
+    this.vol.addEventListener(
+      "wheel",
+      (e) => {
+        e.preventDefault();
+        setVol(Math.max(0, Math.min(100, +this.volInput.value + (e.deltaY < 0 ? 5 : -5))));
+      },
+      { passive: false },
+    );
+    this.volIco.addEventListener("click", () => setVol(+this.volInput.value === 0 ? this.lastVol || 50 : 0));
+    this.vol.append(this.volIco, this.volInput);
+    this.box.append(this.art, this.text, this.ctrl, this.vol);
     body.appendChild(this.box);
     this.lastArt = undefined;
     this.hold = null;
+    this.volFor = null;
     this.update();
+  },
+  /** Le o volume do app quando muda quem esta tocando (some se o app nao tiver sessao). */
+  async loadVolume() {
+    const v = await invoke("media_volume").catch(() => null);
+    if (kind !== "media") return;
+    this.vol.hidden = v == null;
+    if (v != null) {
+      if (v > 0) this.lastVol = v;
+      this.paintVol(v);
+    }
   },
   update() {
     if (this.hold && cx?.media) {
@@ -291,6 +335,12 @@ const mediaCard = {
     }
     for (const b of this.ctrl.querySelectorAll("button")) b.disabled = !m;
     this.art.disabled = !m;
+    const who = m ? `${m.title}|${m.artist}` : null;
+    if (who !== this.volFor) {
+      this.volFor = who;
+      if (m) this.loadVolume();
+      else this.vol.hidden = true;
+    }
     const art = m?.art || null;
     if (art !== this.lastArt) {
       this.lastArt = art;
