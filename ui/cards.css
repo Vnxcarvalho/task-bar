@@ -1348,29 +1348,39 @@ html.theme-glass .panel {
 }
 
 /* Musica: volume so do app que esta tocando (Mixer de Volume). */
+/* Volume do app no card de musica: igual a barra de progresso (linha fina, bolinha so
+   ao passar o mouse); o icone fica no lugar do tempo, para as duas barras alinharem. */
 .c-mvol {
   display: flex;
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 0 4px 2px;
+  padding: 0 4px;
+  color: var(--muted);
 }
 
 .c-mvol[hidden] {
   display: none;
 }
 
+/* Do lado direito, o mesmo espaco do tempo total da musica. */
+.c-mvol::after {
+  content: "";
+  flex: none;
+  width: 22px;
+}
+
 .c-mvol-ico {
   flex: none;
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 18px;
+  padding: 0;
   border: 0;
-  border-radius: 6px;
   background: transparent;
-  color: var(--muted);
+  color: inherit;
   display: grid;
   place-items: center;
-  font-size: 13px;
+  font-size: 11px;
   cursor: pointer;
 }
 
@@ -1384,18 +1394,23 @@ html.theme-glass .panel {
   appearance: none;
   height: 4px;
   border-radius: 999px;
-  background: linear-gradient(to right, var(--accent) var(--p), color-mix(in srgb, var(--text) 18%, transparent) var(--p));
+  background: linear-gradient(to right, var(--text) var(--p), color-mix(in srgb, var(--text) 18%, transparent) var(--p));
   outline: none;
   cursor: pointer;
 }
 
 .c-mvol input[type="range"]::-webkit-slider-thumb {
   appearance: none;
-  width: 12px;
-  height: 12px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
   background: var(--text);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.c-mvol:hover input[type="range"]::-webkit-slider-thumb {
+  opacity: 1;
 }
 
 /* Configuracoes rapidas: nivel da bateria embaixo dos sliders. */
