@@ -133,6 +133,15 @@ async function switchCard(k) {
   await reveal();
 }
 
+/** 0:00 / 1:02:03 */
+function fmtTime(ms) {
+  const t = Math.floor(ms / 1000);
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  const sec = String(t % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
+}
+
 function levelCard({ glyph, mutedGlyph, title, field, mutedField, target, cmd, settings, settingsTitle, missing, more }) {
   return {
     glyph,
@@ -405,12 +414,61 @@ const mediaCard = {
     );
     this.volIco.addEventListener("click", () => setVol(+this.volInput.value === 0 ? this.lastVol || 50 : 0));
     this.vol.append(this.volIco, this.volInput);
-    this.box.append(this.art, this.text, this.ctrl, this.vol);
+    // Progresso da faixa: tempo atual, barra (clicar/arrastar pula, se o app deixar) e duracao.
+    this.prog = el("div", "c-prog");
+    this.progCur = el("span", "c-prog-t", "0:00");
+    this.progEnd = el("span", "c-prog-t", "0:00");
+    this.progInput = el("input");
+    this.progInput.type = "range";
+    this.progInput.min = 0;
+    this.progInput.max = 1000;
+    this.progInput.addEventListener("pointerdown", () => (this.seeking = true));
+    this.progInput.addEventListener("input", () => {
+      const m = cx?.media;
+      if (!m?.duration) return;
+      const ms = (+this.progInput.value / 1000) * m.duration;
+      this.progCur.textContent = fmtTime(ms);
+      this.progInput.style.setProperty("--p", `${this.progInput.value / 10}%`);
+    });
+    this.progInput.addEventListener("change", () => {
+      const m = cx?.media;
+      this.seeking = false;
+      if (!m?.duration || !m.seekable) return;
+      const ms = Math.round((+this.progInput.value / 1000) * m.duration);
+      invoke("media_seek", { ms });
+      // Mostra a nova posicao ja (o app informa a dele um pouco depois).
+      cx.media = { ...m, position: ms, updated: Date.now() };
+      this.tickProgress();
+    });
+    this.prog.append(this.progCur, this.progInput, this.progEnd);
+    this.prog.hidden = true;
+    clearInterval(this.progTimer);
+    this.progTimer = setInterval(() => {
+      if (mountedCard !== this || $("panel").classList.contains("off")) return clearInterval(this.progTimer);
+      this.tickProgress();
+    }, 500);
+    this.box.append(this.art, this.text, this.prog, this.ctrl, this.vol);
     body.appendChild(this.box);
     this.lastArt = undefined;
     this.hold = null;
     this.volFor = null;
     this.update();
+  },
+  /** Posicao atual: a informada pelo app mais o tempo desde entao (se estiver tocando). */
+  tickProgress() {
+    const m = cx?.media;
+    const show = !!(m && m.duration > 0 && m.position != null);
+    this.prog.hidden = !show;
+    if (!show || this.seeking) return;
+    let pos = m.position;
+    if (m.playing && m.updated) pos += Math.max(0, Date.now() - m.updated);
+    pos = Math.min(Math.max(0, pos), m.duration);
+    const v = Math.round((pos / m.duration) * 1000);
+    this.progInput.value = v;
+    this.progInput.style.setProperty("--p", `${v / 10}%`);
+    this.progInput.disabled = !m.seekable;
+    this.progCur.textContent = fmtTime(pos);
+    this.progEnd.textContent = fmtTime(m.duration);
   },
   /** Le o volume do app quando muda quem esta tocando (some se o app nao tiver sessao). */
   async loadVolume() {
@@ -445,6 +503,7 @@ const mediaCard = {
     }
     for (const b of this.ctrl.querySelectorAll("button")) b.disabled = !m;
     this.art.disabled = !m;
+    this.tickProgress();
     const who = m ? `${m.title}|${m.artist}` : null;
     if (who !== this.volFor) {
       this.volFor = who;

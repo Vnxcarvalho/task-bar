@@ -1547,3 +1547,48 @@ html.theme-glass .panel {
 .section[hidden] {
   display: none;
 }
+
+/* Musica: progresso da faixa. */
+.c-prog {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 0 4px;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.c-prog[hidden] {
+  display: none;
+}
+
+.c-prog input[type="range"] {
+  --p: 0%;
+  flex: 1;
+  appearance: none;
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--text) var(--p), color-mix(in srgb, var(--text) 18%, transparent) var(--p));
+  outline: none;
+  cursor: pointer;
+}
+
+.c-prog input[type="range"]:disabled {
+  cursor: default;
+}
+
+.c-prog input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--text);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.c-prog:hover input[type="range"]:not(:disabled)::-webkit-slider-thumb {
+  opacity: 1;
+}

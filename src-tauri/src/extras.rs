@@ -142,6 +142,13 @@ pub struct Media {
     /// Capa do que esta tocando (album no Spotify, thumbnail do video no navegador),
     /// como `data:image/...;base64,...`.
     pub art: Option<String>,
+    /// Posicao e duracao em ms, e quando a posicao foi medida (ms desde 1970): o card
+    /// avanca a barra sozinho enquanto toca. None se o app nao informa.
+    pub position: Option<i64>,
+    pub duration: Option<i64>,
+    pub updated: Option<i64>,
+    /// O app aceita pular para um ponto (clicar na barra).
+    pub seekable: bool,
 }
 
 /// Capa da faixa atual: (titulo+artista, capa, tentativas). Ler a capa a cada segundo
@@ -201,11 +208,37 @@ pub fn media(mgr: &MediaManager) -> Option<Media> {
         .and_then(|i| i.PlaybackStatus().ok())
         == Some(PlaybackStatus::Playing);
     let art = cached_art(&format!("{title}{artist}"), &props);
+    let (mut position, mut duration, mut updated) = (None, None, None);
+    if let Ok(t) = s.GetTimelineProperties() {
+        let ms = |d: windows::Foundation::TimeSpan| d.Duration / 10_000;
+        let start = t.StartTime().map(ms).unwrap_or(0);
+        let end = t.EndTime().map(ms).unwrap_or(0);
+        if end - start > 1000 {
+            duration = Some(end - start);
+            position = t.Position().map(|p| ms(p) - start).ok();
+            // 100 ns desde 1601 -> ms desde 1970.
+            updated = t
+                .LastUpdatedTime()
+                .ok()
+                .map(|d| (d.UniversalTime - 116_444_736_000_000_000) / 10_000)
+                .filter(|v| *v > 0);
+        }
+    }
+    let seekable = s
+        .GetPlaybackInfo()
+        .ok()
+        .and_then(|i| i.Controls().ok())
+        .and_then(|c| c.IsPlaybackPositionEnabled().ok())
+        .unwrap_or(false);
     Some(Media {
         title,
         artist,
         playing,
         art,
+        position,
+        duration,
+        updated,
+        seekable,
     })
 }
 
@@ -288,6 +321,15 @@ pub fn set_media_app_volume(value: u8) -> bool {
         }
     }
     !list.is_empty()
+}
+
+/// Pula para `ms` na faixa atual.
+pub fn media_seek(ms: i64) {
+    if let Some(s) = media_manager().and_then(|m| m.GetCurrentSession().ok()) {
+        if let Ok(op) = s.TryChangePlaybackPositionAsync(ms.max(0) * 10_000) {
+            let _ = op.get();
+        }
+    }
 }
 
 pub fn media_action(action: &str) {

@@ -295,8 +295,19 @@ svg .fill {
   transition: transform 0.2s ease, background 0.12s ease !important;
 }
 
+/* Hover do Iniciar igual ao dos apps: fundo leve arredondado e a logo sobe um pouco. */
+#bar .start {
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
 .start:hover {
-  background: var(--btn-hover);
+  background: #1f1f21;
+}
+
+.no-cards #bar .start:hover,
+:is(.logo-large, .logo-medium) #bar .start:hover {
+  background: rgba(255, 255, 255, 0.06) !important;
+  border-radius: var(--radius);
 }
 
 /* Logo do taskdock no lugar do logo do Windows */
@@ -304,12 +315,12 @@ svg .fill {
   width: 32px;
   height: 32px;
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
-  transition: transform 0.18s cubic-bezier(0.3, 1.4, 0.5, 1);
+  transition: transform 0.12s ease-out;
   pointer-events: none;
 }
 
 .start:hover .startlogo {
-  transform: scale(1.1);
+  transform: translateY(-1px) scale(1.06);
 }
 
 .start:active .startlogo {
@@ -340,16 +351,15 @@ svg .fill {
   height: var(--logo-size);
   flex: none;
   filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.55));
-  transition: transform 0.18s cubic-bezier(0.3, 1.4, 0.5, 1), filter 0.18s ease;
+  transition: transform 0.12s ease-out;
 }
 
 :is(.logo-large, .logo-medium) .start:hover .startlogo {
-  transform: scale(1.08);
-  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--accent) 55%, transparent));
+  transform: translateY(-1px) scale(1.06);
 }
 
 :is(.logo-large, .logo-medium) .start:active .startlogo {
-  transform: scale(0.95);
+  transform: scale(0.94);
 }
 
 /* Logo pequena no "App em foco" quando o foco esta na area de trabalho */

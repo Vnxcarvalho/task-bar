@@ -1365,6 +1365,11 @@ async fn set_volume(value: u8) -> Result<(), String> {
     mta(move || extras::set_volume(value)).await
 }
 
+#[tauri::command]
+async fn media_seek(ms: i64) -> Result<(), String> {
+    mta(move || extras::media_seek(ms)).await
+}
+
 /// Volume (no Mixer de Volume) do app que esta tocando a midia.
 #[tauri::command]
 async fn media_volume() -> Result<Option<u8>, String> {
@@ -2098,7 +2103,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_tiles, get_icon, tile_click, tile_menu, dock_menu, dock_ready, start_pressed,
             start_click, get_extras, audio_toggle, set_volume, media_control, media_open, set_brightness,
-            radio_toggle, set_mic_volume, media_volume, set_media_volume, mixer, set_output, set_app_volume, radio_panel_switch, notif_list, notif_dismiss, notif_clear, notif_open, shell_action, get_location, hide_menu, menu_fit, open_settings, app_quit,
+            radio_toggle, set_mic_volume, media_volume, set_media_volume, media_seek, mixer, set_output, set_app_volume, radio_panel_switch, notif_list, notif_dismiss, notif_clear, notif_open, shell_action, get_location, hide_menu, menu_fit, open_settings, app_quit,
             get_settings, set_setting, set_bar_height, set_tile_order, get_monitors, get_monitor_focus, toggle_tray, get_windows_accent, set_bar_effect,
             radio_panel, radio_panel_height, hide_radio_panel, wifi_list, wifi_connect, wifi_disconnect, bt_list,
             show_preview, hide_preview, preview_hover, preview_activate, preview_close,

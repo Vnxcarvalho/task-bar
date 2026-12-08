@@ -11,6 +11,10 @@ const LOGOS = [
   ["azul", "Azul", 200],
   ["roxa", "Roxa", 275],
   ["branca", "Branca", null],
+  // Logos classicas do Windows (fora da escolha automatica pela cor).
+  ["windows-xp", "Windows XP", null],
+  ["windows-7", "Windows 7", null],
+  ["windows-11", "Windows 11", null],
 ];
 
 const DEFAULT_ACCENT = "#ff2d55";
