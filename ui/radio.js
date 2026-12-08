@@ -19,8 +19,42 @@ let errorFor = {}; // ssid -> mensagem
 let needPass = new Set(); // redes que pediram senha
 let scanning = false;
 
-const hide = () => invoke("hide_radio_panel");
+// Sem "piscada": o painel fica invisivel (opacidade 0) ate o card novo estar montado e com o
+// tamanho certo, e some antes da janela esconder (senao, ao abrir de novo, o Windows mostra
+// por um instante o ultimo quadro, com o card anterior).
+function conceal() {
+  $("panel").classList.add("off");
+  $("panel").classList.remove("enter");
+}
+async function reveal() {
+  const h = Math.ceil($("panel").getBoundingClientRect().height);
+  if (h) {
+    lastH = h;
+    await invoke("radio_panel_height", { height: h }).catch(() => {});
+  }
+  requestAnimationFrame(() => {
+    $("panel").classList.remove("off");
+    $("panel").classList.add("enter");
+  });
+}
+let hiding = false;
+function hide() {
+  if (hiding) return;
+  hiding = true;
+  conceal();
+  // Espera o quadro invisivel ser pintado antes de esconder a janela.
+  requestAnimationFrame(() =>
+    setTimeout(async () => {
+      const closed = await invoke("hide_radio_panel").catch(() => true);
+      hiding = false;
+      // O backend ignora o "perdeu o foco" logo depois de abrir (troca de card).
+      if (closed === false) reveal();
+    }, 0),
+  );
+}
 window.addEventListener("blur", hide);
+// Clique de novo no mesmo widget: o backend pede para fechar por aqui.
+listen("radio-close", hide);
 window.addEventListener("keydown", (e) => {
   if (e.key === "Escape") hide();
 });
@@ -34,8 +68,27 @@ function applyAccent() {
     else root.removeProperty("--accent");
     // Texto/icone em cima da cor de destaque: escuro se ela for clara (branco, amarelo).
     root.setProperty("--on-accent", isLight(a.accent) ? "#111113" : "#fff");
+    document.documentElement.classList.toggle("accent-light", isLight(a.accent));
+    cardTheme = a.cardTheme || "system";
   } catch {}
+  applyTheme();
 }
+
+// Tema dos paineis: Sistema (segue o Windows), Escuro, Claro ou Vidro fosco.
+let cardTheme = "system";
+let glassOn = null;
+const lightQuery = window.matchMedia("(prefers-color-scheme: light)");
+function applyTheme() {
+  const t = cardTheme === "system" ? (lightQuery.matches ? "light" : "dark") : cardTheme;
+  const cls = document.documentElement.classList;
+  for (const k of ["dark", "light", "glass"]) cls.toggle(`theme-${k}`, t === k);
+  const glass = t === "glass";
+  if (glass !== glassOn) {
+    glassOn = glass;
+    invoke("set_bar_effect", { frosted: glass }).catch(() => {});
+  }
+}
+lightQuery.addEventListener("change", applyTheme);
 listen("appearance-changed", applyAccent);
 
 /** Cor clara o bastante para texto branco ficar ilegivel por cima (luminancia relativa). */
@@ -110,6 +163,10 @@ function header() {
   const card = CARDS[kind];
   $("radio-switch").hidden = !!card;
   $("panel").classList.toggle("compact", !!card?.compact);
+  $("panel").classList.toggle("bare", !!card?.bare);
+  // Cores que um card poe no painel (o de midia usa as da capa).
+  $("panel").removeAttribute("style");
+  $("panel").classList.remove("tinted");
   // Botoes que um card poe no cabecalho (ex.: "Limpar tudo" das notificacoes).
   for (const b of document.querySelectorAll(".head .c-head-btn")) b.remove();
   if (card) {
@@ -361,6 +418,7 @@ async function load(scan) {
 }
 
 listen("radio-open", async (e) => {
+  conceal();
   kind = CARDS[e.payload] || e.payload === "bluetooth" ? e.payload : "wifi";
   openSsid = null;
   errorFor = {};
@@ -369,6 +427,7 @@ listen("radio-open", async (e) => {
   if (x?.radios) radios = x.radios;
   if (x) cx = x;
   render();
+  await reveal();
   if (CARDS[kind]) return;
   // Primeiro o que o Windows ja sabe (instantaneo), depois uma busca nova.
   await load(false);

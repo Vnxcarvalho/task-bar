@@ -231,9 +231,17 @@ const micCard = levelCard({
 const mediaCard = {
   glyph: "\uE8D6",
   title: "Tocando agora",
-  mount(body, foot) {
+  bare: true, // sem cabecalho e rodape: a capa e o player ocupam o card
+  mount(body) {
     this.box = el("div", "c-media");
-    this.art = el("div", "c-media-art", fi("\uE8D6"));
+    // Capa grande: o clique abre o app que esta tocando (Spotify, a aba do navegador...).
+    this.art = el("button", "c-media-art", `${fi("\uE8D6")}<span class="c-media-open">${fi("\uE8A7")}${esc(tr("Abrir app"))}</span>`);
+    this.art.title = tr("Abrir app");
+    this.art.addEventListener("click", () => {
+      if (!cx?.media) return;
+      invoke("media_open");
+      hide();
+    });
     this.text = el("div", "c-media-text");
     this.ctrl = el("div", "c-media-ctrl");
     const btn = (glyph, title, action) => {
@@ -256,13 +264,6 @@ const mediaCard = {
     this.ctrl.append(btn("\uF8AC", "Anterior", "prev"), this.play, btn("\uF8AD", "Próxima", "next"));
     this.box.append(this.art, this.text, this.ctrl);
     body.appendChild(this.box);
-    // Rodape: abre o app que esta tocando (Spotify, a aba do navegador...).
-    this.open = el("button", "link", `${fi("\uE8A7")}${esc(tr("Abrir app"))}`);
-    this.open.addEventListener("click", () => {
-      invoke("media_open");
-      invoke("hide_radio_panel");
-    });
-    foot.appendChild(this.open);
     this.lastArt = undefined;
     this.hold = null;
     this.update();
@@ -277,7 +278,6 @@ const mediaCard = {
   paint() {
     const m = cx?.media;
     this.box.classList.toggle("idle", !m);
-    this.open.disabled = !m;
     const text = m
       ? `<b>${esc(m.title)}</b><small>${esc(m.artist || "")}</small>`
       : `<b>${esc(tr("Nada tocando"))}</b><small>${esc(tr("Toque algo no Spotify, no navegador..."))}</small>`;
@@ -290,14 +290,87 @@ const mediaCard = {
       this.play.innerHTML = fi(g);
     }
     for (const b of this.ctrl.querySelectorAll("button")) b.disabled = !m;
+    this.art.disabled = !m;
     const art = m?.art || null;
     if (art !== this.lastArt) {
       this.lastArt = art;
       this.art.style.backgroundImage = art ? `url("${art}")` : "";
       this.art.classList.toggle("has-art", !!art);
+      tintFromArt(art);
     }
   },
 };
+
+/** Pinta o card com as cores da capa: fundo escuro no tom dela, botao de play claro. */
+function tintFromArt(art) {
+  const panel = $("panel");
+  const clear = () => {
+    panel.removeAttribute("style");
+    panel.classList.remove("tinted");
+  };
+  if (!art) return clear();
+  const img = new Image();
+  img.onload = () => {
+    if (kind !== "media" || mediaCard.lastArt !== art) return;
+    const n = 24;
+    const c = document.createElement("canvas");
+    c.width = n;
+    c.height = n;
+    const ctx = c.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, n, n);
+    let d;
+    try {
+      d = ctx.getImageData(0, 0, n, n).data;
+    } catch {
+      return clear();
+    }
+    // Media ponderada pela saturacao: a cor "da capa", nao o cinza do fundo dela.
+    let r = 0;
+    let g = 0;
+    let b = 0;
+    let w = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const [pr, pg, pb] = [d[i], d[i + 1], d[i + 2]];
+      const max = Math.max(pr, pg, pb);
+      const min = Math.min(pr, pg, pb);
+      const sat = max === 0 ? 0 : (max - min) / max;
+      const k = 0.15 + sat * sat * 3 * (max > 30 ? 1 : 0.2);
+      r += pr * k;
+      g += pg * k;
+      b += pb * k;
+      w += k;
+    }
+    const [h, s] = rgbToHsl(r / w, g / w, b / w);
+    const bg = hsl(h, Math.min(s, 0.55), 0.17);
+    const row = hsl(h, Math.min(s, 0.5), 0.25);
+    const hover = hsl(h, Math.min(s, 0.5), 0.31);
+    const accent = hsl(h, Math.min(Math.max(s, 0.35), 0.85), 0.72);
+    panel.classList.add("tinted");
+    panel.style.cssText =
+      `--bg:${bg};--row:${row};--row-hover:${hover};--text:#fff;--muted:rgba(255,255,255,.66);` +
+      `--line:rgba(255,255,255,.1);--border:rgba(255,255,255,.12);--accent:${accent};--on-accent:${bg}`;
+  };
+  img.src = art;
+}
+
+function rgbToHsl(r, g, b) {
+  r /= 255;
+  g /= 255;
+  b /= 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  let h;
+  if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+  else if (max === g) h = (b - r) / d + 2;
+  else h = (r - g) / d + 4;
+  return [h * 60, s, l];
+}
+
+const hsl = (h, s, l) => `hsl(${h.toFixed(0)} ${(s * 100).toFixed(0)}% ${(l * 100).toFixed(0)}%)`;
 
 // ---------------------------------------------------------------------------
 // CPU e memoria (cards separados): anel, grafico do ultimo minuto e os programas
@@ -594,7 +667,7 @@ const notifCard = {
         item.addEventListener("click", () => {
           invoke("notif_open", { aumid: n.aumid });
           invoke("notif_dismiss", { id: n.id });
-          invoke("hide_radio_panel");
+          hide();
         });
         const x = el("button", "c-nclose", fi("\uE711"));
         x.title = tr("Dispensar");

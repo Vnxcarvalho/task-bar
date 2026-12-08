@@ -617,7 +617,7 @@ function renderAppearance() {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "theme";
-    const own = ["imageBlur", "imageDim", "noBorder", "borders", "logo", "logoStyle", "iconBg"]; // nao fazem parte do tema
+    const own = ["imageBlur", "imageDim", "noBorder", "borders", "logo", "logoStyle", "iconBg", "cardTheme"]; // nao fazem parte do tema
     const same = JSON.stringify(t.a) === JSON.stringify(Object.fromEntries(Object.entries(a).filter(([k]) => !own.includes(k))));
     b.classList.toggle("active", same);
     const [bg, pill, acc] = t.preview;
@@ -646,7 +646,7 @@ function renderAppearance() {
     b.append(prev, name);
     b.addEventListener("click", () => {
       // Mantem a imagem de fundo guardada (so troca o tipo de fundo), as bordas e a logo.
-      saveAppearance({ ...t.a, noBorder: a.noBorder, borders: a.borders, logo: a.logo, logoStyle: a.logoStyle, iconBg: a.iconBg }, { replace: true, now: true });
+      saveAppearance({ ...t.a, noBorder: a.noBorder, borders: a.borders, logo: a.logo, logoStyle: a.logoStyle, iconBg: a.iconBg, cardTheme: a.cardTheme }, { replace: true, now: true });
     });
     themes.appendChild(b);
   }
@@ -754,6 +754,18 @@ function renderAppearance() {
         [["solid", "Sólido"], ["glass", "Vidro"], ["outline", "Contorno"], ["flat", "Sem fundo"]],
         a.pillStyle || "solid",
         (v) => saveAppearance({ pillStyle: v === "solid" ? null : v }, { now: true }),
+      ),
+    ).row,
+  );
+  // Tema dos paineis que abrem pela barra (cards dos widgets, Wi-Fi, Bluetooth).
+  st.append(
+    apRow(
+      "Tema dos cards",
+      "Cards dos widgets e painéis de Wi-Fi e Bluetooth. Sistema: claro ou escuro conforme o Windows. Vidro fosco: o que está atrás fica borrado.",
+      apSeg(
+        [["system", "Sistema"], ["dark", "Escuro"], ["light", "Claro"], ["glass", "Vidro fosco"]],
+        a.cardTheme || "system",
+        (v) => saveAppearance({ cardTheme: v === "system" ? null : v }, { now: true }),
       ),
     ).row,
   );

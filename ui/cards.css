@@ -63,13 +63,13 @@
   appearance: none;
   height: 6px;
   border-radius: 999px;
-  background: linear-gradient(to right, var(--accent) var(--p), #3a3a3d var(--p));
+  background: linear-gradient(to right, var(--accent) var(--p), var(--ctrl) var(--p));
   outline: none;
   cursor: pointer;
 }
 
 .c-slider.muted input[type="range"] {
-  background: linear-gradient(to right, #6a6a70 var(--p), #3a3a3d var(--p));
+  background: linear-gradient(to right, var(--off) var(--p), var(--ctrl) var(--p));
 }
 
 .c-slider input[type="range"]::-webkit-slider-thumb {
@@ -84,7 +84,7 @@
 }
 
 .c-slider.muted input[type="range"]::-webkit-slider-thumb {
-  border-color: #6a6a70;
+  border-color: var(--off);
 }
 
 .c-slider input[type="range"]:active::-webkit-slider-thumb {
@@ -227,7 +227,7 @@
 }
 
 .c-ring .bg {
-  stroke: #2e2e31;
+  stroke: var(--track);
 }
 
 .c-ring .fg {
@@ -330,7 +330,7 @@
   grid-column: 2 / 4;
   height: 3px;
   border-radius: 2px;
-  background: #2e2e31;
+  background: var(--track);
   overflow: hidden;
 }
 
@@ -483,7 +483,7 @@
 }
 
 .c-cal-day.other {
-  color: rgba(244, 244, 246, 0.28);
+  color: var(--faint);
 }
 
 .c-cal-day.today {
@@ -623,14 +623,14 @@
   height: 170px;
   margin: 0;
   border-radius: 14px;
-  background: linear-gradient(to top, var(--accent) var(--p), #333336 var(--p));
+  background: linear-gradient(to top, var(--accent) var(--p), var(--track) var(--p));
   outline: none;
   cursor: pointer;
   overflow: hidden;
 }
 
 .c-v-range.muted {
-  background: linear-gradient(to top, #5c5c62 var(--p), #333336 var(--p));
+  background: linear-gradient(to top, var(--off) var(--p), var(--track) var(--p));
 }
 
 .c-v-range::-webkit-slider-thumb {
@@ -706,7 +706,7 @@
   margin: 4px 6px 2px;
   height: 56px;
   border-radius: 8px;
-  background: #151517;
+  background: var(--well);
   overflow: hidden;
 }
 
@@ -833,7 +833,7 @@
 .c-nletter {
   display: grid;
   place-items: center;
-  background: #3a3a3d;
+  background: var(--ctrl);
   color: var(--text);
   font-size: 10px;
 }
@@ -872,7 +872,7 @@
 
 .c-notif p {
   margin-top: 3px;
-  color: rgba(244, 244, 246, 0.78);
+  color: var(--text-2);
   line-height: 1.35;
   white-space: pre-line;
   display: -webkit-box;
@@ -903,6 +903,173 @@
 }
 
 .c-nclose:hover {
-  background: #3a3a3d;
+  background: var(--ctrl);
   color: var(--text);
+}
+
+/* ===== Midia: capa grande (clique abre o app), nome e player embaixo ===== */
+
+.panel.bare .head,
+.panel.bare .foot {
+  display: none;
+}
+
+.panel.bare .body {
+  padding: 12px;
+}
+
+.panel.tinted {
+  transition: background-color 0.4s ease;
+}
+
+.c-media {
+  gap: 12px;
+  padding: 0;
+}
+
+.c-media-art {
+  position: relative;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border: 0;
+  border-radius: 12px;
+  font-size: 56px;
+  color: var(--muted);
+  cursor: pointer;
+  overflow: hidden;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+}
+
+.c-media-art:disabled {
+  cursor: default;
+}
+
+.c-media-open {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 26px 0 12px;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.7), transparent);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity 0.15s,
+    transform 0.15s;
+}
+
+.c-media-open .fi {
+  font-size: 13px;
+}
+
+.c-media-art:not(:disabled):hover .c-media-open {
+  opacity: 1;
+  transform: none;
+}
+
+.c-media-art.has-art > .fi {
+  display: none;
+}
+
+.c-media-text {
+  width: 100%;
+  margin-top: 4px;
+}
+
+.c-media-text b {
+  font-size: 16px;
+}
+
+.c-media-text small {
+  font-size: 12.5px;
+}
+
+.c-media-ctrl {
+  gap: 18px;
+  padding-bottom: 2px;
+}
+
+.panel.tinted .c-round:not(.big) {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+
+.panel.tinted .c-round:not(.big):hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+/* ===== Temas dos paineis (Configuracoes > Aparencia > Tema dos cards) =====
+   O radio.js poe a classe no <html>: theme-dark, theme-light ou theme-glass ("Sistema"
+   escolhe claro/escuro pelo Windows). No vidro fosco o backend liga o efeito acrilico da
+   janela e o fundo do painel fica translucido. */
+
+html.theme-light {
+  --bg: #f6f6f8;
+  --row: #ebebee;
+  --row-hover: #e1e1e5;
+  --line: rgba(0, 0, 0, 0.08);
+  --text: #1b1b1f;
+  --muted: rgba(27, 27, 31, 0.56);
+  --border: rgba(0, 0, 0, 0.12);
+  --chip: #e3e3e7;
+  --ctrl: #d6d6db;
+  --ctrl-hover: #c9c9cf;
+  --field: #ffffff;
+  --track: #d9d9de;
+  --well: #ececf0;
+  --off: #a4a4ab;
+  --text-2: rgba(27, 27, 31, 0.78);
+  --faint: rgba(27, 27, 31, 0.28);
+}
+
+html.theme-light .switch::after {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+
+/* Cor de destaque clara (ex.: branco) some no fundo claro: usa o texto escuro. */
+html.theme-light.accent-light {
+  --accent: #1b1b1f !important;
+  --on-accent: #fff !important;
+}
+
+html.theme-glass {
+  --bg: rgba(24, 24, 27, 0.5);
+  --row: rgba(255, 255, 255, 0.07);
+  --row-hover: rgba(255, 255, 255, 0.12);
+  --line: rgba(255, 255, 255, 0.1);
+  --border: rgba(255, 255, 255, 0.16);
+  --chip: rgba(255, 255, 255, 0.09);
+  --ctrl: rgba(255, 255, 255, 0.16);
+  --ctrl-hover: rgba(255, 255, 255, 0.22);
+  --field: rgba(0, 0, 0, 0.25);
+  --track: rgba(255, 255, 255, 0.14);
+  --well: rgba(0, 0, 0, 0.2);
+  --off: rgba(255, 255, 255, 0.35);
+}
+
+/* O acrilico pinta o retangulo da janela: cantos menores combinam melhor. */
+html.theme-glass .panel {
+  border-radius: 8px;
+}
+
+/* ===== Abrir sem piscar (ver conceal/reveal no radio.js) ===== */
+
+.panel {
+  animation: none;
+}
+
+.panel.off {
+  opacity: 0;
+}
+
+.panel.enter {
+  animation: rise 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
 }

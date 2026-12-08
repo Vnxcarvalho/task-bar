@@ -1650,7 +1650,9 @@ fn radio_panel(app: AppHandle, window: WebviewWindow, kind: String, x: f64) -> R
         }
         if panel.is_visible().unwrap_or(false) && r.kind == kind {
             drop(r);
-            hide_radio_panel(app.clone());
+            // O painel some primeiro (sem deixar o ultimo quadro para a proxima abertura)
+            // e depois chama hide_radio_panel.
+            let _ = panel.emit("radio-close", ());
             return Ok(());
         }
         let scale = window.scale_factor().unwrap_or(1.0);
@@ -1698,18 +1700,21 @@ fn radio_panel_height(app: AppHandle, height: f64) {
 
 /// O painel perdeu o foco (clique fora) ou foi fechado.
 #[tauri::command]
-fn hide_radio_panel(app: AppHandle) {
+/// Devolve se fechou: logo depois de abrir (troca de card) o "perdeu o foco" e ignorado, e
+/// o painel volta a aparecer.
+fn hide_radio_panel(app: AppHandle) -> bool {
     if let Some(panel) = app.get_webview_window("radio") {
         if panel.is_visible().unwrap_or(false) {
             let mut r = RADIO.lock().unwrap();
             if r.opened_at.is_some_and(|t| t.elapsed() < Duration::from_millis(350)) {
-                return;
+                return false;
             }
             let _ = panel.hide();
             r.closed_at = Some((std::time::Instant::now(), r.kind.clone()));
             let _ = app.emit("radio-panel", None::<String>);
         }
     }
+    true
 }
 
 #[tauri::command]

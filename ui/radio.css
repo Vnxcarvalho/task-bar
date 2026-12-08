@@ -8,6 +8,16 @@
   --text: #f4f4f6;
   --muted: rgba(244, 244, 246, 0.55);
   --accent: #ff2d55; /* sobrescrita pela cor de destaque da aba Aparencia */
+  --border: rgba(255, 255, 255, 0.1);
+  --chip: #2a2a2d;
+  --ctrl: #3a3a3d;
+  --ctrl-hover: #47474b;
+  --field: #141415;
+  --track: #333336;
+  --well: #151517;
+  --off: #6a6a70;
+  --text-2: rgba(244, 244, 246, 0.78);
+  --faint: rgba(244, 244, 246, 0.28);
 }
 
 * {
@@ -48,7 +58,7 @@ input {
   flex-direction: column;
   max-height: 520px;
   background: var(--bg);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--border);
   border-radius: 12px;
   overflow: hidden;
   animation: rise 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -115,7 +125,7 @@ input {
   width: 40px;
   height: 22px;
   border-radius: 999px;
-  background: #3a3a3d;
+  background: var(--ctrl);
   cursor: pointer;
   transition: background 0.15s;
 }
@@ -161,7 +171,7 @@ input {
 }
 
 .body::-webkit-scrollbar-thumb {
-  background: #3a3a3d;
+  background: var(--ctrl);
   border-radius: 3px;
 }
 
@@ -203,7 +213,7 @@ input {
   display: grid;
   place-items: center;
   font-size: 16px;
-  background: #2a2a2d;
+  background: var(--chip);
   color: var(--muted);
 }
 
@@ -265,7 +275,7 @@ input {
   padding: 0 10px;
   border-radius: 7px;
   border: 1px solid var(--line);
-  background: #141415;
+  background: var(--field);
   outline: none;
 }
 
@@ -297,13 +307,13 @@ input {
   padding: 0 14px;
   border: 0;
   border-radius: 999px;
-  background: #3a3a3d;
+  background: var(--ctrl);
   font-weight: 600;
   cursor: pointer;
 }
 
 .btn:hover {
-  background: #47474b;
+  background: var(--ctrl-hover);
 }
 
 .btn.primary {
