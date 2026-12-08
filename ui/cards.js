@@ -678,6 +678,8 @@ function usageCard({ glyph, title, ringCls, hist, value, warn, bad, sub, listTit
       top.append(this.ring, this.sub);
       this.chart = el("div", "c-chart");
       this.list = el("div", "c-procs");
+      // Lista nova a cada abertura: sem isso, reabrir o card mostrava a lista vazia.
+      this.lastProcs = null;
       body.append(top, this.chart, el("div", "section", esc(tr(listTitle))), this.list);
       foot.appendChild(link("\uE9D9", "Gerenciador de Tarefas", "taskmgr"));
       foot.appendChild(link("\uE7F8", "Sobre o sistema", "system"));
@@ -694,7 +696,10 @@ function usageCard({ glyph, title, ringCls, hist, value, warn, bad, sub, listTit
       this.sub.innerHTML = sub(cs);
       this.chart.innerHTML = spark(hist);
       const list = procs(cs);
-      if (!list) return;
+      if (!list) {
+        if (!this.lastProcs) this.list.innerHTML = `<div class="c-empty">${esc(tr("Carregando..."))}</div>`;
+        return;
+      }
       const key = JSON.stringify(list.map((p) => [p.exe, Math.round(procValue(p, true))]));
       if (key === this.lastProcs) return;
       this.lastProcs = key;

@@ -482,7 +482,12 @@ listen("radio-open", async (e) => {
   const x = await invoke("get_extras").catch(() => null);
   if (x?.radios) radios = x.radios;
   if (x) cx = x;
-  render();
+  // Um erro ao montar o card nao pode deixar o painel invisivel (era preciso clicar de novo).
+  try {
+    render();
+  } catch (err) {
+    console.error(err);
+  }
   await reveal();
   if (CARDS[kind]) return;
   // Primeiro o que o Windows ja sabe (instantaneo), depois uma busca nova.
