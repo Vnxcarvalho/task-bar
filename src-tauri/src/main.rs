@@ -925,6 +925,29 @@ fn dock_menu(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
     Ok(())
 }
 
+/// O menu mede o proprio conteudo e pede o tamanho (ao carregar e ao abrir o submenu
+/// "Desligar ou sair"). Com a barra embaixo, cresce para cima: a borda de baixo fica no lugar.
+#[tauri::command]
+fn menu_fit(app: AppHandle, width: f64, height: f64) -> Result<(), String> {
+    let Some(menu) = app.get_webview_window("menu") else {
+        return Ok(());
+    };
+    let e = |e: tauri::Error| e.to_string();
+    let old = menu.outer_size().map_err(e)?;
+    let pos = menu.outer_position().map_err(e)?;
+    menu.set_size(tauri::LogicalSize::new(width, height)).map_err(e)?;
+    let new = menu.outer_size().map_err(e)?;
+    // O menu carrega cedo: o estado pode ainda nao existir (e o menu estara escondido).
+    let top = app
+        .try_state::<Shared>()
+        .is_some_and(|st| st.0.lock().unwrap().config.position == "top");
+    if !top && menu.is_visible().unwrap_or(false) {
+        let y = pos.y + old.height as i32 - new.height as i32;
+        menu.set_position(PhysicalPosition::new(pos.x, y)).map_err(e)?;
+    }
+    Ok(())
+}
+
 /// O menu perdeu o foco ou um item foi escolhido.
 #[tauri::command]
 fn hide_menu(app: AppHandle) {
@@ -1829,7 +1852,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_tiles, get_icon, tile_click, tile_menu, dock_menu, dock_ready, start_pressed,
             start_click, get_extras, audio_toggle, set_volume, media_control, set_brightness,
-            radio_toggle, shell_action, get_location, hide_menu, open_settings, app_quit,
+            radio_toggle, shell_action, get_location, hide_menu, menu_fit, open_settings, app_quit,
             get_settings, set_setting, set_bar_height, set_tile_order, get_monitors, get_monitor_focus, toggle_tray, get_windows_accent, set_bar_effect,
             radio_panel, radio_panel_height, hide_radio_panel, wifi_list, wifi_connect, wifi_disconnect, bt_list,
             show_preview, hide_preview, preview_hover, preview_activate, preview_close,

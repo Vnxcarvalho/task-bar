@@ -20,7 +20,7 @@
         color: #f4f4f6;
       }
       .panel {
-        height: 100%;
+        width: 264px;
         padding: 6px;
         background: #1b1b1d;
         border: 1px solid rgba(255, 255, 255, 0.1);
@@ -65,6 +65,43 @@
       .item.danger:hover {
         background: rgba(255, 69, 58, 0.12);
       }
+      .item .txt {
+        flex: 1;
+        min-width: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      /* Seta do "Desligar ou sair": gira quando o submenu abre. */
+      .item .chev {
+        font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets";
+        font-size: 10px;
+        color: rgba(244, 244, 246, 0.6);
+        transition: transform 0.15s;
+      }
+      .item.open .chev {
+        transform: rotate(90deg);
+      }
+      .sub {
+        display: none;
+        flex-direction: column;
+      }
+      .sub.open {
+        display: flex;
+      }
+      .sub .item {
+        padding-left: 33px;
+        font-weight: 500;
+      }
+      /* Pontinho de novidade (news.js): some depois de visto. */
+      .news-dot {
+        flex: none;
+        width: 6px;
+        height: 6px;
+        border-radius: 999px;
+        background: #30d158;
+        box-shadow: 0 0 6px rgba(48, 209, 88, 0.6);
+      }
       .sep {
         height: 1px;
         margin: 4px 4px;
@@ -73,20 +110,41 @@
     </style>
   </head>
   <body>
-    <div class="panel">
-      <div class="item" data-action="widgets">
-        <i class="fi" aria-hidden="true">&#xF0E2;</i>
-        Widgets...
-      </div>
-      <div class="item" data-action="settings">
-        <i class="fi" aria-hidden="true">&#xE713;</i>
-        Configurações
-      </div>
+    <div class="panel" id="panel">
+      <div class="item" data-action="widgets"><i class="fi" aria-hidden="true">&#xF0E2;</i><span class="txt">Widgets...</span></div>
+      <div class="item" data-action="settings"><i class="fi" aria-hidden="true">&#xE713;</i><span class="txt">Configurações</span></div>
       <div class="sep"></div>
-      <div class="item" data-action="taskmgr"><i class="fi" aria-hidden="true">&#xE9D9;</i>Gerenciador de Tarefas</div>
-      <div class="item danger" data-action="quit"><i class="fi" aria-hidden="true">&#xE711;</i>Fechar</div>
+      <div class="item" data-action="installed_apps" data-new="menu-winx@0.3.7"><i class="fi" aria-hidden="true">&#xE71D;</i><span class="txt">Aplicativos instalados</span></div>
+      <div class="item" data-action="power_options" data-new="menu-winx@0.3.7"><i class="fi" aria-hidden="true">&#xE945;</i><span class="txt">Opções de energia</span></div>
+      <div class="item" data-action="event_viewer" data-new="menu-winx@0.3.7"><i class="fi" aria-hidden="true">&#xE81C;</i><span class="txt">Visualizador de Eventos</span></div>
+      <div class="item" data-action="system" data-new="menu-winx@0.3.7"><i class="fi" aria-hidden="true">&#xE770;</i><span class="txt">Sistema</span></div>
+      <div class="item" data-action="device_manager" data-new="menu-winx@0.3.7"><i class="fi" aria-hidden="true">&#xE772;</i><span class="txt">Gerenciador de Dispositivos</span></div>
+      <div class="item" data-action="network" data-new="menu-winx@0.3.7"><i class="fi" aria-hidden="true">&#xE839;</i><span class="txt">Conexões de rede</span></div>
+      <div class="item" data-action="disk_management" data-new="menu-winx@0.3.7"><i class="fi" aria-hidden="true">&#xEDA2;</i><span class="txt">Gerenciamento de Disco</span></div>
+      <div class="item" data-action="computer_management" data-new="menu-winx@0.3.7"><i class="fi" aria-hidden="true">&#xE912;</i><span class="txt">Gerenciamento do Computador</span></div>
+      <div class="item" data-action="terminal" data-new="menu-winx@0.3.7"><i class="fi" aria-hidden="true">&#xE756;</i><span class="txt">Terminal</span></div>
+      <div class="item" data-action="terminal_admin" data-new="menu-winx@0.3.7"><i class="fi" aria-hidden="true">&#xE7EF;</i><span class="txt">Terminal (Admin)</span></div>
+      <div class="sep"></div>
+      <div class="item" data-action="taskmgr"><i class="fi" aria-hidden="true">&#xE9D9;</i><span class="txt">Gerenciador de Tarefas</span></div>
+      <div class="item" data-action="win_settings" data-new="menu-winx@0.3.7"><i class="fi" aria-hidden="true">&#xE115;</i><span class="txt">Configurações do Windows</span></div>
+      <div class="item" data-action="explorer" data-new="menu-winx@0.3.7"><i class="fi" aria-hidden="true">&#xEC50;</i><span class="txt">Explorador de Arquivos</span></div>
+      <div class="item" data-action="search" data-new="menu-winx@0.3.7"><i class="fi" aria-hidden="true">&#xE721;</i><span class="txt">Pesquisar</span></div>
+      <div class="item" data-action="run" data-new="menu-winx@0.3.7"><i class="fi" aria-hidden="true">&#xE768;</i><span class="txt">Executar</span></div>
+      <div class="sep"></div>
+      <div class="item" data-action="power_menu" data-new="menu-power@0.3.7" id="power-item"><i class="fi" aria-hidden="true">&#xE7E8;</i><span class="txt">Desligar ou sair</span><i class="chev" aria-hidden="true">&#xE76C;</i></div>
+      <div class="sub" id="power-sub">
+        <div class="item" data-action="lock"><i class="fi" aria-hidden="true">&#xE72E;</i><span class="txt">Bloquear</span></div>
+        <div class="item" data-action="sign_out"><i class="fi" aria-hidden="true">&#xE77B;</i><span class="txt">Sair</span></div>
+        <div class="item" data-action="sleep"><i class="fi" aria-hidden="true">&#xE708;</i><span class="txt">Suspender</span></div>
+        <div class="item" data-action="shutdown"><i class="fi" aria-hidden="true">&#xE7E8;</i><span class="txt">Desligar</span></div>
+        <div class="item" data-action="restart"><i class="fi" aria-hidden="true">&#xE777;</i><span class="txt">Reiniciar</span></div>
+      </div>
+      <div class="item" data-action="desktop" data-new="menu-winx@0.3.7"><i class="fi" aria-hidden="true">&#xE7F4;</i><span class="txt">Área de trabalho</span></div>
+      <div class="sep"></div>
+      <div class="item danger" data-action="quit"><i class="fi" aria-hidden="true">&#xE711;</i><span class="txt">Fechar</span></div>
     </div>
     <script src="i18n.js"></script>
+    <script src="news.js"></script>
     <script src="menu.js"></script>
   </body>
 </html>

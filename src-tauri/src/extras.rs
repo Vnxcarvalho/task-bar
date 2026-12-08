@@ -39,7 +39,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     keybd_event, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_LWIN,
 };
 use windows::Win32::UI::Shell::ShellExecuteW;
-use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+use windows::Win32::UI::WindowsAndMessaging::{SHOW_WINDOW_CMD, SW_SHOWNORMAL};
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -468,18 +468,37 @@ pub fn usage_by_exe() -> Vec<(String, u64, u64)> {
 // ---------------------------------------------------------------------------
 
 fn open(file: &str, params: Option<&str>) {
+    shell_exec("open", file, params, SW_SHOWNORMAL);
+}
+
+/// ShellExecute com verbo ("open", "runas"...). `true` se o Windows aceitou.
+fn shell_exec(verb: &str, file: &str, params: Option<&str>, show: SHOW_WINDOW_CMD) -> bool {
     let file = HSTRING::from(file);
     let params = params.map(HSTRING::from);
     unsafe {
-        let _ = ShellExecuteW(
+        let r = ShellExecuteW(
             None,
-            &HSTRING::from("open"),
+            &HSTRING::from(verb),
             &file,
             params.as_ref().map_or(PCWSTR::null(), |p| PCWSTR(p.as_ptr())),
             PCWSTR::null(),
-            SW_SHOWNORMAL,
+            show,
         );
+        r.0 as isize > 32
     }
+}
+
+/// Terminal do Windows; sem ele (Windows 10 sem o app), o PowerShell.
+fn terminal(admin: bool) {
+    let verb = if admin { "runas" } else { "open" };
+    if !shell_exec(verb, "wt.exe", None, SW_SHOWNORMAL) {
+        shell_exec(verb, "powershell.exe", None, SW_SHOWNORMAL);
+    }
+}
+
+/// Programa de linha de comando sem abrir janela de console (shutdown, rundll32).
+fn run_hidden(file: &str, args: &[&str]) {
+    let _ = Command::new(file).args(args).creation_flags(CREATE_NO_WINDOW).spawn();
 }
 
 /// Win + tecla (ex.: Win+D, Win+N, Win+A).
@@ -587,6 +606,26 @@ pub fn shell_action(action: &str) {
         "sound" => open("ms-settings:sound", None),
         "display" => open("ms-settings:display", None),
         "taskmgr" => open("taskmgr.exe", None),
+        // Menu do clique direito (os mesmos atalhos do Win+X)
+        "installed_apps" => open("ms-settings:appsfeatures", None),
+        "power_options" => open("ms-settings:powersleep", None),
+        "event_viewer" => open("eventvwr.msc", None),
+        "system" => open("ms-settings:about", None),
+        "device_manager" => open("devmgmt.msc", None),
+        "network" => open("ms-settings:network", None),
+        "disk_management" => open("diskmgmt.msc", None),
+        "computer_management" => open("compmgmt.msc", None),
+        "terminal" => terminal(false),
+        "terminal_admin" => terminal(true),
+        "win_settings" => open("ms-settings:", None),
+        "explorer" => open("explorer.exe", None),
+        "search" => win_combo(b'S'),
+        "run" => win_combo(b'R'),
+        "sign_out" => run_hidden("shutdown.exe", &["/l"]),
+        "lock" => run_hidden("rundll32.exe", &["user32.dll,LockWorkStation"]),
+        "sleep" => run_hidden("rundll32.exe", &["powrprof.dll,SetSuspendState", "0,1,0"]),
+        "shutdown" => run_hidden("shutdown.exe", &["/s", "/t", "0"]),
+        "restart" => run_hidden("shutdown.exe", &["/r", "/t", "0"]),
         _ => {}
     }
 }

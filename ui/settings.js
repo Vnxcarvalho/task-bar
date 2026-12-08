@@ -38,7 +38,7 @@ const SECTIONS = {
     { type: "toggle", key: "magnification", label: "Ampliação", info: "Os ícones perto do cursor crescem, como no Dock do macOS." },
   ],
   "sec-comportamento": [
-    { type: "seg", key: "language", label: "Idioma", options: [["pt", "Português"], ["en", "English"]], info: "Idioma do taskdock: barra, menus e configurações." },
+    { type: "seg", key: "language", label: "Idioma", isNew: "lang@0.3.6", options: [["pt", "Português"], ["en", "English"]], info: "Idioma do taskdock: barra, menus e configurações." },
     { type: "seg", key: "clock_24h", label: "Relógio", options: [[true, "24h"], [false, "12h"]], info: "Formato da hora na barra." },
     { type: "toggle", key: "launch_at_startup", label: "Abrir com o Windows", info: "Abre o taskdock automaticamente quando você entra no Windows." },
     { type: "button", label: "Ordem dos itens", text: "Restaurar", info: "Volta widgets e apps para a posição original.", action: resetLayout },
@@ -79,6 +79,7 @@ function rowFor(item) {
   const row = document.createElement("div");
   row.className = "row";
   const { label, title } = labelBlock(item.label, item.info);
+  if (item.isNew) title.dataset.new = item.isNew;
   row.append(label);
 
   if (item.type === "slider") {
@@ -668,8 +669,30 @@ invoke("get_windows_accent")
 applyOwnAccent();
 renderAppearance();
 
-function showTab(name) {
+/** Pontinho na aba quando a pagina dela tem novidade ainda nao vista. */
+function paintTabNews() {
+  for (const t of document.querySelectorAll(".tab")) {
+    const page = $(`page-${t.dataset.tab}`);
+    const keys = [...(page?.querySelectorAll("[data-new]") || [])].map((el) => el.dataset.new);
+    const want = keys.some(isNew);
+    const dot = t.querySelector(":scope > .news-dot");
+    if (want && !dot) t.appendChild(newsDot());
+    else if (!want && dot) dot.remove();
+  }
+}
+
+/** Abrir a aba conta como ver as novidades dela: o pontinho da aba some; os das linhas
+ *  ficam ate a proxima vez que a janela abrir, para o usuario achar o que mudou. */
+function seeTab(name) {
+  const page = $(`page-${name}`);
+  if (!page) return;
+  markSeen(...[...page.querySelectorAll("[data-new]")].map((el) => el.dataset.new));
+  paintTabNews();
+}
+
+function showTab(name, see = true) {
   sessionStorage.setItem("settingsTab", name);
+  if (see) seeTab(name);
   for (const t of document.querySelectorAll(".tab")) t.classList.toggle("active", t.dataset.tab === name);
   for (const p of document.querySelectorAll(".page")) p.classList.toggle("active", p.id === `page-${name}`);
   document.querySelector(".content").scrollTo(0, 0);
@@ -697,6 +720,9 @@ async function reload() {
 }
 
 listen("settings-section", (e) => {
+  // A janela acabou de abrir: pontinhos de acordo com o que ja foi visto.
+  paintNews(document.querySelector(".content"));
+  paintTabNews();
   const tab = { widgets: "widgets", aparencia: "aparencia", atualizacoes: "sobre", sobre: "sobre", geral: "geral" }[e.payload] || "dock";
   showTab(tab);
   reload();
@@ -706,7 +732,10 @@ listen("settings-changed", (e) => {
   refreshControls();
 });
 
-showTab(sessionStorage.getItem("settingsTab") || "dock");
+// A janela nasce escondida: so pinta os pontinhos, sem contar a aba como vista.
+paintNews(document.querySelector(".content"));
+paintTabNews();
+showTab(sessionStorage.getItem("settingsTab") || "dock", false);
 reload();
 
 // ---------------------------------------------------------------------------
