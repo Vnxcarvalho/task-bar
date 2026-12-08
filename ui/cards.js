@@ -124,7 +124,16 @@ const shellBtn = (action) => () => shell(action);
 
 /** Card vertical de um nivel de audio. `field`/`mutedField` em `cx.audio`; `target` e o
  *  alvo do audio_toggle; `cmd` o comando que ajusta o nivel. */
-function levelCard({ glyph, mutedGlyph, title, field, mutedField, target, cmd, settings, settingsTitle, missing }) {
+/** Troca o card aberto por outro no mesmo lugar (ex.: volume -> ajustes do som). */
+async function switchCard(k) {
+  conceal();
+  await invoke("radio_panel_switch", { kind: k }).catch(() => {});
+  kind = k;
+  render();
+  await reveal();
+}
+
+function levelCard({ glyph, mutedGlyph, title, field, mutedField, target, cmd, settings, settingsTitle, missing, more }) {
   return {
     glyph,
     title,
@@ -170,9 +179,10 @@ function levelCard({ glyph, mutedGlyph, title, field, mutedField, target, cmd, s
           this.paint();
         }
       });
-      const gear = el("button", "c-v-btn c-v-gear", fi("\uE713"));
-      gear.title = tr(settingsTitle);
-      gear.addEventListener("click", () => shell(settings));
+      // Volume: o icone de ajustes abre o card de saida e apps; microfone: as configuracoes.
+      const gear = el("button", "c-v-btn c-v-gear", fi(more ? "\uE9E9" : "\uE713"));
+      gear.title = tr(more ? "Saída de som e volume dos apps" : settingsTitle);
+      gear.addEventListener("click", () => (more ? switchCard(more) : shell(settings)));
       body.append(this.val, wrap, this.mute, gear);
       this.update();
     },
@@ -209,7 +219,107 @@ const volumeCard = levelCard({
   settings: "sound",
   settingsTitle: "Configurações de som",
   missing: "Sem saída de som",
+  more: "mixer",
 });
+
+// ---------------------------------------------------------------------------
+// Ajustes do som: saida (fone, caixa, HDMI) e volume de cada app
+// ---------------------------------------------------------------------------
+
+const mixerCard = {
+  glyph: "\uE9E9",
+  title: "Som",
+  mount(body, foot) {
+    this.outTitle = el("div", "section", esc(tr("Saída")));
+    this.outs = el("div", "c-outs");
+    this.appTitle = el("div", "section", esc(tr("Apps")));
+    this.apps = el("div", "c-mix");
+    this.empty = el("div", "c-mix-empty", esc(tr("Nenhum app tocando som agora.")));
+    body.append(this.outTitle, this.outs, this.appTitle, this.apps, this.empty);
+    // Volta para o card de volume (vira um icone no cabecalho, como os outros atalhos).
+    const back = el("button", "link", fi("\uE767") + esc(tr("Volume geral")));
+    back.addEventListener("click", () => switchCard("volume"));
+    foot.appendChild(back);
+    foot.appendChild(link("\uE713", "Configurações de som", "sound"));
+    foot.appendChild(link("\uE8A7", "Mixer de volume do Windows", "volume_mixer"));
+    this.rows = new Map();
+    this.sig = "";
+    this.last = 0;
+    this.load();
+  },
+  async load() {
+    this.last = Date.now();
+    const m = await invoke("mixer").catch(() => null);
+    if (!m || mountedCard !== this) return;
+    this.paintOutputs(m.outputs || []);
+    this.paintApps(m.apps || []);
+  },
+  update() {
+    // Os dados do mixer nao vem nos eventos: rele a cada 2 s com o card aberto.
+    if (Date.now() - this.last > 2000) this.load();
+  },
+  paintOutputs(list) {
+    this.outTitle.hidden = this.outs.hidden = !list.length;
+    this.outs.innerHTML = "";
+    for (const o of list) {
+      const b = el("button", `item c-out${o.default ? " on" : ""}`);
+      b.innerHTML = `<span class="item-ico">${fi(/fone|head|ear|airpod|buds/i.test(o.name) ? "\uE7F6" : /hdmi|monitor|display|tv/i.test(o.name) ? "\uE7F4" : "\uE767")}</span><span class="c-out-name">${esc(o.name)}</span>${o.default ? `<span class="c-out-check">${fi("\uE73E")}</span>` : ""}`;
+      b.title = o.name;
+      b.addEventListener("click", async () => {
+        if (o.default) return;
+        for (const x of this.outs.children) x.classList.remove("on");
+        b.classList.add("on");
+        await invoke("set_output", { id: o.id }).catch(() => {});
+        this.load();
+      });
+      this.outs.appendChild(b);
+    }
+  },
+  paintApps(list) {
+    this.empty.hidden = list.length > 0;
+    const sig = list.map((a) => a.pid).join(",");
+    if (sig !== this.sig) {
+      this.sig = sig;
+      this.apps.innerHTML = "";
+      this.rows.clear();
+      for (const a of list) {
+        const row = el("div", "c-mix-row");
+        const ico = el("span", "c-mix-ico", fi("\uE767"));
+        if (a.exe)
+          exeIcon(a.exe).then((url) => {
+            if (url) ico.innerHTML = `<img src="${url}" alt="">`;
+          });
+        const name = el("span", "c-mix-name", esc(a.name));
+        const s = slider("\uE767", throttled((v) => invoke("set_app_volume", { pid: a.pid, volume: v, muted: v === 0 ? null : false })));
+        s.row.classList.add("c-mix-slider");
+        s.ico.title = tr("Silenciar o app");
+        s.ico.addEventListener("click", () => {
+          const r = this.rows.get(a.pid);
+          r.muted = !r.muted;
+          invoke("set_app_volume", { pid: a.pid, volume: null, muted: r.muted });
+          this.paintRow(r);
+        });
+        const top = el("div", "c-mix-top");
+        top.append(ico, name);
+        row.append(top, s.row);
+        this.apps.appendChild(row);
+        this.rows.set(a.pid, { s, muted: a.muted, volume: a.volume });
+      }
+    }
+    for (const a of list) {
+      const r = this.rows.get(a.pid);
+      if (!r) continue;
+      r.muted = a.muted;
+      r.volume = a.volume;
+      this.paintRow(r);
+    }
+  },
+  paintRow(r) {
+    r.s.set(r.volume);
+    r.s.ico.innerHTML = fi(r.muted ? "\uE74F" : r.volume < 34 ? "\uE993" : r.volume < 67 ? "\uE994" : "\uE767");
+    r.s.row.classList.toggle("muted", r.muted);
+  },
+};
 
 const micCard = levelCard({
   glyph: "\uE720",
@@ -962,6 +1072,7 @@ const clockCard = {
 };
 
 const CARDS = {
+  mixer: mixerCard,
   volume: volumeCard,
   mic: micCard,
   media: mediaCard,

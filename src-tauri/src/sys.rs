@@ -497,8 +497,10 @@ pub fn file_description(path: &str) -> Option<String> {
             return None;
         }
         let slice = std::slice::from_raw_parts(vptr as *const u16, vlen as usize);
-        let text = String::from_utf16_lossy(slice);
-        let text = text.trim_end_matches('\0').trim().to_string();
+        // Para no primeiro NUL: alguns exe (Spotify) informam um tamanho maior que o texto
+        // e vinha lixo depois do nome.
+        let end = slice.iter().position(|c| *c == 0).unwrap_or(slice.len());
+        let text = String::from_utf16_lossy(&slice[..end]).trim().to_string();
         (!text.is_empty()).then_some(text)
     }
 }

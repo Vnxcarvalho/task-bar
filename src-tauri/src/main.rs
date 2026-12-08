@@ -4,6 +4,7 @@ mod config;
 mod i18n;
 mod devices;
 mod net;
+mod audio;
 mod notif;
 mod extras;
 mod hotkeys;
@@ -1375,6 +1376,43 @@ async fn set_media_volume(value: u8) -> Result<bool, String> {
     mta(move || extras::set_media_app_volume(value)).await
 }
 
+/// Card de ajustes do volume: saidas de som e apps com som.
+#[derive(Serialize)]
+struct Mixer {
+    outputs: Vec<audio::Output>,
+    apps: Vec<audio::AppVolume>,
+}
+
+#[tauri::command]
+async fn mixer() -> Result<Mixer, String> {
+    mta(|| Mixer { outputs: audio::outputs(), apps: audio::apps() }).await
+}
+
+#[tauri::command]
+async fn set_output(id: String) -> Result<bool, String> {
+    mta(move || audio::set_output(&id)).await
+}
+
+#[tauri::command]
+async fn set_app_volume(pid: u32, volume: Option<u8>, muted: Option<bool>) -> Result<(), String> {
+    mta(move || audio::set_app(pid, volume, muted)).await
+}
+
+/// Troca o card aberto por outro (ex.: volume -> ajustes), no mesmo lugar e na largura dele.
+#[tauri::command]
+fn radio_panel_switch(app: AppHandle, kind: String) {
+    let Some(panel) = app.get_webview_window("radio") else { return };
+    {
+        let mut r = RADIO.lock().unwrap();
+        r.kind = kind.clone();
+        r.opened_at = Some(std::time::Instant::now());
+    }
+    if let (Ok(size), Ok(k)) = (panel.outer_size(), panel.scale_factor()) {
+        let _ = panel.set_size(tauri::LogicalSize::new(panel_width(&kind), size.height as f64 / k));
+    }
+    place_radio(&panel);
+}
+
 #[tauri::command]
 async fn set_mic_volume(value: u8) -> Result<(), String> {
     mta(move || extras::set_mic_volume(value)).await
@@ -2060,7 +2098,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_tiles, get_icon, tile_click, tile_menu, dock_menu, dock_ready, start_pressed,
             start_click, get_extras, audio_toggle, set_volume, media_control, media_open, set_brightness,
-            radio_toggle, set_mic_volume, media_volume, set_media_volume, notif_list, notif_dismiss, notif_clear, notif_open, shell_action, get_location, hide_menu, menu_fit, open_settings, app_quit,
+            radio_toggle, set_mic_volume, media_volume, set_media_volume, mixer, set_output, set_app_volume, radio_panel_switch, notif_list, notif_dismiss, notif_clear, notif_open, shell_action, get_location, hide_menu, menu_fit, open_settings, app_quit,
             get_settings, set_setting, set_bar_height, set_tile_order, get_monitors, get_monitor_focus, toggle_tray, get_windows_accent, set_bar_effect,
             radio_panel, radio_panel_height, hide_radio_panel, wifi_list, wifi_connect, wifi_disconnect, bt_list,
             show_preview, hide_preview, preview_hover, preview_activate, preview_close,
