@@ -1264,6 +1264,24 @@ svg .fill {
 }
 
 /* Widget com o card aberto (ui/cards.js): contorno na cor de destaque. */
-#bar .pill.card-open {
+#bar .pill.card-open,
+#bar .round.card-open {
   box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+/* Bolinha no sino: ha notificacoes na central. */
+#btn-notif {
+  position: relative;
+}
+
+#btn-notif.has-notif::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35);
 }

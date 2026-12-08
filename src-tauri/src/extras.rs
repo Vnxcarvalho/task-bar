@@ -640,6 +640,8 @@ pub fn shell_action(action: &str) {
         "battery_settings" => open("ms-settings:batterysaver", None),
         "date_time" => open("ms-settings:dateandtime", None),
         "mic_settings" => open("ms-settings:sound-devices", None),
+        "notif_settings" => open("ms-settings:notifications", None),
+        "notif_privacy" => open("ms-settings:privacy-notifications", None),
         "taskmgr" => open("taskmgr.exe", None),
         // Menu do clique direito (os mesmos atalhos do Win+X)
         "installed_apps" => open("ms-settings:appsfeatures", None),

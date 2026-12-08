@@ -4,6 +4,7 @@ mod config;
 mod i18n;
 mod devices;
 mod net;
+mod notif;
 mod extras;
 mod hotkeys;
 mod preview;
@@ -81,6 +82,15 @@ struct ProcMem {
     bytes: u64,
 }
 
+/// Um programa no card de CPU (os que mais usam processador).
+#[derive(Serialize, Clone)]
+struct ProcCpu {
+    name: String,
+    exe: String,
+    /// 0-100 (% da maquina toda).
+    cpu: f32,
+}
+
 #[derive(Serialize, Clone)]
 struct AppUsage {
     /// Memoria privada somada de todos os processos do app.
@@ -96,6 +106,10 @@ struct Stats {
     battery: Option<Battery>,
     /// Os 3 programas que mais usam memoria (so vem a cada ~3 s).
     procs: Option<Vec<ProcMem>>,
+    /// Os 3 programas que mais usam CPU (junto com `procs`).
+    cpu_procs: Option<Vec<ProcCpu>>,
+    /// Quantas notificacoes ha na central (bolinha no sino; junto com `procs`).
+    notif_count: Option<usize>,
     /// Uso dos apps em foco em cada monitor: chave do app -> memoria e CPU.
     focus_usage: HashMap<String, AppUsage>,
     total_mem: u64,
@@ -1484,7 +1498,7 @@ static CPU_PREV: Mutex<Option<(std::time::Instant, HashMap<String, u64>)>> = Mut
 
 /// Os 3 programas que mais usam memoria e o uso (memoria e CPU) dos apps em foco em cada
 /// monitor.
-fn memory_widgets(app: &AppHandle) -> (Vec<ProcMem>, HashMap<String, AppUsage>) {
+fn memory_widgets(app: &AppHandle) -> (Vec<ProcMem>, Vec<ProcCpu>, HashMap<String, AppUsage>) {
     let list = extras::usage_by_exe();
     let now = std::time::Instant::now();
     let times: HashMap<String, u64> = list.iter().map(|(e, _, t)| (e.to_lowercase(), *t)).collect();
@@ -1514,6 +1528,25 @@ fn memory_widgets(app: &AppHandle) -> (Vec<ProcMem>, HashMap<String, AppUsage>) 
             .unwrap_or(0.0);
         usage.insert(key.clone(), AppUsage { bytes: *bytes, cpu });
     }
+    // CPU de cada programa desde a leitura anterior; os 3 que mais usam.
+    let mut by_cpu: Vec<(String, f32)> = match prev.as_ref() {
+        Some((t0, old)) => {
+            let elapsed = now.duration_since(*t0).as_secs_f64() * 1e7 * cpus;
+            list.iter()
+                .filter_map(|(e, _, t)| {
+                    let used = t.checked_sub(*old.get(&e.to_lowercase())?)? as f64;
+                    (elapsed > 0.0).then(|| (e.clone(), (used / elapsed * 100.0).clamp(0.0, 100.0) as f32))
+                })
+                .collect()
+        }
+        None => Vec::new(),
+    };
+    by_cpu.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let top_cpu = by_cpu
+        .into_iter()
+        .take(3)
+        .map(|(exe, cpu)| ProcCpu { name: friendly_name(&mut st, &exe), exe, cpu })
+        .collect();
     let top = list
         .into_iter()
         .take(3)
@@ -1523,7 +1556,7 @@ fn memory_widgets(app: &AppHandle) -> (Vec<ProcMem>, HashMap<String, AppUsage>) 
             bytes,
         })
         .collect();
-    (top, usage)
+    (top, top_cpu, usage)
 }
 
 /// Abre/fecha o painel de icones ocultos do Windows e avisa as barras ("tray-flyout") se
@@ -1563,9 +1596,26 @@ struct RadioPanel {
     edge: i32,
     top: bool,
     closed_at: Option<(std::time::Instant, String)>,
+    /// Quando abriu: um "perdeu o foco" logo depois de abrir (ao trocar de um card para
+    /// outro) e do card anterior, e nao pode fechar o novo.
+    opened_at: Option<std::time::Instant>,
 }
-static RADIO: Mutex<RadioPanel> =
-    Mutex::new(RadioPanel { kind: String::new(), center: 0, edge: 0, top: false, closed_at: None });
+static RADIO: Mutex<RadioPanel> = Mutex::new(RadioPanel {
+    kind: String::new(),
+    center: 0,
+    edge: 0,
+    top: false,
+    closed_at: None,
+    opened_at: None,
+});
+
+/// Largura (px CSS) de cada painel: estreito para os sliders verticais de volume/microfone.
+fn panel_width(kind: &str) -> f64 {
+    match kind {
+        "volume" | "mic" => 84.0,
+        _ => 340.0,
+    }
+}
 const RADIO_GAP: i32 = 8;
 
 /// Poe o painel centralizado no botao, colado na area de trabalho (sem sair da tela).
@@ -1612,8 +1662,12 @@ fn radio_panel(app: AppHandle, window: WebviewWindow, kind: String, x: f64) -> R
             r.edge = if r.top { t } else { b };
         }
         r.kind = kind.clone();
+        r.opened_at = Some(std::time::Instant::now());
     }
     hide_preview_now(&app);
+    if let (Ok(size), Ok(k)) = (panel.outer_size(), panel.scale_factor()) {
+        let _ = panel.set_size(tauri::LogicalSize::new(panel_width(&kind), size.height as f64 / k));
+    }
     let _ = panel.emit("radio-open", &kind);
     // A setinha ">" do botao gira enquanto o painel esta aberto.
     let _ = app.emit("radio-panel", Some(&kind));
@@ -1647,11 +1701,37 @@ fn radio_panel_height(app: AppHandle, height: f64) {
 fn hide_radio_panel(app: AppHandle) {
     if let Some(panel) = app.get_webview_window("radio") {
         if panel.is_visible().unwrap_or(false) {
-            let _ = panel.hide();
             let mut r = RADIO.lock().unwrap();
+            if r.opened_at.is_some_and(|t| t.elapsed() < Duration::from_millis(350)) {
+                return;
+            }
+            let _ = panel.hide();
             r.closed_at = Some((std::time::Instant::now(), r.kind.clone()));
             let _ = app.emit("radio-panel", None::<String>);
         }
+    }
+}
+
+#[tauri::command]
+async fn notif_list() -> Result<notif::NotifState, String> {
+    mta(notif::list).await
+}
+
+#[tauri::command]
+async fn notif_dismiss(id: u32) -> Result<(), String> {
+    mta(move || notif::dismiss(id)).await
+}
+
+#[tauri::command]
+async fn notif_clear() -> Result<(), String> {
+    mta(notif::clear).await
+}
+
+/// Clique numa notificacao: abre o app dela (pelo AppUserModelID).
+#[tauri::command]
+fn notif_open(aumid: String) {
+    if !aumid.is_empty() && sys::aumid_known(&aumid) {
+        launch(&sys::aumid_icon_path(&aumid));
     }
 }
 
@@ -1953,7 +2033,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_tiles, get_icon, tile_click, tile_menu, dock_menu, dock_ready, start_pressed,
             start_click, get_extras, audio_toggle, set_volume, media_control, media_open, set_brightness,
-            radio_toggle, set_mic_volume, shell_action, get_location, hide_menu, menu_fit, open_settings, app_quit,
+            radio_toggle, set_mic_volume, notif_list, notif_dismiss, notif_clear, notif_open, shell_action, get_location, hide_menu, menu_fit, open_settings, app_quit,
             get_settings, set_setting, set_bar_height, set_tile_order, get_monitors, get_monitor_focus, toggle_tray, get_windows_accent, set_bar_effect,
             radio_panel, radio_panel_height, hide_radio_panel, wifi_list, wifi_connect, wifi_disconnect, bt_list,
             show_preview, hide_preview, preview_hover, preview_activate, preview_close,
@@ -2072,9 +2152,13 @@ fn main() {
                 let mut focus_usage = HashMap::new();
                 loop {
                     std::thread::sleep(Duration::from_millis(1500));
+                    let mut cpu_procs = None;
+                    let mut notif_count = None;
                     let procs = if tick % 2 == 0 {
-                        let (top, usage) = memory_widgets(&handle);
+                        let (top, top_cpu, usage) = memory_widgets(&handle);
                         focus_usage = usage;
+                        cpu_procs = Some(top_cpu);
+                        notif_count = extras::in_mta(notif::count).flatten();
                         Some(top)
                     } else {
                         None
@@ -2088,6 +2172,8 @@ fn main() {
                             charging,
                         }),
                         procs,
+                        cpu_procs,
+                        notif_count,
                         focus_usage: focus_usage.clone(),
                         total_mem: sys::total_memory(),
                     };

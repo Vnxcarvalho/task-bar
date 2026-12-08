@@ -767,12 +767,17 @@ function renderStats(s) {
   }
 
   if (s.procs) renderProcs(s.procs);
+  // Bolinha no sino quando ha notificacoes na central.
+  if (s.notif_count != null) {
+    $("btn-notif").classList.toggle("has-notif", s.notif_count > 0);
+    $("btn-notif").title = s.notif_count > 0 ? tr("Notificações ({n})", { n: s.notif_count }) : tr("Notificações");
+  }
   totalMem = s.total_mem;
   focusUsage = s.focus_usage || {};
   renderFocus();
 }
 
-$("procs").addEventListener("click", () => openRadioPanel("system", $("procs")));
+$("procs").addEventListener("click", () => openRadioPanel("ram", $("procs")));
 $("btn-desktop").addEventListener("click", () => invoke("shell_action", { action: "desktop" }));
 
 // ---------------------------------------------------------------------------
@@ -1004,9 +1009,10 @@ async function toggleAudio(target, field) {
 }
 $("btn-mic").addEventListener("click", () => toggleAudio("mic", "mic_muted"));
 $("btn-out").addEventListener("click", () => toggleAudio("out", "out_muted"));
-// Botao direito no som ou no microfone: card com o volume e o nivel do microfone.
-cardOnRightClick($("btn-out"), "audio", $("audio"));
-cardOnRightClick($("btn-mic"), "audio", $("audio"));
+// Botao direito no som / no microfone: card com o slider vertical do volume / do nivel
+// do microfone (o clique normal continua silenciando).
+cardOnRightClick($("btn-out"), "volume");
+cardOnRightClick($("btn-mic"), "mic");
 $("btn-out").addEventListener(
   "wheel",
   (e) => {
@@ -1022,11 +1028,11 @@ $("btn-out").addEventListener(
 // Midia
 // Clique no widget (fora dos botoes): abre o app que esta tocando (Spotify, a janela do
 // navegador com o YouTube...).
+// Clique no widget (fora dos botoes): card com a capa, os controles e "Abrir app".
 $("media").addEventListener("click", (e) => {
-  if (!extras?.media || e.target.closest("button")) return;
-  invoke("media_open");
+  if (e.target.closest("button")) return;
+  openRadioPanel("media", $("media"));
 });
-cardOnRightClick($("media"), "media");
 $("media-prev").addEventListener("click", () => invoke("media_control", { action: "prev" }));
 $("media-next").addEventListener("click", () => invoke("media_control", { action: "next" }));
 $("media-toggle").addEventListener("click", () => {
@@ -1082,7 +1088,11 @@ $("bright").addEventListener(
   },
   { passive: false },
 );
-cardOnRightClick($("bright"), "brightness");
+$("bright").addEventListener("contextmenu", (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  invoke("shell_action", { action: "display" });
+});
 
 // Radios e atalhos
 async function toggleRadio(kind) {
@@ -1098,10 +1108,11 @@ $("btn-wifi-menu").addEventListener("click", () => openRadioPanel("wifi", $("cap
 $("btn-bt-menu").addEventListener("click", () => openRadioPanel("bluetooth", $("cap-bt")));
 
 const shellButtons = {
-  "btn-notif": "notifications",
   "btn-hotspot": "hotspot",
-  "btn-quick": "quick_settings",
 };
+// Configuracoes rapidas e notificacoes: cards proprios (com atalho para os do Windows).
+$("btn-quick").addEventListener("click", () => openRadioPanel("quick", $("btn-quick")));
+$("btn-notif").addEventListener("click", () => openRadioPanel("notif", $("btn-notif")));
 for (const [id, action] of Object.entries(shellButtons)) {
   $(id).addEventListener("click", () => invoke("shell_action", { action }));
 }
@@ -1116,8 +1127,8 @@ $("btn-eject").addEventListener("click", () => {
 });
 listen("tray-flyout", (e) => $("btn-eject").classList.toggle("open", !!e.payload));
 // Cards: CPU/RAM/memoria -> Sistema, bateria, relogio -> calendario e clima.
-$("g-cpu").addEventListener("click", () => openRadioPanel("system", $("g-cpu")));
-$("g-mem").addEventListener("click", () => openRadioPanel("system", $("g-mem")));
+$("g-cpu").addEventListener("click", () => openRadioPanel("cpu", $("g-cpu")));
+$("g-mem").addEventListener("click", () => openRadioPanel("ram", $("g-mem")));
 $("g-bat").addEventListener("click", () => openRadioPanel("battery", $("g-bat")));
 $("clock").addEventListener("click", () => openRadioPanel("clock", $("clock")));
 

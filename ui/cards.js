@@ -1,5 +1,6 @@
-// Cards dos widgets (mesma janela "radio" do Wi-Fi/Bluetooth, ui/radio.html): Som, Midia,
-// Brilho, Sistema (CPU/RAM), Bateria e Relogio (calendario + clima). O radio.js chama
+// Cards dos widgets (mesma janela "radio" do Wi-Fi/Bluetooth, ui/radio.html): Volume e
+// Microfone (sliders verticais), Midia, CPU, Memoria, Bateria, Relogio (calendario + clima),
+// Configuracoes rapidas e Notificacoes. O radio.js chama
 // `CARDS[kind].mount(body, foot)` ao abrir e `update()` quando chegam dados novos
 // ("extras" a cada ~1 s, "stats" a cada ~1,5 s), sem remontar: assim um slider sendo
 // arrastado nao "pula".
@@ -118,14 +119,344 @@ function actions(list) {
 const shellBtn = (action) => () => shell(action);
 
 // ---------------------------------------------------------------------------
-// Som
+// Volume e microfone: cards estreitos com slider vertical (botao direito no widget)
 // ---------------------------------------------------------------------------
 
-const audioCard = {
+/** Card vertical de um nivel de audio. `field`/`mutedField` em `cx.audio`; `target` e o
+ *  alvo do audio_toggle; `cmd` o comando que ajusta o nivel. */
+function levelCard({ glyph, mutedGlyph, title, field, mutedField, target, cmd, settings, settingsTitle, missing }) {
+  return {
+    glyph,
+    title,
+    compact: true,
+    mount(body) {
+      const send = throttled((v) => invoke(cmd, { value: v }));
+      this.val = el("span", "c-v-val", "–");
+      this.input = el("input");
+      this.input.type = "range";
+      this.input.min = 0;
+      this.input.max = 100;
+      this.input.className = "c-v-range";
+      let holding = false;
+      this.input.addEventListener("pointerdown", () => (holding = true));
+      this.input.addEventListener("pointerup", () => (holding = false));
+      this.held = () => holding;
+      const set = (v) => {
+        if (cx?.audio) cx.audio = { ...cx.audio, [field]: v, [mutedField]: false };
+        send(v);
+        this.paint();
+      };
+      this.input.addEventListener("input", () => set(+this.input.value));
+      const wrap = el("div", "c-v-track");
+      wrap.appendChild(this.input);
+      wrap.addEventListener(
+        "wheel",
+        (e) => {
+          e.preventDefault();
+          if (this.input.disabled) return;
+          set(Math.max(0, Math.min(100, +this.input.value + (e.deltaY < 0 ? 2 : -2))));
+        },
+        { passive: false },
+      );
+      this.mute = el("button", "c-v-btn");
+      this.mute.addEventListener("click", async () => {
+        if (cx?.audio?.[mutedField] != null) {
+          cx.audio = { ...cx.audio, [mutedField]: !cx.audio[mutedField] };
+          this.paint();
+        }
+        const v = await invoke("audio_toggle", { target }).catch(() => null);
+        if (v != null && cx?.audio) {
+          cx.audio = { ...cx.audio, [mutedField]: v };
+          this.paint();
+        }
+      });
+      const gear = el("button", "c-v-btn c-v-gear", fi("\uE713"));
+      gear.title = tr(settingsTitle);
+      gear.addEventListener("click", () => shell(settings));
+      body.append(this.val, wrap, this.mute, gear);
+      this.update();
+    },
+    update() {
+      this.paint();
+    },
+    paint() {
+      const a = cx?.audio || {};
+      const none = a[mutedField] == null;
+      const muted = a[mutedField] === true;
+      const v = none ? null : (a[field] ?? null);
+      this.input.disabled = v == null;
+      if (!this.held()) this.input.value = v ?? 0;
+      this.input.style.setProperty("--p", `${v ?? 0}%`);
+      this.input.classList.toggle("muted", muted);
+      this.val.textContent = none ? "–" : muted ? tr("Mudo") : `${v}%`;
+      this.val.title = none ? tr(missing) : "";
+      this.mute.innerHTML = fi(muted ? mutedGlyph : glyph);
+      this.mute.classList.toggle("off", muted);
+      this.mute.disabled = none;
+      this.mute.title = tr(muted ? "Ativar" : "Silenciar");
+    },
+  };
+}
+
+const volumeCard = levelCard({
   glyph: "\uE767",
-  title: "Som",
+  mutedGlyph: "\uE74F",
+  title: "Volume",
+  field: "volume",
+  mutedField: "out_muted",
+  target: "out",
+  cmd: "set_volume",
+  settings: "sound",
+  settingsTitle: "Configurações de som",
+  missing: "Sem saída de som",
+});
+
+const micCard = levelCard({
+  glyph: "\uE720",
+  mutedGlyph: "\uF781",
+  title: "Microfone",
+  field: "mic_volume",
+  mutedField: "mic_muted",
+  target: "mic",
+  cmd: "set_mic_volume",
+  settings: "mic_settings",
+  settingsTitle: "Configurações do microfone",
+  missing: "Sem microfone",
+});
+
+// ---------------------------------------------------------------------------
+// Midia
+// ---------------------------------------------------------------------------
+
+const mediaCard = {
+  glyph: "\uE8D6",
+  title: "Tocando agora",
   mount(body, foot) {
-    // Volume da saida: o icone silencia; mexer no slider tira do mudo (como no Windows).
+    this.box = el("div", "c-media");
+    this.art = el("div", "c-media-art", fi("\uE8D6"));
+    this.text = el("div", "c-media-text");
+    this.ctrl = el("div", "c-media-ctrl");
+    const btn = (glyph, title, action) => {
+      const b = el("button", "c-round", fi(glyph));
+      b.title = tr(title);
+      b.addEventListener("click", () => {
+        if (action === "toggle" && cx?.media) {
+          // Mostra o novo estado na hora e segura por um instante: a leitura do Windows
+          // (a cada 1 s) pode chegar antes de ele aplicar o clique e "desfazer" o botao.
+          cx.media = { ...cx.media, playing: !cx.media.playing };
+          this.hold = { playing: cx.media.playing, until: performance.now() + 1500 };
+          this.paint();
+        }
+        invoke("media_control", { action });
+      });
+      return b;
+    };
+    this.play = btn("\uF5B0", "Tocar/pausar", "toggle");
+    this.play.classList.add("big");
+    this.ctrl.append(btn("\uF8AC", "Anterior", "prev"), this.play, btn("\uF8AD", "Próxima", "next"));
+    this.box.append(this.art, this.text, this.ctrl);
+    body.appendChild(this.box);
+    // Rodape: abre o app que esta tocando (Spotify, a aba do navegador...).
+    this.open = el("button", "link", `${fi("\uE8A7")}${esc(tr("Abrir app"))}`);
+    this.open.addEventListener("click", () => {
+      invoke("media_open");
+      invoke("hide_radio_panel");
+    });
+    foot.appendChild(this.open);
+    this.lastArt = undefined;
+    this.hold = null;
+    this.update();
+  },
+  update() {
+    if (this.hold && cx?.media) {
+      if (performance.now() > this.hold.until || cx.media.playing === this.hold.playing) this.hold = null;
+      else cx.media = { ...cx.media, playing: this.hold.playing };
+    }
+    this.paint();
+  },
+  paint() {
+    const m = cx?.media;
+    this.box.classList.toggle("idle", !m);
+    this.open.disabled = !m;
+    const text = m
+      ? `<b>${esc(m.title)}</b><small>${esc(m.artist || "")}</small>`
+      : `<b>${esc(tr("Nada tocando"))}</b><small>${esc(tr("Toque algo no Spotify, no navegador..."))}</small>`;
+    if (this.text.innerHTML !== text) this.text.innerHTML = text;
+    // So troca o icone quando muda (trocar o conteudo do botao no meio do clique fazia
+    // o clique "falhar" as vezes).
+    const g = m?.playing ? "\uF8AE" : "\uF5B0";
+    if (this.play.dataset.g !== g) {
+      this.play.dataset.g = g;
+      this.play.innerHTML = fi(g);
+    }
+    for (const b of this.ctrl.querySelectorAll("button")) b.disabled = !m;
+    const art = m?.art || null;
+    if (art !== this.lastArt) {
+      this.lastArt = art;
+      this.art.style.backgroundImage = art ? `url("${art}")` : "";
+      this.art.classList.toggle("has-art", !!art);
+    }
+  },
+};
+
+// ---------------------------------------------------------------------------
+// CPU e memoria (cards separados): anel, grafico do ultimo minuto e os programas
+// ---------------------------------------------------------------------------
+
+const iconCache = new Map();
+function exeIcon(path) {
+  if (!iconCache.has(path)) iconCache.set(path, invoke("get_icon", { path }).catch(() => null));
+  return iconCache.get(path);
+}
+
+// Historico (o card recebe "stats" mesmo fechado, entao o grafico ja abre preenchido).
+const HIST = 60;
+const cpuHist = [];
+const memHist = [];
+
+function spark(values) {
+  const w = 300;
+  const h = 56;
+  if (values.length < 2) return `<svg class="c-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"></svg>`;
+  const step = w / (HIST - 1);
+  const x0 = w - (values.length - 1) * step;
+  const pts = values.map((v, i) => `${(x0 + i * step).toFixed(1)},${(h - (Math.max(0, Math.min(100, v)) / 100) * (h - 2) - 1).toFixed(1)}`);
+  return (
+    `<svg class="c-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">` +
+    `<path class="area" d="M${x0.toFixed(1)},${h} L${pts.join(" L")} L${w},${h} Z"/>` +
+    `<path class="line" d="M${pts.join(" L")}"/></svg>`
+  );
+}
+
+function procRows(list, box, value, barPct) {
+  box.innerHTML = "";
+  for (const p of list) {
+    const row = el(
+      "div",
+      "c-proc",
+      `<span class="c-proc-ico"></span><span class="c-proc-name">${esc(p.name)}</span><span class="c-proc-mem">${value(p)}</span><span class="c-proc-bar"><span style="width:${barPct(p)}%"></span></span>`,
+    );
+    box.appendChild(row);
+    exeIcon(p.exe).then((url) => {
+      if (url) row.querySelector(".c-proc-ico").innerHTML = `<img src="${url}" alt="" />`;
+    });
+  }
+}
+
+function usageCard({ glyph, title, ringCls, hist, value, warn, bad, sub, listTitle, procs, procValue, procPct }) {
+  return {
+    glyph,
+    title,
+    mount(body, foot) {
+      const top = el("div", "c-usage");
+      this.ring = ring(ringCls);
+      this.sub = el("div", "c-usage-info");
+      top.append(this.ring, this.sub);
+      this.chart = el("div", "c-chart");
+      this.list = el("div", "c-procs");
+      body.append(top, this.chart, el("div", "section", esc(tr(listTitle))), this.list);
+      body.appendChild(actions([["Gerenciador de Tarefas", shellBtn("taskmgr"), true]]));
+      foot.appendChild(link("\uE7F8", "Sobre o sistema", "system"));
+      this.lastProcs = "";
+      this.update();
+    },
+    update() {
+      if (!cs) {
+        this.list.innerHTML = `<div class="c-empty">${esc(tr("Carregando..."))}</div>`;
+        return;
+      }
+      const v = value(cs);
+      this.ring.set(v, null, warn, bad);
+      this.sub.innerHTML = sub(cs);
+      this.chart.innerHTML = spark(hist);
+      const list = procs(cs);
+      if (!list) return;
+      const key = JSON.stringify(list.map((p) => [p.exe, Math.round(procValue(p, true))]));
+      if (key === this.lastProcs) return;
+      this.lastProcs = key;
+      procRows(list, this.list, (p) => procValue(p), (p) => procPct(p, list));
+    },
+  };
+}
+
+const cpuCard = usageCard({
+  glyph: "\uE950",
+  title: "Processador",
+  hist: cpuHist,
+  value: (s) => s.cpu,
+  warn: 70,
+  bad: 90,
+  sub: (s) => `<b>${Math.round(s.cpu)}%</b><small>${esc(tr("em uso agora"))}</small>`,
+  listTitle: "Usando mais CPU",
+  procs: (s) => s.cpu_procs,
+  procValue: (p, raw) => (raw ? p.cpu * 10 : `${p.cpu.toFixed(1)}%`),
+  procPct: (p) => Math.min(100, p.cpu),
+});
+
+const ramCard = usageCard({
+  glyph: "\uE964",
+  title: "Memória",
+  ringCls: "ram",
+  hist: memHist,
+  value: (s) => s.mem,
+  warn: 75,
+  bad: 90,
+  sub: (s) =>
+    s.total_mem
+      ? `<b>${fmtBytes((s.total_mem * s.mem) / 100)}</b><small>${esc(tr("de {total} em uso", { total: fmtBytes(s.total_mem) }))}</small>`
+      : `<b>${s.mem}%</b><small>${esc(tr("em uso"))}</small>`,
+  listTitle: "Usando mais memória",
+  procs: (s) => s.procs,
+  procValue: (p, raw) => (raw ? p.bytes / 1e6 : fmtBytes(p.bytes)),
+  procPct: (p, list) => (p.bytes / Math.max(...list.map((x) => x.bytes), 1)) * 100,
+});
+
+// ---------------------------------------------------------------------------
+// Configuracoes rapidas (botao com os sliders): atalhos e niveis num lugar so
+// ---------------------------------------------------------------------------
+
+const quickCard = {
+  glyph: "\uE9E9",
+  title: "Configurações rápidas",
+  mount(body, foot) {
+    this.grid = el("div", "c-qgrid");
+    const tile = (id, glyph, name, onClick, more) => {
+      const b = el("button", "c-qtile");
+      b.innerHTML = `<span class="c-qtile-ico">${fi(glyph)}</span><span class="c-qtile-name">${esc(tr(name))}</span><span class="c-qtile-sub"></span>`;
+      b.addEventListener("click", onClick);
+      if (more) {
+        const m = el("span", "c-qtile-more", fi("\uE76C"));
+        m.title = tr("Mais opções");
+        m.addEventListener("click", (e) => {
+          e.stopPropagation();
+          more();
+        });
+        b.appendChild(m);
+      }
+      this[id] = b;
+      this.grid.appendChild(b);
+    };
+    const radio = (k) => async () => {
+      const v = await invoke("radio_toggle", { kind: k }).catch(() => null);
+      if (v != null) {
+        radios = { ...radios, [k]: v };
+        this.paint();
+      }
+    };
+    // Setinha: troca este card pelo painel de Wi-Fi/Bluetooth, na mesma posicao.
+    const panel = (k) => () => {
+      kind = k;
+      render();
+      load(false).then(() => k === "wifi" && load(true));
+    };
+    tile("wifi", "\uE701", "Wi-Fi", radio("wifi"), panel("wifi"));
+    tile("bt", "\uE702", "Bluetooth", radio("bluetooth"), panel("bluetooth"));
+    tile("hotspot", "\uE704", "Hotspot", () => shell("hotspot"));
+    tile("out", "\uE767", "Som", () => this.toggle("out", "out_muted"));
+    tile("mic", "\uE720", "Microfone", () => this.toggle("mic", "mic_muted"));
+    tile("night", "\uE708", "Luz noturna", () => shell("night_light"));
+    body.appendChild(this.grid);
+
     const sendVol = throttled((v) => invoke("set_volume", { value: v }));
     this.vol = slider("\uE767", (v) => {
       if (cx?.audio) cx.audio = { ...cx.audio, volume: v, out_muted: false };
@@ -133,27 +464,16 @@ const audioCard = {
       this.paint();
     });
     this.vol.ico.addEventListener("click", () => this.toggle("out", "out_muted"));
-
-    // Nivel do microfone: o icone silencia; mexer no slider tira do mudo.
-    const sendMic = throttled((v) => invoke("set_mic_volume", { value: v }));
-    this.mic = slider("\uE720", (v) => {
-      if (cx?.audio) cx.audio = { ...cx.audio, mic_volume: v, mic_muted: false };
-      sendMic(v);
-      this.paint();
+    const sendBright = throttled((v) => invoke("set_brightness", { value: v }));
+    this.bright = slider("\uE706", (v) => {
+      if (cx) cx.brightness = v;
+      sendBright(v);
     });
-    this.mic.ico.addEventListener("click", () => this.toggle("mic", "mic_muted"));
+    this.bright.ico.addEventListener("click", () => shell("display"));
+    body.append(this.vol.row, this.bright.row);
 
-    this.volSub = el("span", "c-sub");
-    this.micSub = el("span", "c-sub");
-    const sec = (name, sub) => {
-      const s = el("div", "section c-section", esc(tr(name)));
-      s.appendChild(sub);
-      return s;
-    };
-    body.append(sec("Volume", this.volSub), this.vol.row, sec("Microfone", this.micSub), this.mic.row);
-
-    foot.appendChild(link("\uE9E9", "Mixer de volume", "volume_mixer"));
-    foot.appendChild(link("\uE713", "Configurações de som", "sound"));
+    foot.appendChild(link("\uE713", "Todas as configurações", "win_settings"));
+    foot.appendChild(link("\uE8A7", "Do Windows", "quick_settings"));
     this.update();
   },
   async toggle(target, field) {
@@ -168,179 +488,126 @@ const audioCard = {
     }
   },
   update() {
+    if (cx?.radios) radios = cx.radios;
     this.paint();
   },
   paint() {
     const a = cx?.audio || {};
-    const outMuted = a.out_muted === true;
-    const micMuted = a.mic_muted === true;
-    this.vol.set(a.out_muted == null ? null : (a.volume ?? null));
-    this.vol.ico.innerHTML = fi(outMuted ? "\uE74F" : "\uE767");
-    this.vol.ico.title = tr(outMuted ? "Ativar som" : "Silenciar");
-    this.vol.row.classList.toggle("muted", outMuted);
-    this.volSub.textContent = tr(a.out_muted == null ? "Sem saída de som" : outMuted ? "Mudo" : "");
-
-    this.mic.set(a.mic_muted == null ? null : (a.mic_volume ?? null));
-    this.mic.ico.innerHTML = fi(micMuted ? "\uF781" : "\uE720");
-    this.mic.ico.title = tr(micMuted ? "Ativar microfone" : "Silenciar microfone");
-    this.mic.row.classList.toggle("muted", micMuted);
-    this.micSub.textContent = tr(a.mic_muted == null ? "Sem microfone" : micMuted ? "Mudo" : "");
-  },
-};
-
-// ---------------------------------------------------------------------------
-// Midia
-// ---------------------------------------------------------------------------
-
-const mediaCard = {
-  glyph: "",
-  title: "Tocando agora",
-  mount(body, foot) {
-    this.box = el("div", "c-media");
-    this.art = el("div", "c-media-art", fi(""));
-    this.text = el("div", "c-media-text");
-    this.ctrl = el("div", "c-media-ctrl");
-    const btn = (glyph, title, action) => {
-      const b = el("button", "c-round", fi(glyph));
-      b.title = tr(title);
-      b.addEventListener("click", () => {
-        if (action === "toggle" && cx?.media) {
-          cx.media = { ...cx.media, playing: !cx.media.playing };
-          this.paint();
-        }
-        invoke("media_control", { action });
-      });
-      return b;
+    const set = (b, on, sub, glyph, disabled) => {
+      b.classList.toggle("on", on);
+      b.disabled = !!disabled;
+      b.querySelector(".c-qtile-sub").textContent = tr(sub);
+      if (glyph) b.querySelector(".c-qtile-ico").innerHTML = fi(glyph);
     };
-    this.play = btn("", "Tocar/pausar", "toggle");
-    this.play.classList.add("big");
-    this.ctrl.append(btn("", "Anterior", "prev"), this.play, btn("", "Próxima", "next"));
-    this.box.append(this.art, this.text, this.ctrl);
-    body.appendChild(this.box);
-    this.open = actions([
-      [
-        "Abrir app",
-        () => {
-          invoke("media_open");
-          invoke("hide_radio_panel");
-        },
-      ],
-    ]);
-    body.appendChild(this.open);
-    foot.appendChild(link("", "Configurações de som", "sound"));
-    this.lastArt = undefined;
-    this.update();
-  },
-  update() {
-    this.paint();
-  },
-  paint() {
-    const m = cx?.media;
-    this.box.classList.toggle("idle", !m);
-    this.open.hidden = !m;
-    this.text.innerHTML = m
-      ? `<b>${esc(m.title)}</b><small>${esc(m.artist || "")}</small>`
-      : `<b>${esc(tr("Nada tocando"))}</b><small>${esc(tr("Toque algo no Spotify, no navegador..."))}</small>`;
-    this.play.innerHTML = fi(m?.playing ? "" : "");
-    for (const b of this.ctrl.querySelectorAll("button")) b.disabled = !m;
-    const art = m?.art || null;
-    if (art !== this.lastArt) {
-      this.lastArt = art;
-      this.art.style.backgroundImage = art ? `url("${art}")` : "";
-      this.art.classList.toggle("has-art", !!art);
-    }
+    set(this.wifi, radios.wifi === true, radios.wifi == null ? "Indisponível" : radios.wifi ? "Ligado" : "Desligado", null, radios.wifi == null);
+    set(this.bt, radios.bluetooth === true, radios.bluetooth == null ? "Indisponível" : radios.bluetooth ? "Ligado" : "Desligado", null, radios.bluetooth == null);
+    set(this.hotspot, false, "Configurar");
+    set(this.out, a.out_muted === false, a.out_muted == null ? "Sem saída" : a.out_muted ? "Mudo" : "Ativo", a.out_muted ? "\uE74F" : "\uE767", a.out_muted == null);
+    set(this.mic, a.mic_muted === false, a.mic_muted == null ? "Sem microfone" : a.mic_muted ? "Mudo" : "Ativo", a.mic_muted ? "\uF781" : "\uE720", a.mic_muted == null);
+    set(this.night, false, "Configurar");
+    this.vol.set(a.out_muted == null ? null : (a.volume ?? null));
+    this.vol.ico.innerHTML = fi(a.out_muted ? "\uE74F" : "\uE767");
+    this.vol.row.classList.toggle("muted", a.out_muted === true);
+    this.bright.set(cx?.brightness ?? null);
+    this.bright.row.title = cx?.brightness == null ? tr("Este monitor não permite ajustar o brilho (DDC/CI desligado?)") : "";
   },
 };
 
 // ---------------------------------------------------------------------------
-// Brilho
+// Notificacoes (as da central do Windows)
 // ---------------------------------------------------------------------------
 
-const brightCard = {
-  glyph: "",
-  title: "Brilho",
-  mount(body, foot) {
-    const send = throttled((v) => invoke("set_brightness", { value: v }));
-    this.s = slider("", (v) => {
-      if (cx) cx.brightness = v;
-      send(v);
-    });
-    body.append(el("div", "section", tr("Monitor")), this.s.row);
-    this.note = el("div", "notice c-note");
-    this.note.innerHTML = `${fi("")}<span>${tr("Este monitor não permite ajustar o brilho. Ligue o <strong>DDC/CI</strong> no menu do monitor.")}</span>`;
-    body.appendChild(this.note);
-    foot.appendChild(link("", "Luz noturna", "night_light"));
-    foot.appendChild(link("", "Configurações de tela", "display"));
-    this.update();
-  },
-  update() {
-    const v = cx?.brightness ?? null;
-    this.s.set(v);
-    this.note.hidden = v != null || !cx;
-  },
-};
-
-// ---------------------------------------------------------------------------
-// Sistema (CPU, RAM, programas que mais usam memoria)
-// ---------------------------------------------------------------------------
-
-const iconCache = new Map();
-function exeIcon(path) {
-  if (!iconCache.has(path)) iconCache.set(path, invoke("get_icon", { path }).catch(() => null));
-  return iconCache.get(path);
+function ago(ms) {
+  const s = Math.max(0, (Date.now() - ms) / 1000);
+  if (s < 60) return tr("agora");
+  if (s < 3600) return tr("{n} min", { n: Math.floor(s / 60) });
+  if (s < 86400) return tr("{n} h", { n: Math.floor(s / 3600) });
+  return new Date(ms).toLocaleDateString(LOCALE, { day: "numeric", month: "short" });
 }
 
-const systemCard = {
-  glyph: "",
-  title: "Sistema",
+const notifCard = {
+  glyph: "\uEA8F",
+  title: "Notificações",
   mount(body, foot) {
-    const rings = el("div", "c-rings");
-    this.cpu = ring();
-    this.mem = ring("ram");
-    const cell = (r, name) => {
-      const c = el("div", "c-ring-cell");
-      c.append(r, el("span", "c-ring-name", esc(tr(name))));
-      return c;
-    };
-    this.memName = el("small", "c-ring-sub");
-    const memCell = cell(this.mem, "Memória");
-    memCell.appendChild(this.memName);
-    rings.append(cell(this.cpu, "CPU"), memCell);
-    body.appendChild(rings);
-    body.appendChild(el("div", "section", tr("Usando mais memória")));
-    this.list = el("div", "c-procs");
-    body.appendChild(this.list);
-    body.appendChild(actions([["Gerenciador de Tarefas", shellBtn("taskmgr"), true]]));
-    foot.appendChild(link("", "Sobre o sistema", "system"));
-    this.lastProcs = "";
-    this.update();
+    this.body = body;
+    this.clear = el("button", "c-head-btn", esc(tr("Limpar tudo")));
+    this.clear.hidden = true;
+    this.clear.addEventListener("click", async () => {
+      await invoke("notif_clear").catch(() => {});
+      this.load();
+    });
+    $("panel").querySelector(".head").insertBefore(this.clear, $("btn-refresh"));
+    foot.appendChild(link("\uE713", "Configurações", "notif_settings"));
+    foot.appendChild(link("\uE8A7", "Central do Windows", "notifications"));
+    this.state = null;
+    this.paint();
+    this.load();
+  },
+  unmount() {
+    this.clear?.remove();
+  },
+  async load() {
+    const s = await invoke("notif_list").catch(() => null);
+    if (kind !== "notif") return;
+    this.state = s || { allowed: false, items: [] };
+    this.paint();
   },
   update() {
-    if (!cs) {
-      this.list.innerHTML = `<div class="c-empty">${esc(tr("Carregando..."))}</div>`;
-      return;
-    }
-    this.cpu.set(cs.cpu, null, 70, 90);
-    this.mem.set(cs.mem, null, 75, 90);
-    this.memName.textContent = cs.total_mem ? tr("de {total}", { total: fmtBytes(cs.total_mem) }) : "";
-    const procs = cs.procs || this.procs;
-    if (!procs) return;
-    this.procs = procs;
-    const key = JSON.stringify(procs);
-    if (key === this.lastProcs) return;
-    this.lastProcs = key;
-    this.list.innerHTML = "";
-    const max = Math.max(...procs.map((p) => p.bytes), 1);
-    for (const p of procs) {
-      const row = el(
-        "div",
-        "c-proc",
-        `<span class="c-proc-ico"></span><span class="c-proc-name">${esc(p.name)}</span><span class="c-proc-mem">${fmtBytes(p.bytes)}</span><span class="c-proc-bar"><span style="width:${(p.bytes / max) * 100}%"></span></span>`,
+    // A cada ~3 s chega a contagem: se mudou, recarrega a lista.
+    if (this.state && cs?.notif_count != null && cs.notif_count !== this.state.items.length) this.load();
+  },
+  paint() {
+    const body = this.body;
+    body.innerHTML = "";
+    const s = this.state;
+    this.clear.hidden = !s?.items?.length;
+    if (!s) return body.appendChild(notice("\uEA8F", "Carregando..."));
+    if (!s.allowed) {
+      return body.appendChild(
+        notice("\uEA8F", "O Windows bloqueou o acesso às <strong>notificações</strong> para apps.", [
+          ["Permitir acesso", "notif_privacy", true],
+          ["Central do Windows", "notifications"],
+        ]),
       );
-      this.list.appendChild(row);
-      exeIcon(p.exe).then((url) => {
-        if (url) row.querySelector(".c-proc-ico").innerHTML = `<img src="${url}" alt="" />`;
-      });
+    }
+    if (!s.items.length) return body.appendChild(notice("\uE73E", "Nenhuma notificação nova."));
+    // Agrupadas por app, na ordem da mais nova.
+    const groups = new Map();
+    for (const n of s.items) {
+      const k = n.aumid || n.app;
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(n);
+    }
+    for (const list of groups.values()) {
+      const first = list[0];
+      const g = el("div", "c-ngroup");
+      g.innerHTML =
+        `<div class="c-napp">${first.icon ? `<img src="${first.icon}" alt="" />` : `<span class="c-nletter">${esc((first.app || "?").charAt(0))}</span>`}` +
+        `<span>${esc(first.app || tr("Aplicativo"))}</span></div>`;
+      for (const n of list) {
+        const item = el(
+          "div",
+          "c-notif",
+          `<div class="c-ntop"><b>${esc(n.title || first.app)}</b><small>${esc(ago(n.time))}</small></div>` + (n.body ? `<p>${esc(n.body)}</p>` : ""),
+        );
+        item.title = tr("Abrir o app");
+        item.addEventListener("click", () => {
+          invoke("notif_open", { aumid: n.aumid });
+          invoke("notif_dismiss", { id: n.id });
+          invoke("hide_radio_panel");
+        });
+        const x = el("button", "c-nclose", fi("\uE711"));
+        x.title = tr("Dispensar");
+        x.addEventListener("click", async (e) => {
+          e.stopPropagation();
+          this.state.items = this.state.items.filter((i) => i.id !== n.id);
+          this.paint();
+          await invoke("notif_dismiss", { id: n.id }).catch(() => {});
+        });
+        item.appendChild(x);
+        g.appendChild(item);
+      }
+      body.appendChild(g);
     }
   },
 };
@@ -424,7 +691,6 @@ const clockCard = {
     body.appendChild(this.cal);
     this.weather = el("div", "c-weather");
     body.appendChild(this.weather);
-    foot.appendChild(link("", "Notificações", "notifications"));
     foot.appendChild(link("", "Data e hora", "date_time"));
     // Formato da hora como na barra (Configuracoes > Geral > Relogio).
     invoke("get_settings")
@@ -524,23 +790,52 @@ const clockCard = {
 };
 
 const CARDS = {
-  audio: audioCard,
+  volume: volumeCard,
+  mic: micCard,
   media: mediaCard,
-  brightness: brightCard,
-  system: systemCard,
+  cpu: cpuCard,
+  ram: ramCard,
   battery: batteryCard,
   clock: clockCard,
+  quick: quickCard,
+  notif: notifCard,
 };
+
+/** Card montado agora (o radio.js marca ao montar). Dados que chegam entre o "abrir" e a
+ *  montagem nao podem chamar `update()` num card ainda sem os elementos. */
+let mountedCard = null;
+function updateCard() {
+  const c = CARDS[kind];
+  if (!c || c !== mountedCard) return;
+  try {
+    c.update();
+  } catch (err) {
+    console.error(err);
+  }
+}
 
 /** Chamado pelo radio.js (carregado depois deste arquivo). */
 function initCards() {
   listen("extras", (e) => {
     cx = e.payload;
-    if (CARDS[kind]) CARDS[kind].update();
+    updateCard();
   });
   listen("stats", (e) => {
-    cs = { ...e.payload, procs: e.payload.procs || cs?.procs };
-    if (CARDS[kind]) CARDS[kind].update();
+    const p = e.payload;
+    cs = {
+      ...p,
+      procs: p.procs || cs?.procs,
+      cpu_procs: p.cpu_procs || cs?.cpu_procs,
+      notif_count: p.notif_count ?? cs?.notif_count,
+    };
+    for (const [h, v] of [
+      [cpuHist, p.cpu],
+      [memHist, p.mem],
+    ]) {
+      h.push(v);
+      if (h.length > HIST) h.shift();
+    }
+    updateCard();
   });
 }
 

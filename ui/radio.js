@@ -29,11 +29,27 @@ window.addEventListener("keydown", (e) => {
 function applyAccent() {
   try {
     const a = JSON.parse(localStorage.getItem("appearance")) || {};
-    if (a.accent) document.documentElement.style.setProperty("--accent", a.accent);
-    else document.documentElement.style.removeProperty("--accent");
+    const root = document.documentElement.style;
+    if (a.accent) root.setProperty("--accent", a.accent);
+    else root.removeProperty("--accent");
+    // Texto/icone em cima da cor de destaque: escuro se ela for clara (branco, amarelo).
+    root.setProperty("--on-accent", isLight(a.accent) ? "#111113" : "#fff");
   } catch {}
 }
 listen("appearance-changed", applyAccent);
+
+/** Cor clara o bastante para texto branco ficar ilegivel por cima (luminancia relativa). */
+function isLight(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || "");
+  if (!m) return false;
+  const n = parseInt(m[1], 16);
+  const lin = (v) => {
+    v /= 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  const l = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+  return l > 0.45;
+}
 
 // A janela acompanha a altura do conteudo (o backend reposiciona em cima do botao).
 let lastH = 0;
@@ -93,6 +109,9 @@ function notice(glyph, html, buttons = []) {
 function header() {
   const card = CARDS[kind];
   $("radio-switch").hidden = !!card;
+  $("panel").classList.toggle("compact", !!card?.compact);
+  // Botoes que um card poe no cabecalho (ex.: "Limpar tudo" das notificacoes).
+  for (const b of document.querySelectorAll(".head .c-head-btn")) b.remove();
   if (card) {
     $("head-ico").textContent = card.glyph;
     $("head-title").textContent = tr(card.title);
@@ -309,8 +328,11 @@ function render() {
   const foot = $("foot");
   body.innerHTML = "";
   foot.innerHTML = "";
-  if (CARDS[kind]) CARDS[kind].mount(body, foot);
-  else if (kind === "wifi") renderWifi(body, foot);
+  mountedCard = null;
+  if (CARDS[kind]) {
+    CARDS[kind].mount(body, foot);
+    mountedCard = CARDS[kind];
+  } else if (kind === "wifi") renderWifi(body, foot);
   else renderBluetooth(body, foot);
 }
 
