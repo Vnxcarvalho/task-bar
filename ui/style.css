@@ -1401,3 +1401,21 @@ body.bat-icon .bat-shape {
   background: var(--accent);
   box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35);
 }
+
+/* Aba Widgets > Relogio e clima: sem dia/data ou sem clima. */
+.no-clock-date .clock-date,
+.no-clock-date .clock-sep {
+  display: none;
+}
+
+.no-clock-weather .weather {
+  display: none !important;
+}
+
+/* Aparencia > Estilo > Animacoes desligadas: tudo instantaneo. */
+.no-anim *,
+.no-anim *::before,
+.no-anim *::after {
+  transition: none !important;
+  animation: none !important;
+}

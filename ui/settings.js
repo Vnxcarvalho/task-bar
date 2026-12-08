@@ -14,41 +14,53 @@ let cfg = {};
 // ---------------------------------------------------------------------------
 
 const SECTIONS = {
-  "sec-aparencia": [
-    { type: "toggle", key: "names_on_hover", label: "Nomes ao passar o mouse", info: "Mostra o nome do app e o título da janela ao passar o mouse." },
-    { type: "toggle", key: "window_previews", label: "Prévia das janelas", info: "Miniaturas ao vivo das janelas ao parar o mouse num app aberto. Clique para trazer a janela; o X fecha." },
-    { type: "toggle", key: "group_windows", label: "Agrupar janelas", info: "Ligado: janelas do mesmo programa ficam num item só. Desligado: um item por janela." },
-    { type: "toggle", key: "start_button", label: "Botão Iniciar", info: "Mostra o botão Iniciar (a logo)." },
-    { type: "toggle", key: "win_hotkeys", label: "Win+T e Win+1–0", info: "Win+1…Win+0 abre o 1º…10º app da barra; Win+T alterna entre os apps abertos." },
-    { type: "toggle", key: "hide_in_fullscreen", label: "Modo jogo", info: "Esconde a barra enquanto um jogo, vídeo ou app está em tela cheia." },
-    { type: "toggle", key: "app_badges", label: "Contador de janelas", info: "Bolinha no canto do app com o número de janelas abertas." },
-    { type: "toggle", key: "auto_hide", label: "Ocultar automaticamente", info: "A barra some quando o mouse sai dela e volta ao encostar o mouse na borda da tela." },
-    { type: "toggle", key: "lock_dock", label: "Travar a barra", info: "Impede mudar os itens de lugar arrastando." },
-  ],
-  "sec-estilo": [
-    { type: "slider", key: "size", label: "Tamanho", min: 50, max: 150, unit: "%", info: "Escala da barra inteira (ícones, widgets e textos)." },
-    { type: "slider", key: "spacing", label: "Espaçamento", min: 0, max: 16, unit: "px", info: "Espaço entre os itens da barra." },
-    { type: "slider", key: "padding", label: "Padding", min: 0, max: 12, unit: "px", info: "Espaço entre os itens e as bordas da barra." },
-    { type: "slider", key: "radius", label: "Raio dos cantos", min: 0, max: 24, unit: "px", info: "Arredondamento dos cantos dos apps e widgets." },
-    { type: "slider", key: "edge_distance", label: "Distância da borda", min: 0, max: 40, unit: "px", info: "Folga entre a barra e a borda da tela." },
-    { type: "toggle", key: "full_width", label: "Largura total", info: "Ligado: a barra ocupa a largura toda da tela. Desligado: só o tamanho do conteúdo, centralizada." },
-    { type: "toggle", key: "app_cards", label: "Cartões dos apps", info: "Fundo arredondado atrás de cada app." },
-    { type: "seg", key: "icon_size", label: "Ícones dos apps", options: [["small", "Pequeno"], ["medium", "Médio"], ["large", "Grande"]], info: "Tamanho dos ícones dos apps." },
-    { type: "seg", key: "indicator", label: "Indicador de aberto", options: [["dot", "Ponto"], ["large", "Grande"], ["line", "Linha"]], info: "Marca embaixo dos apps abertos." },
-    { type: "toggle", key: "magnification", label: "Ampliação", info: "Os ícones perto do cursor crescem, como no Dock do macOS." },
-  ],
-  "sec-comportamento": [
+  // ----- Geral -----
+  "sec-geral": [
     { type: "seg", key: "language", label: "Idioma", isNew: "lang@0.3.6", options: [["pt", "Português"], ["en", "English"]], info: "Idioma do taskdock: barra, menus e configurações." },
-    { type: "seg", key: "clock_24h", label: "Relógio", options: [[true, "24h"], [false, "12h"]], info: "Formato da hora na barra." },
     { type: "toggle", key: "launch_at_startup", label: "Abrir com o Windows", info: "Abre o taskdock automaticamente quando você entra no Windows." },
-    { type: "button", label: "Ordem dos itens", text: "Restaurar", info: "Volta widgets e apps para a posição original.", action: resetLayout },
   ],
   "sec-tela": [
     { type: "seg", key: "position", label: "Posição", options: [["bottom", "Embaixo"], ["top", "Em cima"]], info: "Borda da tela onde a barra fica." },
+    { type: "monitors", key: "display", label: "Monitor", info: "Em qual monitor a barra fica. \"Todos\" mostra uma barra em cada monitor." },
     { type: "toggle", key: "replace_taskbar", label: "Substituir a barra do Windows", info: "Esconde a barra de tarefas do Windows e reserva o espaço para o taskdock." },
     { type: "seg", key: "taskbar_mode", label: "Barra de tarefas do Windows", options: [["hidden", "Oculta"], ["autohide", "Auto-ocultar"]], info: "Oculta: some de vez. Auto-ocultar: aparece ao encostar o mouse na borda da tela.", enabledBy: "replace_taskbar" },
     { type: "button", label: "Voltar para a barra do Windows", text: "Fechar dock", info: "Fecha o taskdock e devolve a barra de tarefas do Windows.", action: () => invoke("app_quit") },
-    { type: "monitors", key: "display", label: "Monitor", info: "Em qual monitor a barra fica. \"Todos\" mostra uma barra em cada monitor." },
+  ],
+  "sec-comportamento": [
+    { type: "toggle", key: "hide_in_fullscreen", label: "Modo jogo", info: "Esconde a barra enquanto um jogo, vídeo ou app está em tela cheia." },
+    { type: "toggle", key: "auto_hide", label: "Ocultar automaticamente", info: "A barra some quando o mouse sai dela e volta ao encostar o mouse na borda da tela." },
+    { type: "toggle", key: "lock_dock", label: "Travar a barra", info: "Impede mudar os itens de lugar arrastando." },
+    { type: "toggle", key: "win_hotkeys", label: "Win+T e Win+1–0", info: "Win+1…Win+0 abre o 1º…10º app da barra; Win+T alterna entre os apps abertos." },
+    { type: "button", label: "Ordem dos itens", text: "Restaurar", info: "Volta widgets e apps para a posição original.", action: resetLayout },
+  ],
+  // ----- Barra -----
+  "sec-estilo": [
+    { type: "slider", key: "size", label: "Tamanho", min: 50, max: 150, unit: "%", info: "Escala da barra inteira (ícones, widgets e textos)." },
+    { type: "slider", key: "spacing", label: "Espaçamento", min: 0, max: 16, unit: "px", info: "Espaço entre os itens da barra." },
+    { type: "slider", key: "padding", label: "Margem interna", min: 0, max: 12, unit: "px", info: "Espaço entre os itens e as bordas da barra." },
+    { type: "slider", key: "radius", label: "Raio dos cantos", min: 0, max: 24, unit: "px", info: "Arredondamento dos cantos dos apps e widgets." },
+    { type: "slider", key: "edge_distance", label: "Distância da borda", min: 0, max: 40, unit: "px", info: "Folga entre a barra e a borda da tela (barra flutuante)." },
+    { type: "toggle", key: "full_width", label: "Largura total", info: "Ligado: a barra ocupa a largura toda da tela. Desligado: só o tamanho do conteúdo, centralizada." },
+  ],
+  // ----- Apps -----
+  "sec-start": [
+    { type: "toggle", key: "start_button", label: "Mostrar o botão Iniciar", info: "A logo que abre o menu Iniciar do Windows (clique direito: atalhos do sistema)." },
+  ],
+  "sec-apps": [
+    { type: "seg", key: "icon_size", label: "Tamanho dos ícones", options: [["small", "Pequeno"], ["medium", "Médio"], ["large", "Grande"]], info: "Tamanho dos ícones dos apps." },
+    { type: "toggle", key: "app_cards", label: "Cartões dos apps", info: "Fundo arredondado atrás de cada app." },
+    { type: "seg", key: "indicator", label: "Indicador de aberto", options: [["dot", "Ponto"], ["large", "Grande"], ["line", "Linha"]], info: "Marca embaixo dos apps abertos (a cor fica em Aparência > Cores)." },
+    { type: "toggle", key: "app_badges", label: "Contador de janelas", info: "Bolinha no canto do app com o número de janelas abertas." },
+    { type: "toggle", key: "magnification", label: "Ampliação", info: "Os ícones perto do cursor crescem, como no Dock do macOS." },
+  ],
+  "sec-janelas": [
+    { type: "toggle", key: "group_windows", label: "Agrupar janelas", info: "Ligado: janelas do mesmo programa ficam num item só. Desligado: um item por janela." },
+    { type: "toggle", key: "window_previews", label: "Prévia das janelas", info: "Miniaturas ao vivo das janelas ao parar o mouse num app aberto. Clique para trazer a janela; o X fecha." },
+    { type: "toggle", key: "names_on_hover", label: "Nomes e dicas ao passar o mouse", info: "Nome dos apps e a dica dos widgets (volume, bateria, Wi-Fi...) ao parar o mouse. Desligado: nenhum balão aparece na barra." },
+  ],
+  // ----- Widgets -----
+  "sec-relogio": [
+    { type: "seg", key: "clock_24h", label: "Formato da hora", options: [[true, "24h"], [false, "12h"]], info: "Formato da hora na barra." },
   ],
 };
 
@@ -455,6 +467,59 @@ function apColor(value, onPick) {
   return wrap;
 }
 
+function apSwitch(on, onChange) {
+  const input = document.createElement("input");
+  input.type = "checkbox";
+  input.className = "switch";
+  input.checked = on;
+  input.addEventListener("change", () => onChange(input.checked));
+  return input;
+}
+
+/** Aba Widgets: opcoes visuais de cada widget (ficam na aparencia, no localStorage). */
+function renderWidgetOpts(a) {
+  const clock = $("ap-clock");
+  clock.innerHTML = "";
+  clock.append(
+    apRow("Segundos", "Mostra os segundos na hora.", apSwitch(!!a.clockSeconds, (on) => saveAppearance({ clockSeconds: on || null }, { now: true }))).row,
+    apRow("Dia e data", "Dia da semana e data ao lado da hora.", apSwitch(a.clockDate !== false, (on) => saveAppearance({ clockDate: on ? null : false }, { now: true }))).row,
+    apRow("Clima", "Temperatura e ícone do tempo embaixo da hora.", apSwitch(a.clockWeather !== false, (on) => saveAppearance({ clockWeather: on ? null : false }, { now: true }))).row,
+  );
+
+  const bat = $("ap-bat");
+  bat.innerHTML = "";
+  bat.append(
+    apRow(
+      "Estilo",
+      "Anel com a porcentagem ou só o símbolo pequeno da bateria com a barrinha. A cor fica em Aparência > Cores.",
+      apSeg([["ring", "Anel"], ["icon", "Símbolo"]], a.batStyle || "ring", (v) => saveAppearance({ batStyle: v === "ring" ? null : v }, { now: true })),
+    ).row,
+  );
+
+  const cards = $("ap-cards");
+  cards.innerHTML = "";
+  cards.append(
+    apRow(
+      "Tema dos cards",
+      "Os cards que abrem ao clicar nos widgets e os painéis de Wi-Fi e Bluetooth. Sistema: claro ou escuro conforme o Windows. Vidro fosco: o que está atrás fica borrado.",
+      apSeg(
+        [["system", "Sistema"], ["dark", "Escuro"], ["light", "Claro"], ["glass", "Vidro fosco"]],
+        a.cardTheme || "system",
+        (v) => saveAppearance({ cardTheme: v === "system" ? null : v }, { now: true }),
+      ),
+    ).row,
+  );
+  const how = document.createElement("div");
+  how.className = "row";
+  how.appendChild(
+    labelBlock(
+      "Como abrir",
+      "Clique no widget para abrir o card dele (música, CPU, memória, bateria, relógio, notificações, configurações rápidas). Volume e microfone: clique com o botão direito.",
+    ).label,
+  );
+  cards.appendChild(how);
+}
+
 function apSlider(min, max, value, unit, onChange) {
   const box = document.createElement("div");
   box.className = "ap-slider";
@@ -517,7 +582,7 @@ function loadImage(file) {
 const BORDER_ITEMS = [
   ["tiles", "Apps", "Ícones dos apps na barra", ""],
   ["start", "Botão Iniciar", "A logo, no canto da barra", ""],
-  ...WIDGETS,
+  ...WIDGETS.filter(([id]) => id !== "desk-edge"), // o canto invisivel nao tem borda
 ];
 
 function bordersOff(a) {
@@ -690,7 +755,7 @@ function renderAppearance() {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "theme";
-    const own = ["imageBlur", "imageDim", "noBorder", "borders", "logo", "logoStyle", "iconBg", "cardTheme", "batStyle", "font"]; // nao fazem parte do tema
+    const own = ["imageBlur", "imageDim", "noBorder", "borders", "logo", "logoStyle", "iconBg", "cardTheme", "batStyle", "font", "animations", "clockSeconds", "clockDate", "clockWeather"]; // nao fazem parte do tema
     const same = JSON.stringify(t.a) === JSON.stringify(Object.fromEntries(Object.entries(a).filter(([k]) => !own.includes(k))));
     b.classList.toggle("active", same);
     const [bg, pill, acc] = t.preview;
@@ -719,7 +784,8 @@ function renderAppearance() {
     b.append(prev, name);
     b.addEventListener("click", () => {
       // Mantem a imagem de fundo guardada (so troca o tipo de fundo), as bordas e a logo.
-      saveAppearance({ ...t.a, noBorder: a.noBorder, borders: a.borders, logo: a.logo, logoStyle: a.logoStyle, iconBg: a.iconBg, cardTheme: a.cardTheme }, { replace: true, now: true });
+      const keep = Object.fromEntries(own.map((k) => [k, a[k]]));
+      saveAppearance({ ...t.a, ...keep }, { replace: true, now: true });
     });
     themes.appendChild(b);
   }
@@ -830,30 +896,6 @@ function renderAppearance() {
       ),
     ).row,
   );
-  // Tema dos paineis que abrem pela barra (cards dos widgets, Wi-Fi, Bluetooth).
-  st.append(
-    apRow(
-      "Tema dos cards",
-      "Cards dos widgets e painéis de Wi-Fi e Bluetooth. Sistema: claro ou escuro conforme o Windows. Vidro fosco: o que está atrás fica borrado.",
-      apSeg(
-        [["system", "Sistema"], ["dark", "Escuro"], ["light", "Claro"], ["glass", "Vidro fosco"]],
-        a.cardTheme || "system",
-        (v) => saveAppearance({ cardTheme: v === "system" ? null : v }, { now: true }),
-      ),
-    ).row,
-  );
-  // Bateria: anel com a porcentagem (padrao) ou so o simbolo pequeno com a barrinha.
-  st.append(
-    apRow(
-      "Bateria",
-      "Anel com a porcentagem ou só o símbolo pequeno da bateria com a barrinha.",
-      apSeg(
-        [["ring", "Anel"], ["icon", "Símbolo"]],
-        a.batStyle || "ring",
-        (v) => saveAppearance({ batStyle: v === "ring" ? null : v }, { now: true }),
-      ),
-    ).row,
-  );
   // Fonte da barra e dos cards (as que vem com o Windows).
   st.append(
     apRow(
@@ -866,11 +908,14 @@ function renderAppearance() {
       ),
     ).row,
   );
+  // Animacoes (hover, cards abrindo, barra deslizando).
+  st.append(apRow("Animações", "Movimentos suaves ao passar o mouse, abrir cards e mostrar ou esconder a barra. Desligado: tudo instantâneo.", apSwitch(a.animations !== false, (on) => saveAppearance({ animations: on ? null : false }, { now: true }))).row);
   if (!a.pillStyle || a.pillStyle === "solid") {
     st.append(apRow("Cor dos widgets", "Cor de fundo dos cartões dos widgets e apps.", apColor(a.pillColor || "#161617", (v, done) => saveAppearance({ pillColor: v }, { now: done, live: !done }))).row);
   }
   renderBorders(a);
   renderColors(a);
+  renderWidgetOpts(a);
 
   // Fundo da barra
   const bgEl = $("ap-bg");
@@ -952,6 +997,33 @@ function renderAppearance() {
   }
 }
 
+function shareStatus(text, error) {
+  $("ap-share-row").hidden = false;
+  const st = $("ap-share-status");
+  st.textContent = tr(text);
+  st.classList.toggle("error", !!error);
+  clearTimeout(shareStatus.t);
+  shareStatus.t = setTimeout(() => ($("ap-share-row").hidden = true), 4000);
+}
+$("ap-copy").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(JSON.stringify({ taskdockTheme: 1, appearance: appearance() }));
+    shareStatus("Tema copiado. Cole em outro PC (Colar tema) ou mande para alguém.");
+  } catch {
+    shareStatus("Não deu para copiar.", true);
+  }
+});
+$("ap-paste").addEventListener("click", async () => {
+  try {
+    const data = JSON.parse(await navigator.clipboard.readText());
+    if (data?.taskdockTheme !== 1 || typeof data.appearance !== "object") throw new Error();
+    saveAppearance(data.appearance, { replace: true, now: true });
+    shareStatus("Tema aplicado.");
+  } catch {
+    shareStatus("Copie um tema do taskdock primeiro (botão Copiar tema).", true);
+  }
+});
+
 $("ap-reset").addEventListener("click", () => {
   localStorage.removeItem(APPEARANCE_IMAGE_KEY);
   saveAppearance({}, { replace: true, now: true });
@@ -1020,7 +1092,7 @@ listen("settings-section", (e) => {
   // A janela acabou de abrir: pontinhos de acordo com o que ja foi visto.
   paintNews(document.querySelector(".content"));
   paintTabNews();
-  const tab = { widgets: "widgets", aparencia: "aparencia", atualizacoes: "sobre", sobre: "sobre", geral: "geral" }[e.payload] || "dock";
+  const tab = { widgets: "widgets", aparencia: "aparencia", atualizacoes: "sobre", sobre: "sobre", geral: "geral", apps: "apps", barra: "dock", dock: "dock" }[e.payload] || "geral";
   showTab(tab);
   reload();
 });

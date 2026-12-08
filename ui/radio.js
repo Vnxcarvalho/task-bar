@@ -104,6 +104,7 @@ function applyCardColors(glass) {
   set("--ctrl-hover", r ? `color-mix(in srgb, ${r} 70%, #fff)` : null);
   for (const [k, v] of [["--bat", a.batColor], ["--cpu", a.cpuColor], ["--ram", a.ramColor], ["--warn", a.warnColor], ["--bad", a.badColor]]) set(k, v || null);
   set("--font", CARD_FONTS[a.font] || null);
+  document.documentElement.classList.toggle("no-anim", a.animations === false);
 }
 
 // Tema dos paineis: Sistema (segue o Windows), Escuro, Claro ou Vidro fosco.

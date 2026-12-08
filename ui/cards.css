@@ -1605,3 +1605,11 @@ html.theme-glass .panel {
 .c-prog:hover input[type="range"]:not(:disabled)::-webkit-slider-thumb {
   opacity: 1;
 }
+
+/* Animacoes desligadas (Aparencia > Estilo). */
+html.no-anim *,
+html.no-anim *::before,
+html.no-anim *::after {
+  transition: none !important;
+  animation: none !important;
+}

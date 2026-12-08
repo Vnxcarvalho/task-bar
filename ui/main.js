@@ -130,6 +130,31 @@ let cfg = {
   position: "bottom",
 };
 
+// "Nomes e dicas ao passar o mouse" desligado: nenhum balao na barra, nem dos widgets
+// (o title vai para data-tip e volta quando a opcao e ligada de novo).
+const tipObserver = new MutationObserver((list) => {
+  for (const m of list) stripTip(m.target);
+});
+function stripTip(el) {
+  const t = el.getAttribute("title");
+  if (t) {
+    el.dataset.tip = t;
+    el.removeAttribute("title");
+  }
+}
+function applyTips() {
+  if (cfg.names_on_hover === false) {
+    for (const el of document.querySelectorAll("[title]")) stripTip(el);
+    tipObserver.observe(document.body, { subtree: true, attributes: true, attributeFilter: ["title"] });
+  } else {
+    tipObserver.disconnect();
+    for (const el of document.querySelectorAll("[data-tip]")) {
+      if (!el.hasAttribute("title")) el.setAttribute("title", el.dataset.tip);
+      delete el.dataset.tip;
+    }
+  }
+}
+
 function applySettings(next) {
   cfg = { ...cfg, ...next };
   const root = document.documentElement.style;
@@ -155,6 +180,7 @@ function applySettings(next) {
     const el = els.get(t.key);
     if (el) el.title = cfg.names_on_hover ? t.tip : "";
   }
+  applyTips();
   if (!cfg.magnification) resetMagnify();
   renderClock();
   queueFit();
@@ -229,6 +255,12 @@ function applyAppearance() {
   set("--warn", a.warnColor || null);
   set("--bad", a.badColor || null);
   set("--font", FONTS[a.font] || null);
+  // Relogio (aba Widgets) e animacoes (aba Aparencia).
+  clockOpts = { seconds: !!a.clockSeconds, date: a.clockDate !== false, weather: a.clockWeather !== false };
+  document.body.classList.toggle("no-clock-date", !clockOpts.date);
+  document.body.classList.toggle("no-clock-weather", !clockOpts.weather);
+  document.body.classList.toggle("no-anim", a.animations === false);
+  renderClock();
 
   const b = document.body.classList;
   for (const st of ["outline", "flat", "glass"]) b.toggle(`pills-${st}`, a.pillStyle === st);
@@ -1174,16 +1206,27 @@ $("clock").addEventListener("click", () => openRadioPanel("clock", $("clock")));
 // Relogio
 // ---------------------------------------------------------------------------
 
+var clockOpts = { seconds: false, date: true, weather: true };
+
+/** So escreve quando muda (com segundos o relogio roda a cada segundo). */
+function setText(el, text) {
+  if (el.textContent !== text) el.textContent = text;
+}
+
 function renderClock() {
   const now = new Date();
-  $("clock-wday").textContent = now.toLocaleDateString(LOCALE, { weekday: "long" }).toUpperCase();
+  setText($("clock-wday"), now.toLocaleDateString(LOCALE, { weekday: "long" }).toUpperCase());
   const month = now.toLocaleDateString(LOCALE, { month: "short" }).replace(".", "");
-  $("clock-day").textContent = `${now.getDate()} ${month.charAt(0).toUpperCase()}${month.slice(1)}`;
-  $("clock-time").textContent = now.toLocaleTimeString(LOCALE, {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: !cfg.clock_24h,
-  });
+  setText($("clock-day"), `${now.getDate()} ${month.charAt(0).toUpperCase()}${month.slice(1)}`);
+  setText(
+    $("clock-time"),
+    now.toLocaleTimeString(LOCALE, {
+      hour: "2-digit",
+      minute: "2-digit",
+      ...(clockOpts.seconds ? { second: "2-digit" } : {}),
+      hour12: !cfg.clock_24h,
+    }),
+  );
   $("clock").title = now.toLocaleDateString(LOCALE, { dateStyle: "full" });
 }
 
@@ -1314,7 +1357,11 @@ async function start() {
   const initial = await invokeReady("get_settings");
   syncLang(initial);
   applySettings(initial);
-  setInterval(renderClock, 5000);
+  // Com segundos: a cada segundo; sem: a cada 5 s (basta para a virada do minuto).
+  (function tickClock() {
+    renderClock();
+    setTimeout(tickClock, clockOpts.seconds ? 1000 - (Date.now() % 1000) : 5000);
+  })();
   new ResizeObserver(reportHeight).observe(bar);
 
   renderTiles(await invokeReady("get_tiles"));
