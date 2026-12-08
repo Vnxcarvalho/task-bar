@@ -189,6 +189,13 @@ pub fn is_web_app(aumid: &str) -> bool {
     aumid.to_ascii_lowercase().contains("._crx_")
 }
 
+/// O exe e o do shell (explorer.exe), que tambem hospeda Executar, Painel de Controle etc.
+pub fn is_explorer(exe: &str) -> bool {
+    std::path::Path::new(exe)
+        .file_name()
+        .is_some_and(|n| n.eq_ignore_ascii_case("explorer.exe"))
+}
+
 /// Nome que o shell mostra para um item (ex.: "Google Chat" para o app instalado).
 pub fn shell_display_name(path: &str) -> Option<String> {
     ensure_com();

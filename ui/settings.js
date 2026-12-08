@@ -480,24 +480,34 @@ function apSlider(min, max, value, unit, onChange) {
   return box;
 }
 
+/** Abre o arquivo escolhido como imagem. Le como data URL: a CSP do app (`img-src 'self'
+ *  data:`) bloqueia URLs `blob:` (createObjectURL), e a imagem nunca carregava. */
+function fileImage(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("imagem invalida"));
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error("imagem invalida"));
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 /** Reduz a imagem escolhida para o tamanho da barra (cabe no localStorage). */
 function loadImage(file) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => {
-      const maxW = 2560;
-      const maxH = 400;
-      const k = Math.min(1, maxW / img.width, maxH / img.height);
-      // Recorta a faixa do meio na proporcao de uma barra larga (mais nitido que esticar).
-      const c = document.createElement("canvas");
-      c.width = Math.round(img.width * k);
-      c.height = Math.round(img.height * k);
-      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(img.src);
-      resolve(c.toDataURL("image/jpeg", 0.85));
-    };
-    img.onerror = reject;
-    img.src = URL.createObjectURL(file);
+  return fileImage(file).then((img) => {
+    const maxW = 2560;
+    const maxH = 400;
+    const k = Math.min(1, maxW / img.width, maxH / img.height);
+    // Recorta a faixa do meio na proporcao de uma barra larga (mais nitido que esticar).
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.width * k);
+    c.height = Math.round(img.height * k);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.85);
   });
 }
 
@@ -580,27 +590,18 @@ function renderBorders(a) {
 
 /** Logo enviada: cabe inteira num quadrado de 128 px (sem cortar, fundo transparente). */
 function loadLogo(file) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => {
-      const size = 128;
-      const w = img.naturalWidth || size;
-      const h = img.naturalHeight || size;
-      const k = Math.min(size / w, size / h);
-      const c = document.createElement("canvas");
-      c.width = size;
-      c.height = size;
-      const ctx = c.getContext("2d");
-      ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(img, (size - w * k) / 2, (size - h * k) / 2, w * k, h * k);
-      URL.revokeObjectURL(img.src);
-      resolve(c.toDataURL("image/png"));
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(img.src);
-      reject(new Error("imagem invalida"));
-    };
-    img.src = URL.createObjectURL(file);
+  return fileImage(file).then((img) => {
+    const size = 128;
+    const w = img.naturalWidth || size;
+    const h = img.naturalHeight || size;
+    const k = Math.min(size / w, size / h);
+    const c = document.createElement("canvas");
+    c.width = size;
+    c.height = size;
+    const ctx = c.getContext("2d");
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, (size - w * k) / 2, (size - h * k) / 2, w * k, h * k);
+    return c.toDataURL("image/png");
   });
 }
 

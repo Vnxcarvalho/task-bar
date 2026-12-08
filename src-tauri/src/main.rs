@@ -162,8 +162,9 @@ fn window_icon(st: &mut Inner, w: &sys::OpenWindow) -> Option<String> {
         if aumid_known(st, id) {
             let path = sys::aumid_icon_path(id);
             // Um site instalado como app (Google Chat no Chrome...) roda no exe do
-            // navegador: o icone dele nao pode virar o do navegador fixado.
-            if !sys::is_web_app(id) {
+            // navegador, e a janela Executar/Painel de Controle no explorer.exe: o icone
+            // deles nao pode virar o do navegador/Explorer fixado.
+            if !is_own_app(w, id) {
                 if let Some(e) = w.exe.as_deref().filter(|e| !is_frame_host(e)) {
                     st.exe_icons.insert(e.to_lowercase(), path.clone());
                 }
@@ -181,10 +182,19 @@ fn aumid_known(st: &mut Inner, id: &str) -> bool {
         .or_insert_with(|| sys::aumid_known(id))
 }
 
-/// Site instalado como app pelo navegador (Chrome, Edge, Brave...): o caminho
-/// `shell:AppsFolder\<id>` do atalho dele, que da o nome, o icone e abre o app.
+/// Janela que e um app proprio, embora rode no exe de outro: site instalado como app pelo
+/// navegador (Chrome, Edge, Brave...) ou janela do shell no explorer.exe (Executar, Painel
+/// de Controle...), que a barra do Windows mostra separada do Explorador de Arquivos.
+fn is_own_app(w: &sys::OpenWindow, id: &str) -> bool {
+    sys::is_web_app(id)
+        || (w.exe.as_deref().is_some_and(sys::is_explorer)
+            && !id.eq_ignore_ascii_case("Microsoft.Windows.Explorer"))
+}
+
+/// App proprio (ver `is_own_app`): o caminho `shell:AppsFolder\<id>` do atalho dele, que
+/// da o nome, o icone e abre o app.
 fn web_app_path(st: &mut Inner, w: &sys::OpenWindow) -> Option<String> {
-    let id = w.aumid.as_deref().filter(|id| sys::is_web_app(id))?;
+    let id = w.aumid.as_deref().filter(|id| is_own_app(w, id))?;
     aumid_known(st, id).then(|| sys::aumid_icon_path(id))
 }
 
