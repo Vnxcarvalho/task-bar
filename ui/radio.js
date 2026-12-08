@@ -84,6 +84,8 @@ function applyTheme() {
   const t = cardTheme === "system" ? (lightQuery.matches ? "light" : "dark") : cardTheme;
   const cls = document.documentElement.classList;
   for (const k of ["dark", "light", "glass"]) cls.toggle(`theme-${k}`, t === k);
+  // Card de musica aberto: refaz as cores da capa no tema novo.
+  if (kind === "media" && mediaCard.lastArt) tintFromArt(mediaCard.lastArt);
   const glass = t === "glass";
   if (glass !== glassOn) {
     glassOn = glass;

@@ -1253,3 +1253,19 @@ html.theme-glass .panel {
 .c-notif {
   padding: 8px 30px 8px 10px;
 }
+
+/* Musica no tema claro: botoes anterior/proxima escuros sobre o tom claro da capa. */
+html.theme-light .panel.tinted .c-round:not(.big) {
+  background: rgba(0, 0, 0, 0.08);
+  color: var(--text);
+}
+
+html.theme-light .panel.tinted .c-round:not(.big):hover {
+  background: rgba(0, 0, 0, 0.14);
+}
+
+/* Vidro fosco: a janela ja tem cantos arredondados pelo Windows; o painel acompanha. */
+html.theme-glass .panel {
+  border-radius: 8px;
+  border-color: rgba(255, 255, 255, 0.12);
+}

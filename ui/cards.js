@@ -340,15 +340,46 @@ function tintFromArt(art) {
       b += pb * k;
       w += k;
     }
-    const [h, s] = rgbToHsl(r / w, g / w, b / w);
-    const bg = hsl(h, Math.min(s, 0.55), 0.17);
-    const row = hsl(h, Math.min(s, 0.5), 0.25);
-    const hover = hsl(h, Math.min(s, 0.5), 0.31);
-    const accent = hsl(h, Math.min(Math.max(s, 0.35), 0.85), 0.72);
+    let [h, s] = rgbToHsl(r / w, g / w, b / w);
+    // Capa quase sem cor (preto e branco): tons neutros, sem puxar para um matiz qualquer.
+    if (s < 0.1) s = 0;
+    const sat = (max) => Math.min(s, max);
+    const theme = document.documentElement.classList;
+    let vars;
+    if (theme.contains("theme-light")) {
+      // Claro: fundo claro no tom da capa, texto escuro.
+      const bg = hsl(h, sat(0.45), 0.92);
+      vars = {
+        bg,
+        row: hsl(h, sat(0.4), 0.85),
+        "row-hover": hsl(h, sat(0.4), 0.8),
+        text: "#17171a",
+        muted: "rgba(0,0,0,.56)",
+        line: "rgba(0,0,0,.08)",
+        border: "rgba(0,0,0,.1)",
+        accent: hsl(h, s ? Math.min(Math.max(s, 0.4), 0.8) : 0, s ? 0.38 : 0.15),
+        "on-accent": "#fff",
+      };
+    } else {
+      // Escuro e vidro fosco (translucido, para o vidro aparecer por tras).
+      const a = theme.contains("theme-glass") ? 0.55 : 1;
+      const bg = hsla(h, sat(0.55), 0.17, a);
+      vars = {
+        bg,
+        row: hsla(h, sat(0.5), 0.25, a),
+        "row-hover": hsla(h, sat(0.5), 0.31, a),
+        text: "#fff",
+        muted: "rgba(255,255,255,.66)",
+        line: "rgba(255,255,255,.1)",
+        border: "rgba(255,255,255,.12)",
+        accent: hsl(h, s ? Math.min(Math.max(s, 0.35), 0.85) : 0, s ? 0.72 : 0.92),
+        "on-accent": hsl(h, sat(0.55), 0.17),
+      };
+    }
     panel.classList.add("tinted");
-    panel.style.cssText =
-      `--bg:${bg};--row:${row};--row-hover:${hover};--text:#fff;--muted:rgba(255,255,255,.66);` +
-      `--line:rgba(255,255,255,.1);--border:rgba(255,255,255,.12);--accent:${accent};--on-accent:${bg}`;
+    panel.style.cssText = Object.entries(vars)
+      .map(([k, v]) => `--${k}:${v}`)
+      .join(";");
   };
   img.src = art;
 }
@@ -371,6 +402,7 @@ function rgbToHsl(r, g, b) {
 }
 
 const hsl = (h, s, l) => `hsl(${h.toFixed(0)} ${(s * 100).toFixed(0)}% ${(l * 100).toFixed(0)}%)`;
+const hsla = (h, s, l, a) => `hsl(${h.toFixed(0)} ${(s * 100).toFixed(0)}% ${(l * 100).toFixed(0)}% / ${a})`;
 
 // ---------------------------------------------------------------------------
 // CPU e memoria (cards separados): anel, grafico do ultimo minuto e os programas

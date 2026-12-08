@@ -189,6 +189,31 @@ pub fn is_web_app(aumid: &str) -> bool {
     aumid.to_ascii_lowercase().contains("._crx_")
 }
 
+/// Cantos da janela pelo DWM (Windows 11): arredondados com o vidro fosco, que pinta o
+/// retangulo inteiro da janela (sem isso sobravam cantos quadrados em volta do painel), ou
+/// retos. Sem a borda que o Windows desenha em volta (o painel tem a dele).
+pub fn set_round_corners(hwnd: isize, round: bool) {
+    use windows::Win32::Graphics::Dwm::{
+        DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND, DWMWCP_ROUND,
+    };
+    let pref = if round { DWMWCP_ROUND } else { DWMWCP_DONOTROUND };
+    let no_border: u32 = 0xFFFF_FFFE; // DWMWA_COLOR_NONE
+    unsafe {
+        let _ = DwmSetWindowAttribute(
+            hwnd_from(hwnd),
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            &pref as *const _ as *const c_void,
+            size_of_val(&pref) as u32,
+        );
+        let _ = DwmSetWindowAttribute(
+            hwnd_from(hwnd),
+            DWMWA_BORDER_COLOR,
+            &no_border as *const _ as *const c_void,
+            size_of::<u32>() as u32,
+        );
+    }
+}
+
 /// O exe e o do shell (explorer.exe), que tambem hospeda Executar, Painel de Controle etc.
 pub fn is_explorer(exe: &str) -> bool {
     std::path::Path::new(exe)

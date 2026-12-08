@@ -1767,7 +1767,14 @@ async fn bt_list() -> Result<Vec<net::BtDevice>, String> {
 fn set_bar_effect(window: WebviewWindow, frosted: bool) -> Result<(), String> {
     use tauri::window::{Effect, EffectsBuilder};
     let effects = frosted.then(|| EffectsBuilder::new().effect(Effect::Acrylic).build());
-    window.set_effects(effects).map_err(|e| e.to_string())
+    window.set_effects(effects).map_err(|e| e.to_string())?;
+    // Painel dos cards: com o vidro a janela fica com cantos arredondados (como o painel).
+    if window.label() == "radio" {
+        if let Ok(h) = window.hwnd() {
+            sys::set_round_corners(h.0 as isize, frosted);
+        }
+    }
+    Ok(())
 }
 
 /// Cor de destaque do Windows (Personalizacao > Cores), como #rrggbb.
