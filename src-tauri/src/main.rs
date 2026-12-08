@@ -1612,8 +1612,9 @@ static RADIO: Mutex<RadioPanel> = Mutex::new(RadioPanel {
 /// Largura (px CSS) de cada painel: estreito para os sliders verticais de volume/microfone.
 fn panel_width(kind: &str) -> f64 {
     match kind {
-        "volume" | "mic" => 84.0,
-        _ => 340.0,
+        "volume" | "mic" => 60.0,
+        "media" => 264.0,
+        _ => 300.0,
     }
 }
 const RADIO_GAP: i32 = 8;

@@ -76,7 +76,9 @@ function applyAccent() {
 
 // Tema dos paineis: Sistema (segue o Windows), Escuro, Claro ou Vidro fosco.
 let cardTheme = "system";
-let glassOn = null;
+// Comeca desligado: chamar o efeito da janela para "desligar" sem ele nunca ter sido
+// ligado fazia o Windows desenhar uma borda/cantos em volta do painel.
+let glassOn = false;
 const lightQuery = window.matchMedia("(prefers-color-scheme: light)");
 function applyTheme() {
   const t = cardTheme === "system" ? (lightQuery.matches ? "light" : "dark") : cardTheme;
@@ -90,6 +92,11 @@ function applyTheme() {
 }
 lightQuery.addEventListener("change", applyTheme);
 listen("appearance-changed", applyAccent);
+// A gravacao do localStorage pela janela de Configuracoes chega aqui um pouco depois do
+// aviso acima: o evento "storage" garante que o tema novo seja lido.
+window.addEventListener("storage", (e) => {
+  if (e.key === "appearance") applyAccent();
+});
 
 /** Cor clara o bastante para texto branco ficar ilegivel por cima (luminancia relativa). */
 function isLight(hex) {

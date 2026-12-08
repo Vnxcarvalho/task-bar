@@ -1073,3 +1073,183 @@ html.theme-glass .panel {
 .panel.enter {
   animation: rise 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+
+/* ===== Tamanhos mais compactos ===== */
+
+.head {
+  padding: 10px 10px 8px 12px;
+  gap: 8px;
+}
+
+.head-title {
+  font-size: 13px;
+}
+
+.body {
+  padding: 0 6px 6px;
+}
+
+.foot {
+  padding: 4px;
+}
+
+.link {
+  height: 28px;
+  font-size: 11.5px;
+}
+
+/* Volume / microfone: finos e baixos */
+.panel.compact .body {
+  gap: 8px;
+  padding: 10px 0 8px;
+}
+
+.c-v-val {
+  font-size: 11.5px;
+}
+
+.c-v-range {
+  width: 26px;
+  height: 118px;
+  border-radius: 10px;
+}
+
+.c-v-range::-webkit-slider-thumb {
+  width: 26px;
+}
+
+.c-v-btn {
+  width: 30px;
+  height: 28px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.c-v-gear {
+  height: 24px;
+  font-size: 11px;
+}
+
+/* Midia */
+.panel.bare .body {
+  padding: 10px;
+}
+
+.c-media {
+  gap: 9px;
+}
+
+.c-media-art {
+  border-radius: 10px;
+  font-size: 44px;
+}
+
+.c-media-text b {
+  font-size: 14px;
+}
+
+.c-media-text small {
+  font-size: 11.5px;
+}
+
+.c-media-ctrl {
+  gap: 14px;
+}
+
+.c-round {
+  width: 32px;
+  height: 32px;
+  font-size: 12px;
+}
+
+.c-round.big {
+  width: 40px;
+  height: 40px;
+  font-size: 15px;
+}
+
+/* Aneis, graficos e listas */
+.c-ring {
+  width: 60px;
+  height: 60px;
+}
+
+.c-ring-val {
+  font-size: 13px;
+}
+
+.c-usage,
+.c-battery {
+  gap: 12px;
+  padding: 4px 8px;
+}
+
+.c-usage-info b,
+.c-battery-info b {
+  font-size: 15px;
+}
+
+.c-chart {
+  height: 44px;
+}
+
+.c-proc {
+  padding: 4px 6px;
+}
+
+.c-slider {
+  padding: 4px 6px 6px 2px;
+}
+
+.c-slider-ico {
+  width: 30px;
+  height: 30px;
+  font-size: 14px;
+}
+
+/* Relogio */
+.c-clock b {
+  font-size: 22px;
+}
+
+.c-cal-day {
+  width: 28px;
+  height: 28px;
+  font-size: 12px;
+}
+
+.c-cal-wd {
+  padding: 2px 0;
+}
+
+.c-wico {
+  font-size: 24px;
+}
+
+.c-wnow b {
+  font-size: 17px;
+}
+
+/* Configuracoes rapidas */
+.c-qgrid {
+  gap: 5px;
+}
+
+.c-qtile {
+  min-height: 56px;
+  padding: 7px 8px;
+}
+
+.c-qtile-ico {
+  font-size: 14px;
+  margin-bottom: 2px;
+}
+
+.c-qtile-name {
+  font-size: 11.5px;
+}
+
+/* Notificacoes */
+.c-notif {
+  padding: 8px 30px 8px 10px;
+}
