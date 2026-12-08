@@ -982,6 +982,7 @@ fn dock_menu(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
     let top = app.state::<Shared>().0.lock().unwrap().config.position == "top";
     let y = if top { cy + 6 } else { cy - h - 6 };
     menu.set_position(PhysicalPosition::new(x, y)).map_err(e)?;
+    webview_memory(&menu, false);
     menu.show().map_err(e)?;
     let _ = menu.set_focus();
     if let Ok(hwnd) = menu.hwnd() {
@@ -1019,7 +1020,29 @@ fn menu_fit(app: AppHandle, width: f64, height: f64) -> Result<(), String> {
 fn hide_menu(app: AppHandle) {
     if let Some(m) = app.get_webview_window("menu") {
         let _ = m.hide();
+        webview_memory(&m, true);
     }
+}
+
+/// Janela escondida (menu, cards, previa): pede ao WebView2 para usar pouca memoria (ele
+/// devolve ao Windows o que der); ao mostrar de novo, volta ao normal. A pagina continua
+/// carregada, entao abrir continua instantaneo.
+fn webview_memory(w: &WebviewWindow, low: bool) {
+    let _ = w.with_webview(move |wv| unsafe {
+        use webview2_com::Microsoft::Web::WebView2::Win32::{
+            ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
+            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+        };
+        use windows_core_62::Interface;
+        let Ok(core) = wv.controller().CoreWebView2() else { return };
+        let Ok(core) = core.cast::<ICoreWebView2_19>() else { return };
+        let level = if low {
+            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
+        } else {
+            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
+        };
+        let _ = core.SetMemoryUsageTargetLevel(level);
+    });
 }
 
 /// Abre a janela de configuracoes, na aba `section` ("geral" ou "widgets").
@@ -1316,6 +1339,7 @@ fn show_preview(app: AppHandle, window: WebviewWindow, key: String, x: f64) -> R
             cells: cells.clone(),
         },
     );
+    webview_memory(&pw, false);
     pw.show().map_err(e)?;
     if let Ok(hwnd) = pw.hwnd() {
         preview::show(hwnd.0 as isize, &cells, scale);
@@ -1328,7 +1352,10 @@ fn hide_preview_now(app: &AppHandle) {
     PREVIEW_HOVER.store(false, Ordering::SeqCst);
     preview::clear();
     if let Some(pw) = app.get_webview_window("preview") {
-        let _ = pw.hide();
+        if pw.is_visible().unwrap_or(false) {
+            let _ = pw.hide();
+            webview_memory(&pw, true);
+        }
     }
 }
 
@@ -1767,6 +1794,7 @@ fn radio_panel(app: AppHandle, window: WebviewWindow, kind: String, x: f64) -> R
     let _ = app.emit("radio-panel", Some(&kind));
     place_radio(&panel);
     let e = |e: tauri::Error| e.to_string();
+    webview_memory(&panel, false);
     panel.show().map_err(e)?;
     let _ = panel.set_focus();
     if let Ok(hwnd) = panel.hwnd() {
@@ -1802,6 +1830,7 @@ fn hide_radio_panel(app: AppHandle) -> bool {
                 return false;
             }
             let _ = panel.hide();
+            webview_memory(&panel, true);
             r.closed_at = Some((std::time::Instant::now(), r.kind.clone()));
             let _ = app.emit("radio-panel", None::<String>);
         }
@@ -2263,6 +2292,19 @@ fn main() {
             // Win+1...0 e Win+T.
             let handle = app.handle().clone();
             hotkeys::start(move |h| on_hotkey(&handle, h));
+
+            // Menu, cards e previa comecam escondidos: memoria baixa depois de carregarem.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_secs(5));
+                for label in ["menu", "radio", "preview"] {
+                    if let Some(w) = handle.get_webview_window(label) {
+                        if !w.is_visible().unwrap_or(false) {
+                            webview_memory(&w, true);
+                        }
+                    }
+                }
+            });
 
             // Laco que acompanha as janelas abertas (300 ms) e o "ocultar automaticamente"
             // (100 ms, para a borda da tela responder rapido).
