@@ -32,6 +32,7 @@ static THUMBS: Mutex<Vec<isize>> = Mutex::new(Vec::new());
 pub struct Cell {
     pub hwnd: isize,
     pub title: String,
+    pub topmost: bool,
     pub x: f64,
     pub y: f64,
     pub w: f64,
@@ -44,15 +45,16 @@ pub fn popup_size(n: usize) -> (f64, f64) {
     (PAD * 2.0 + n * CELL_W + (n - 1.0) * GAP, PAD * 2.0 + TITLE_H + THUMB_H)
 }
 
-/// Cartoes para as janelas `sources` (hwnd, titulo), sem registrar nada ainda.
-pub fn cells(sources: &[(isize, String)]) -> Vec<Cell> {
+/// Cartoes para as janelas `sources` (hwnd, titulo, topmost), sem registrar nada ainda.
+pub fn cells(sources: &[(isize, String, bool)]) -> Vec<Cell> {
     sources
         .iter()
         .take(MAX_CELLS)
         .enumerate()
-        .map(|(i, (hwnd, title))| Cell {
+        .map(|(i, (hwnd, title, topmost))| Cell {
             hwnd: *hwnd,
             title: title.clone(),
+            topmost: *topmost,
             x: PAD + i as f64 * (CELL_W + GAP),
             y: PAD,
             w: CELL_W,

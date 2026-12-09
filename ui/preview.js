@@ -22,6 +22,18 @@ listen("preview-data", (e) => {
     const title = document.createElement("span");
     title.className = "title";
     title.textContent = c.title || tr("Janela");
+    const pin = document.createElement("button");
+    pin.className = `pin${c.topmost ? " on" : ""}`;
+    pin.title = tr(c.topmost ? "Desafixar do topo" : "Sempre no topo");
+    pin.innerHTML = '<i class="fi" aria-hidden="true">\uE718</i>';
+    pin.addEventListener("click", async (ev) => {
+      ev.stopPropagation();
+      const on = await invoke("preview_toggle_topmost", { hwnd: c.hwnd }).catch(() => null);
+      if (on != null) {
+        pin.classList.toggle("on", !!on);
+        pin.title = tr(on ? "Desafixar do topo" : "Sempre no topo");
+      }
+    });
     const close = document.createElement("button");
     close.className = "close";
     close.title = tr("Fechar janela");
@@ -30,7 +42,7 @@ listen("preview-data", (e) => {
       ev.stopPropagation();
       invoke("preview_close", { hwnd: c.hwnd });
     });
-    head.append(title, close);
+    head.append(title, pin, close);
 
     const empty = document.createElement("div");
     empty.className = "empty";
@@ -38,6 +50,12 @@ listen("preview-data", (e) => {
 
     cell.append(head, empty);
     cell.addEventListener("click", () => invoke("preview_activate", { hwnd: c.hwnd }));
+    cell.addEventListener("auxclick", (ev) => {
+      if (ev.button === 1) {
+        ev.preventDefault();
+        invoke("preview_close", { hwnd: c.hwnd });
+      }
+    });
     cellsEl.appendChild(cell);
   }
 });

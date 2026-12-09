@@ -23,27 +23,37 @@ const SECTIONS = {
     { type: "seg", key: "position", label: "Posição", options: [["bottom", "Embaixo"], ["top", "Em cima"]], info: "Borda da tela onde a barra fica." },
     { type: "monitors", key: "display", label: "Monitor", info: "Em qual monitor a barra fica. \"Todos\" mostra uma barra em cada monitor." },
     { type: "toggle", key: "replace_taskbar", label: "Substituir a barra do Windows", info: "Esconde a barra de tarefas do Windows e reserva o espaço para o taskdock." },
-    { type: "seg", key: "taskbar_mode", label: "Barra de tarefas do Windows", options: [["hidden", "Oculta"], ["autohide", "Auto-ocultar"]], info: "Oculta: some de vez. Auto-ocultar: aparece ao encostar o mouse na borda da tela.", enabledBy: "replace_taskbar" },
+    { type: "seg", key: "taskbar_mode", label: "Barra de tarefas do Windows", options: [["hidden", "Oculta"], ["autohide", "Auto-ocultar"]], info: "Oculta: some de vez. Auto-ocultar: aparece ao encostar o mouse na borda da tela.", enabledBy: "replace_taskbar", adv: true },
+    { type: "toggle", key: "reserve_space", label: "Reservar espaço na tela", info: "Mantém apps maximizados (ex.: WhatsApp) sem ficarem cobertos pela barra, mesmo quando a barra do Windows também estiver ativa.", disabledBy: "auto_hide" },
+    { type: "toggle", key: "monitor_apps_only", label: "Apenas apps deste monitor", info: "Em vários monitores, cada barra mostra os apps fixados e apenas as janelas abertas naquele monitor.", enabledBy: "all_displays", adv: true },
     { type: "button", label: "Voltar para a barra do Windows", text: "Fechar dock", info: "Fecha o taskdock e devolve a barra de tarefas do Windows.", action: () => invoke("app_quit") },
   ],
   "sec-comportamento": [
-    { type: "toggle", key: "hide_in_fullscreen", label: "Modo jogo", info: "Esconde a barra enquanto um jogo, vídeo ou app está em tela cheia." },
+    { type: "toggle", key: "hide_in_fullscreen", label: "Modo jogo", info: "Esconde a barra apenas no monitor onde há um jogo, vídeo ou app em tela cheia." },
     { type: "toggle", key: "auto_hide", label: "Ocultar automaticamente", info: "A barra some quando o mouse sai dela e volta ao encostar o mouse na borda da tela." },
+    { type: "slider", key: "auto_hide_delay", label: "Atraso ao auto-ocultar", min: 200, max: 3000, step: 100, unit: "ms", info: "Tempo de espera após o mouse sair da barra antes de esconder.", enabledBy: "auto_hide", adv: true },
+    { type: "seg", key: "middle_click_action", label: "Botão do meio nos apps", options: [["new_window", "Nova janela"], ["close", "Fechar"], ["kill", "Finalizar"], ["none", "Nada"]], info: "Ação ao clicar com a rodinha do mouse sobre um app na barra.", adv: true },
+    { type: "seg", key: "bar_dblclick_action", label: "Duplo clique na barra", options: [["none", "Nada"], ["desktop", "Área de trab."], ["taskmgr", "Ger. Tarefas"], ["lock", "Bloquear"]], info: "Ação ao dar duplo clique num espaço vazio da barra.", adv: true },
+    { type: "seg", key: "bar_scroll_action", label: "Roda do mouse na barra", options: [["none", "Nada"], ["volume", "Volume"], ["cycle_apps", "Alternar apps"]], info: "Ação ao rolar a rodinha do mouse sobre o fundo da barra.", adv: true },
+    { type: "toggle", key: "app_menu_system", label: "Atalhos do sistema no menu de apps", info: "Mostra Gerenciador de Tarefas, Explorador, Executar, Desligar e Área de trabalho no menu do botão direito dos apps.", adv: true },
     { type: "toggle", key: "lock_dock", label: "Travar a barra", info: "Impede mudar os itens de lugar arrastando." },
-    { type: "button", label: "Ordem dos itens", text: "Restaurar", info: "Volta widgets e apps para a posição original.", action: resetLayout },
+    { type: "button", label: "Ordem dos itens", text: "Restaurar", info: "Volta widgets e apps para a posição original.", action: resetLayout, adv: true },
   ],
   "sec-atalhos": [
-    { type: "toggle", key: "win_hotkeys", label: "Atalhos dos apps", info: "Win+1…Win+0 abre o 1º…10º app da barra; Win+T alterna entre os apps abertos." },
-    { type: "toggle", key: "card_hotkeys", label: "Atalhos dos cards", info: "Win+Alt + uma letra abre o card de um widget (lista abaixo). De novo fecha." },
+    { type: "toggle", key: "clipboard_hotkey", label: "Área de transferência própria (Win+V)", info: "Substitui o Win+V do Windows pelo histórico próprio do taskdock (textos, prints, busca, snippets e cores)." },
+    { type: "toggle", key: "extra_hotkeys", label: "Atalhos de produtividade e Busca rápida", info: "Win+Alt+Espaço (Busca rápida e calculadora), T (Sempre no topo), L (Mover monitor), D (Não perturbe), K (Finalizar app), G (Microfone), H/S (Barra/Config), ←/→/P (Mídia) e Ctrl+Shift+V (Colar texto puro)." },
+    { type: "toggle", key: "win_hotkeys", label: "Atalhos dos apps", info: "Win+1…Win+0 abre o 1º…10º app da barra; Win+T alterna entre os apps abertos.", adv: true },
+    { type: "toggle", key: "card_hotkeys", label: "Atalhos dos cards", info: "Win+Alt + uma letra abre o card de um widget (lista abaixo). De novo fecha.", adv: true },
   ],
   // ----- Barra -----
   "sec-estilo": [
     { type: "slider", key: "size", label: "Tamanho", min: 50, max: 150, unit: "%", info: "Escala da barra inteira (ícones, widgets e textos)." },
-    { type: "slider", key: "spacing", label: "Espaçamento", min: 0, max: 16, unit: "px", info: "Espaço entre os itens da barra." },
-    { type: "slider", key: "padding", label: "Margem interna", min: 0, max: 12, unit: "px", info: "Espaço entre os itens e as bordas da barra." },
+    { type: "slider", key: "spacing", label: "Espaçamento", min: 0, max: 16, unit: "px", info: "Espaço entre os itens da barra.", adv: true },
+    { type: "slider", key: "padding", label: "Margem interna", min: 0, max: 12, unit: "px", info: "Espaço entre os itens e as bordas da barra.", adv: true },
     { type: "slider", key: "radius", label: "Raio dos cantos", min: 0, max: 24, unit: "px", info: "Arredondamento dos cantos dos apps e widgets." },
     { type: "slider", key: "edge_distance", label: "Distância da borda", min: 0, max: 40, unit: "px", info: "Folga entre a barra e a borda da tela (barra flutuante)." },
-    { type: "toggle", key: "full_width", label: "Largura total", info: "Ligado: a barra ocupa a largura toda da tela. Desligado: só o tamanho do conteúdo, centralizada." },
+    { type: "toggle", key: "full_width", label: "Largura total", info: "Ligado: a barra ocupa a largura toda da tela. Desligado: só o tamanho do conteúdo." },
+    { type: "seg", key: "bar_align", label: "Alinhamento da barra", options: [["left", "Esquerda"], ["center", "Centro"], ["right", "Direita"]], info: "Posição horizontal quando a largura total está desligada.", disabledBy: "full_width", adv: true },
   ],
   // ----- Apps -----
   "sec-start": [
@@ -52,14 +62,15 @@ const SECTIONS = {
   "sec-apps": [
     { type: "seg", key: "icon_size", label: "Tamanho dos ícones", options: [["small", "Pequeno"], ["medium", "Médio"], ["large", "Grande"]], info: "Tamanho dos ícones dos apps." },
     { type: "toggle", key: "app_cards", label: "Cartões dos apps", info: "Fundo arredondado atrás de cada app." },
-    { type: "seg", key: "indicator", label: "Indicador de aberto", options: [["dot", "Ponto"], ["large", "Grande"], ["line", "Linha"]], info: "Marca embaixo dos apps abertos (a cor fica em Aparência > Cores)." },
-    { type: "toggle", key: "app_badges", label: "Contador de janelas", info: "Bolinha no canto do app com o número de janelas abertas." },
+    { type: "seg", key: "indicator", label: "Indicador de aberto", options: [["dot", "Ponto"], ["large", "Grande"], ["line", "Linha"]], info: "Marca embaixo dos apps abertos (a cor fica em Aparência > Cores).", adv: true },
+    { type: "seg", key: "hover_effect", label: "Efeito ao passar o mouse", options: [["lift", "Elevar"], ["bounce", "Saltar"], ["none", "Nenhum"]], info: "Animação dos ícones dos apps ao passar o cursor.", adv: true },
+    { type: "toggle", key: "app_badges", label: "Contador de janelas", info: "Bolinha no canto do app com o número de janelas abertas.", adv: true },
     { type: "toggle", key: "magnification", label: "Ampliação", info: "Os ícones perto do cursor crescem, como no Dock do macOS." },
   ],
   "sec-janelas": [
-    { type: "toggle", key: "group_windows", label: "Agrupar janelas", info: "Ligado: janelas do mesmo programa ficam num item só. Desligado: um item por janela." },
-    { type: "toggle", key: "window_previews", label: "Prévia das janelas", info: "Miniaturas ao vivo das janelas ao parar o mouse num app aberto. Clique para trazer a janela; o X fecha." },
-    { type: "toggle", key: "names_on_hover", label: "Nomes e dicas ao passar o mouse", info: "Nome dos apps e a dica dos widgets (volume, bateria, Wi-Fi...) ao parar o mouse. Desligado: nenhum balão aparece na barra." },
+    { type: "toggle", key: "group_windows", label: "Agrupar janelas", info: "Ligado: janelas do mesmo programa ficam num item só. Desligado: um item por janela.", adv: true },
+    { type: "toggle", key: "window_previews", label: "Prévia das janelas", info: "Miniaturas ao vivo das janelas ao parar o mouse num app aberto. Clique para trazer; clique do meio ou X fecha; pino fixa no topo." },
+    { type: "toggle", key: "names_on_hover", label: "Nomes e dicas ao passar o mouse", info: "Nome dos apps e a dica dos widgets (volume, bateria, Wi-Fi...) ao parar o mouse. Desligado: nenhum balão aparece na barra.", adv: true },
   ],
   // ----- Widgets -----
 };
@@ -90,9 +101,15 @@ function labelBlock(text, sub) {
 function rowFor(item) {
   const row = document.createElement("div");
   row.className = "row";
+  if (item.adv) row.dataset.adv = "1";
   const { label, title } = labelBlock(item.label, item.info);
   if (item.isNew) title.dataset.new = item.isNew;
   row.append(label);
+
+  const applyEnabled = () => {
+    const dis = (item.enabledBy && !cfg[item.enabledBy]) || (item.disabledBy && !!cfg[item.disabledBy]);
+    if (item.enabledBy || item.disabledBy) row.classList.toggle("disabled", !!dis);
+  };
 
   if (item.type === "slider") {
     const value = document.createElement("span");
@@ -103,8 +120,9 @@ function rowFor(item) {
     input.className = "slider";
     input.min = item.min;
     input.max = item.max;
+    if (item.step) input.step = item.step;
     const paint = (v) => {
-      value.textContent = `${v} ${item.unit}`.replace(" %", "%");
+      value.textContent = `${v} ${item.unit}`.replace(" %", "%").replace(" ms", "ms");
       input.style.setProperty("--p", `${((v - item.min) / (item.max - item.min)) * 100}%`);
     };
     let timer = null;
@@ -117,9 +135,11 @@ function rowFor(item) {
     });
     row.appendChild(input);
     updaters.push(() => {
+      applyEnabled();
       if (document.activeElement === input) return;
-      input.value = cfg[item.key];
-      paint(cfg[item.key]);
+      const v = cfg[item.key] ?? item.min;
+      input.value = v;
+      paint(v);
     });
   } else if (item.type === "toggle") {
     const input = document.createElement("input");
@@ -127,7 +147,10 @@ function rowFor(item) {
     input.className = "switch";
     input.addEventListener("change", () => save(item.key, input.checked));
     row.appendChild(input);
-    updaters.push(() => (input.checked = !!cfg[item.key]));
+    updaters.push(() => {
+      applyEnabled();
+      input.checked = !!cfg[item.key];
+    });
   } else if (item.type === "seg") {
     const seg = document.createElement("div");
     seg.className = "seg";
@@ -141,7 +164,7 @@ function rowFor(item) {
     row.appendChild(seg);
     updaters.push(() => {
       for (const [v, b] of buttons) b.classList.toggle("active", cfg[item.key] === v);
-      if (item.enabledBy) row.classList.toggle("disabled", !cfg[item.enabledBy]);
+      applyEnabled();
     });
   } else if (item.type === "button") {
     const b = document.createElement("button");
@@ -188,6 +211,17 @@ for (const [id, items] of Object.entries(SECTIONS)) {
 }
 
 const SHORTCUTS = [
+  ["Win + Alt + Espaço", "Busca rápida: apps, janelas abertas, comandos e calculadora ao vivo", "extra_hotkeys"],
+  ["Win + V", "Histórico da área de transferência (textos, prints, links, cores e snippets)", "clipboard_hotkey"],
+  ["Ctrl + Shift + V", "Colar texto puro (remove formatação HTML/RTF automaticamente)", "extra_hotkeys"],
+  ["Win + Alt + T", "Alternar Sempre no topo na janela ativa", "extra_hotkeys"],
+  ["Win + Alt + L", "Mover a janela ativa para o próximo monitor", "extra_hotkeys"],
+  ["Win + Alt + D", "Ligar / desligar Não perturbe imediatamente", "extra_hotkeys"],
+  ["Win + Alt + G", "Mutar / desmutar o microfone globalmente", "extra_hotkeys"],
+  ["Win + Alt + K", "Finalizar tarefa da janela ativa (igual Gerenciador de Tarefas)", "extra_hotkeys"],
+  ["Win + Alt + ← / → / P", "Controles de mídia: faixa anterior, próxima e tocar/pausar", "extra_hotkeys"],
+  ["Win + Alt + H", "Mostrar / ocultar a barra do taskdock", "extra_hotkeys"],
+  ["Win + Alt + S", "Abrir as Configurações do taskdock", "extra_hotkeys"],
   ["Win + 1 … 0", "Abre (ou traz para a frente) o 1º…10º app da barra", "win_hotkeys"],
   ["Win + T", "Passa para o próximo app aberto", "win_hotkeys"],
   ["Win + Alt + V", "Card do som (volume e saída de áudio)", "card_hotkeys"],
@@ -278,28 +312,81 @@ $("btn-coords").addEventListener("click", async () => {
 // Aba Widgets
 // ---------------------------------------------------------------------------
 
-// Mesmos ids dos widgets da barra (ui/index.html): id, nome curto (no bloco), descricao
-// (dica ao passar o mouse) e glifo da Segoe Fluent Icons (icones do Windows 11).
+// Mesmos ids dos widgets da barra (ui/index.html): [id, nome curto, descricao, glifo, categoria].
 const WIDGETS = [
-  ["focus", "App em foco", "Ícone, memória e CPU do app na frente", "\uE737"],
-  ["procs", "Top memória", "Programas que mais usam memória", "\uE9D9"],
-  ["audio", "Áudio", "Microfone e som", "\uE720"],
-  ["media", "Mídia", "Música ou vídeo tocando, com a capa", "\uE8D6"],
-  ["bright", "Brilho", "Brilho da tela", "\uE706"],
-  ["g-cpu", "CPU", "Uso do processador", "\uE950"],
-  ["g-mem", "RAM", "Uso da memória", "\uE964"],
-  ["devices", "Dispositivos", "Bateria do mouse, teclado, fones...", "\uE772"],
-  ["g-bat", "Bateria", "Bateria do notebook (só em notebooks)", "\uE83F"],
-  ["btn-quick", "Ajustes rápidos", "Abre as Configurações rápidas do Windows", "\uE9E9"],
-  ["wifi", "Wi-Fi", "Liga/desliga o Wi-Fi e mostra as redes", "\uE701"],
-  ["bluetooth", "Bluetooth", "Liga/desliga o Bluetooth e mostra os dispositivos", "\uE702"],
-  ["hotspot", "Hotspot", "Hotspot móvel", "\uE704"],
-  ["tray", "Ícones ocultos", "Ícones da área de notificação do Windows", "\uE70E"],
-  ["notif", "Notificações", "Central de notificações", "\uEA8F"],
-  ["clock", "Relógio", "Data, hora e clima", "\uE823"],
-  ["btn-desktop", "Área de trabalho", "Mostrar a área de trabalho (minimiza tudo)", "\uE7F4"],
-  ["desk-edge", "Canto invisível", "Faixa invisível no canto direito: clique para mostrar a área de trabalho", "\uE7F4"],
+  ["focus", "App em foco", "Ícone, memória, CPU e controles rápidos do app ativo", "\uE737", "system"],
+  ["procs", "Top processos", "Programas que mais usam memória ou CPU", "\uE9D9", "system"],
+  ["g-cpu", "CPU", "Uso do processador e gráfico ao vivo", "\uE950", "system"],
+  ["g-mem", "RAM", "Uso de memória e processos", "\uE964", "system"],
+  ["disk", "Armazenamento", "Espaço usado nos discos e acesso rápido no Explorador", "\uEDA2", "system"],
+  ["devices", "Dispositivos", "Bateria do mouse, teclado, fones...", "\uE772", "system"],
+  ["g-bat", "Bateria", "Bateria do notebook (só em notebooks)", "\uE83F", "system"],
+  ["audio", "Áudio", "Microfone, som e mixer por app", "\uE720", "media"],
+  ["media", "Mídia", "Música ou vídeo tocando, com capa e controles", "\uE8D6", "media"],
+  ["bright", "Brilho", "Brilho da tela e predefinições rápidas", "\uE706", "media"],
+  ["btn-quick", "Ajustes rápidos", "Card de atalhos rápidos, som, brilho e bateria", "\uE9E9", "media"],
+  ["wifi", "Rede e Wi-Fi", "Status da internet (cabo/Wi-Fi/sem internet), velocidade opcional e redes Wi-Fi", "\uE701", "media"],
+  ["bluetooth", "Bluetooth", "Liga/desliga o Bluetooth e mostra os dispositivos", "\uE702", "media"],
+  ["hotspot", "Hotspot", "Hotspot móvel", "\uE704", "media"],
+  ["tray", "Ícones ocultos", "Ícones da área de notificação do Windows", "\uE70E", "util"],
+  ["notif", "Notificações", "Central de notificações e Não perturbe", "\uEA8F", "util"],
+  ["clock", "Relógio", "Data, hora, calendário e clima", "\uE823", "util"],
+  ["timer", "Temporizador", "Pomodoro, contagem regressiva e cronômetro", "\uE916", "util"],
+  ["notes", "Notas rápidas", "Checklist de tarefas e bloco de rascunho", "\uE70B", "util"],
+  ["tools", "Ferramentas", "Captura de tela, área de transf., emojis, terminal...", "\uEC7A", "util"],
+  ["clip", "Área de transferência", "Histórico próprio (Win+V) com textos, prints, busca, links e snippets", "\uF0E3", "util"],
+  ["locks", "Caps / Num Lock", "Indicador discreto de Caps Lock e Num Lock para teclados compactos", "\uE765", "util"],
+  ["power", "Energia", "Bloquear, suspender, hibernar, reiniciar e desligar", "\uE7E8", "util"],
+  ["btn-desktop", "Área de trabalho", "Minimiza tudo ou executa ação rápida", "\uE7F4", "util"],
+  ["desk-edge", "Canto invisível", "Faixa invisível no canto direito para minimizar tudo", "\uE7F4", "util"],
 ];
+
+const WIDGET_CATS = [
+  ["all", "Todos"],
+  ["active", "Ativos"],
+  ["system", "Sistema"],
+  ["media", "Mídia & Controle"],
+  ["util", "Utilidades"],
+];
+
+// Widgets que permitem trocar o icone principal na barra (mesmo mapa do ui/main.js).
+const ICON_WIDGETS = new Set([
+  "btn-quick", "wifi", "bluetooth", "hotspot", "tray", "notif", "timer", "notes",
+  "tools", "clip", "power", "bright", "g-cpu", "g-mem", "disk", "btn-desktop",
+]);
+
+// Galeria de icones Fluent prontos para escolher com 1 clique.
+const ICON_GALLERY = [
+  "\uE950", "\uE964", "\uEDA2", "\uE968", "\uE706", "\uE701", "\uE702", "\uE704",
+  "\uE9E9", "\uEA8F", "\uE916", "\uE70B", "\uEC7A", "\uE7E8", "\uE7F4", "\uE70E",
+  "\uE713", "\uE734", "\uE735", "\uE945", "\uE770", "\uE756", "\uE72E", "\uE708",
+  "\uE8B7", "\uE9D9", "\uE7C4", "\uE767", "\uE7F6", "\uE8D6", "\uE721", "\uE823",
+];
+
+const QUICK_TILES_LIST = [
+  ["wifi", "Wi-Fi"],
+  ["bt", "Bluetooth"],
+  ["hotspot", "Hotspot"],
+  ["out", "Som"],
+  ["mic", "Microfone"],
+  ["night", "Luz noturna"],
+  ["dnd", "Não perturbe"],
+  ["awake", "Manter acordado"],
+  ["screenshot", "Captura"],
+  ["lock", "Bloquear"],
+];
+
+let widgetCat = "all";
+let knownDisks = [];
+invoke("get_disks")
+  .then((list) => {
+    if (Array.isArray(list)) {
+      knownDisks = list;
+      renderWidgets();
+    }
+  })
+  .catch(() => {});
+
 const HIDDEN_KEY = "hiddenWidgets";
 
 function hiddenWidgets() {
@@ -313,7 +400,7 @@ function hiddenWidgets() {
 }
 
 // Uma secao por widget: o cabecalho mostra/esconde na barra (interruptor) e abre as opcoes
-// dele (borda, cor e o que for so dele). "Todos os widgets", em cima, muda tudo de uma vez.
+// dele (borda, cor, icone e opcoes proprias). "Todos os widgets", em cima, muda tudo de uma vez.
 const openWidgets = new Set(JSON.parse(sessionStorage.getItem("openWidgets") || "[]"));
 const BORDER_WIDGETS = () => WIDGETS.map(([id]) => id).filter((id) => id !== "desk-edge");
 
@@ -326,7 +413,61 @@ function setWidgetShown(id, on) {
   emit("widgets-changed");
 }
 
-/** Linha de cor com o botao de voltar ao padrao. */
+function saveWidget(id, patch, opts = { now: true }) {
+  const a = appearance();
+  const widgets = { ...(a.widgets || {}) };
+  const cur = { ...(widgets[id] || {}), ...patch };
+  for (const k of Object.keys(cur)) if (cur[k] == null || cur[k] === "") delete cur[k];
+  if (Object.keys(cur).length) widgets[id] = cur;
+  else delete widgets[id];
+  saveAppearance({ widgets: Object.keys(widgets).length ? widgets : null }, opts);
+}
+
+function resetWidget(id) {
+  const a = appearance();
+  const widgets = { ...(a.widgets || {}) };
+  delete widgets[id];
+  const off = bordersOff(a);
+  off.delete(id);
+  const patch = {
+    widgets: Object.keys(widgets).length ? widgets : null,
+    borders: null,
+    noBorder: off.size ? [...off] : null,
+  };
+  if (id === "g-cpu") patch.cpuColor = null;
+  if (id === "g-mem") patch.ramColor = null;
+  if (id === "disk") patch.diskColor = null;
+  if (id === "g-bat") {
+    patch.batColor = null;
+    patch.batStyle = null;
+  }
+  if (id === "media") {
+    patch.mediaArt = null;
+    patch.mediaProgress = null;
+    patch.mediaVolume = null;
+    patch.mediaTint = null;
+  }
+  if (id === "clock") {
+    patch.clockSeconds = null;
+    patch.clockDate = null;
+    patch.clockWeather = null;
+  }
+  saveAppearance(patch, { now: true });
+}
+
+function widgetHasCustom(id, a, off) {
+  if (a.widgets?.[id] && Object.keys(a.widgets[id]).length) return true;
+  if (id !== "desk-edge" && off.has(id)) return true;
+  if (id === "g-cpu" && a.cpuColor) return true;
+  if (id === "g-mem" && a.ramColor) return true;
+  if (id === "disk" && a.diskColor) return true;
+  if (id === "g-bat" && (a.batColor || a.batStyle)) return true;
+  if (id === "media" && (a.mediaArt === false || a.mediaProgress === false || a.mediaVolume === false || a.mediaTint === false)) return true;
+  if (id === "clock" && (a.clockSeconds || a.clockDate === false || a.clockWeather === false)) return true;
+  return false;
+}
+
+/** Linha de cor (aparencia global) com o botao de voltar ao padrao. */
 function colorRow(a, key, name, desc, def) {
   const ctrl = document.createElement("div");
   ctrl.className = "color-ctrl";
@@ -343,31 +484,215 @@ function colorRow(a, key, name, desc, def) {
   return apRow(name, desc, ctrl).row;
 }
 
-/** Opcoes de um widget (aparecem ao abrir a secao dele). */
-function widgetRows(id, a, off) {
-  const rows = [];
-  const sw = (on, fn) => apSwitch(on, fn);
-  if (id !== "desk-edge") {
-    rows.push(
-      apRow("Borda", "Linha em volta deste widget na barra.", sw(!off.has(id), (on) => {
-        const n = bordersOff(appearance());
-        if (on) n.delete(id);
-        else n.add(id);
-        saveBorders(n);
-      })).row,
-    );
+/** Linha de cor especifica de um widget (appearance.widgets[id][field]). */
+function wColorRow(id, w, field, name, desc, def) {
+  const ctrl = document.createElement("div");
+  ctrl.className = "color-ctrl";
+  ctrl.appendChild(apColor(w[field] || def, (v, done) => saveWidget(id, { [field]: v }, { now: done, live: !done })));
+  if (w[field]) {
+    const reset = document.createElement("button");
+    reset.type = "button";
+    reset.className = "color-reset";
+    reset.title = tr("Voltar ao padrão");
+    reset.innerHTML = '<i class="fi" aria-hidden="true">&#xE7A7;</i>';
+    reset.addEventListener("click", () => saveWidget(id, { [field]: null }, { now: true }));
+    ctrl.appendChild(reset);
   }
-  if (id === "media") {
+  return apRow(name, desc, ctrl).row;
+}
+
+/** Subtitulo interno dentro do card de opcoes do widget. */
+function wGroup(text) {
+  const g = document.createElement("div");
+  g.className = "wsec-group";
+  g.textContent = tr(text);
+  return g;
+}
+
+/** Seletor visual de icone do widget (glifos Fluent + simbolo/emoji proprio). */
+function iconPickerRow(id, w, defaultGlyph) {
+  const row = document.createElement("div");
+  row.className = "row col";
+  row.appendChild(labelBlock("Ícone personalizado", "Escolha um ícone Fluent ou digite qualquer emoji/símbolo.").label);
+  const picker = document.createElement("div");
+  picker.className = "icon-picker";
+
+  const grid = document.createElement("div");
+  grid.className = "icon-grid";
+  const glyphs = [defaultGlyph, ...ICON_GALLERY.filter((g) => g !== defaultGlyph)];
+  for (const g of glyphs) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "icon-opt";
+    const isDefault = g === defaultGlyph;
+    const isActive = isDefault ? !w.icon : w.icon === g;
+    b.classList.toggle("active", isActive);
+    b.innerHTML = `<i class="fi" aria-hidden="true">${g}</i>`;
+    b.title = isDefault ? tr("Ícone padrão") : tr("Usar este ícone");
+    b.addEventListener("click", () => saveWidget(id, { icon: isDefault ? null : g }, { now: true }));
+    grid.appendChild(b);
+  }
+
+  const customRow = document.createElement("div");
+  customRow.className = "icon-custom-row";
+  const inp = document.createElement("input");
+  inp.type = "text";
+  inp.className = "icon-custom";
+  inp.maxLength = 4;
+  inp.placeholder = tr("Emoji ou símbolo");
+  if (w.icon && !glyphs.includes(w.icon)) inp.value = w.icon;
+  const applyBtn = document.createElement("button");
+  applyBtn.type = "button";
+  applyBtn.className = "btn";
+  applyBtn.textContent = tr("Usar");
+  const applyVal = () => {
+    const v = inp.value.trim();
+    saveWidget(id, { icon: v || null }, { now: true });
+  };
+  applyBtn.addEventListener("click", applyVal);
+  inp.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") applyVal();
+  });
+  customRow.append(inp, applyBtn);
+  if (w.icon) {
+    const clr = document.createElement("button");
+    clr.type = "button";
+    clr.className = "link-btn";
+    clr.textContent = tr("Padrão");
+    clr.addEventListener("click", () => saveWidget(id, { icon: null }, { now: true }));
+    customRow.appendChild(clr);
+  }
+
+  picker.append(grid, customRow);
+  row.appendChild(picker);
+  return row;
+}
+
+/** Opcoes completas de um widget (aparecem ao expandir o card dele). */
+function widgetRows(id, a, off, defaultGlyph) {
+  const rows = [];
+  const w = a.widgets?.[id] || {};
+  const sw = (on, fn) => apSwitch(on, fn);
+  const wSw = (field, def, name, desc) =>
+    apRow(name, desc, sw(def ? w[field] !== false : !!w[field], (on) => saveWidget(id, { [field]: on === def ? null : on }, { now: true }))).row;
+  const wSeg = (field, def, options, name, desc) =>
+    apRow(name, desc, apSeg(options, w[field] ?? def, (v) => saveWidget(id, { [field]: v === def ? null : v }, { now: true }))).row;
+
+  // --- 1. Opcoes exclusivas de comportamento / estilo deste widget ---
+  const spec = [];
+  if (id === "focus") {
+    spec.push(
+      wSeg("width", "normal", [["compact", "Compacto"], ["normal", "Normal"], ["wide", "Largo"]], "Largura", "Tamanho do cartão do app em foco na barra."),
+      wSw("showSub", true, "Mostrar RAM e CPU", "Exibe o consumo ao lado do nome do app."),
+      wSw("showTitle", true, "Mostrar título da janela", "Exibe o título da aba/documento abaixo do nome."),
+      wSw("showBar", true, "Barra de memória", "Linha colorida na base indicando uso de RAM."),
+      wColorRow(id, w, "barColor", "Cor da barra de memória", "Cor personalizada para a barrinha do App em foco.", a.accent || "#ff2d55"),
+    );
+  } else if (id === "procs") {
+    spec.push(
+      wSeg("metric", "mem", [["mem", "Memória"], ["cpu", "CPU"]], "Métrica exibida", "Mostra os processos que mais consomem RAM ou processador."),
+      wSeg("rows", 3, [[2, "2 linhas"], [3, "3 linhas"]], "Quantidade de processos", "Quantos apps aparecem no widget."),
+      wSw("showIcons", true, "Mostrar ícones", "Ícone de cada programa ao lado do nome."),
+      wSeg("width", "normal", [["compact", "Compacto"], ["normal", "Normal"], ["wide", "Largo"]], "Largura", null),
+    );
+  } else if (id === "audio") {
+    spec.push(
+      wSw("showMic", true, "Botão do microfone", "Mostra o botão de silenciar/ativar o microfone."),
+      wSw("showOut", true, "Botão de som", "Mostra o botão de volume na barra."),
+      wSw("showPct", false, "Mostrar porcentagem", "Exibe o % do volume ao lado do ícone de som."),
+      wSeg("outIcon", "speaker", [["speaker", "Alto-falante"], ["headphones", "Fone"]], "Ícone de saída", null),
+      wSeg("clickAction", "mute", [["mute", "Silenciar"], ["mixer", "Abrir mixer"]], "Clique no botão de som", "O botão direito continua abrindo o slider vertical."),
+      wSeg("scrollStep", 2, [[2, "2%"], [5, "5%"], [10, "10%"]], "Passo da roda do mouse", "Quanto o volume muda ao girar a rodinha sobre o som."),
+    );
+  } else if (id === "media") {
     const opt = (key, name, desc) =>
       apRow(name, desc, sw(a[key] !== false, (on) => saveAppearance({ [key]: on ? null : false }, { now: true }))).row;
-    rows.push(
-      opt("mediaArt", "Capa", "A capa do álbum no card. Clique nela (ou no nome da música) para abrir o app."),
-      opt("mediaProgress", "Barra de progresso", "Tempo da música; clique ou arraste para pular (se o app deixar)."),
+    spec.push(
+      wSeg("width", "normal", [["compact", "Compacto"], ["normal", "Normal"], ["wide", "Largo"]], "Largura na barra", null),
+      wSw("showArt", true, "Capa no fundo da barra", "Mostra a capa desfocada atrás do título na barra."),
+      wSw("showCtrl", true, "Botões na barra", "Controles Anterior / Tocar / Próxima direto na barra."),
+      wSw("scrollTitle", true, "Rolar título longo", "Anima o nome da música quando não cabe no espaço."),
+      opt("mediaArt", "Capa no card", "A capa do álbum no card. Clique nela (ou no nome da música) para abrir o app."),
+      opt("mediaProgress", "Barra de progresso", "Tempo da música no card; clique ou arraste para pular."),
       opt("mediaVolume", "Volume do app", "Barrinha que muda o volume só do app que está tocando."),
-      opt("mediaTint", "Cores da capa", "O card fica no tom da capa. Desligado: usa as cores do tema dos cards."),
+      opt("mediaTint", "Cores da capa", "O card fica no tom da capa. Desligado: usa as cores do tema."),
+    );
+  } else if (id === "bright") {
+    spec.push(
+      wSeg("style", "slider", [["slider", "Slider"], ["compact", "Compacto"]], "Estilo na barra", "Slider completo ou apenas ícone + porcentagem (clique abre o card)."),
+      wColorRow(id, w, "barColor", "Cor da barra de brilho", "Cor de preenchimento do controle de brilho.", a.accent || "#ff2d55"),
+    );
+  } else if (id === "g-cpu") {
+    spec.push(
+      wSeg("style", "ring", [["ring", "Anel"], ["bar", "Barra"], ["text", "Texto"]], "Estilo na barra", null),
+      colorRow(a, "cpuColor", "Cor do medidor", "Anel/barra no widget e gráfico no card.", "#4fc3f7"),
+      apRow("Limite de atenção", "A partir desta % o medidor muda para a cor de atenção.", apSlider(40, 95, w.warn ?? 70, "%", (v, done) => saveWidget(id, { warn: v === 70 ? null : v }, { now: done, live: !done }))).row,
+      apRow("Limite crítico", "A partir desta % o medidor muda para a cor crítica.", apSlider(50, 99, w.bad ?? 90, "%", (v, done) => saveWidget(id, { bad: v === 90 ? null : v }, { now: done, live: !done }))).row,
+      wSeg("clickAction", "card", [["card", "Card CPU"], ["taskmgr", "Ger. Tarefas"]], "Ação ao clicar", null),
+    );
+  } else if (id === "g-mem") {
+    spec.push(
+      wSeg("style", "ring", [["ring", "Anel"], ["bar", "Barra"], ["text", "Texto"]], "Estilo na barra", null),
+      wSeg("unit", "pct", [["pct", "Porcentagem (%)"], ["gb", "Gigabytes (GB)"]], "Unidade exibida", null),
+      colorRow(a, "ramColor", "Cor do medidor", "Anel/barra no widget e gráfico no card.", "#2f7bff"),
+      apRow("Limite de atenção", null, apSlider(40, 95, w.warn ?? 75, "%", (v, done) => saveWidget(id, { warn: v === 75 ? null : v }, { now: done, live: !done }))).row,
+      apRow("Limite crítico", null, apSlider(50, 99, w.bad ?? 90, "%", (v, done) => saveWidget(id, { bad: v === 90 ? null : v }, { now: done, live: !done }))).row,
+      wSeg("clickAction", "card", [["card", "Card RAM"], ["taskmgr", "Ger. Tarefas"]], "Ação ao clicar", null),
+    );
+  } else if (id === "disk") {
+    const driveOpts = [["auto", "Auto"], ...knownDisks.slice(0, 4).map((d) => [d.drive, d.drive])];
+    spec.push(
+      wSeg("style", "ring", [["ring", "Anel"], ["bar", "Barra"], ["text", "Texto"]], "Estilo na barra", null),
+      wSeg("drive", "auto", driveOpts, "Unidade monitorada", "Qual disco aparece na barra (o card sempre mostra todos)."),
+      colorRow(a, "diskColor", "Cor do medidor", "Anel/barra na barra e barras no card de Armazenamento.", "#a78bfa"),
+      apRow("Limite de atenção", null, apSlider(50, 95, w.warn ?? 80, "%", (v, done) => saveWidget(id, { warn: v === 80 ? null : v }, { now: done, live: !done }))).row,
+      apRow("Limite crítico", null, apSlider(60, 99, w.bad ?? 92, "%", (v, done) => saveWidget(id, { bad: v === 92 ? null : v }, { now: done, live: !done }))).row,
+    );
+  } else if (id === "g-bat") {
+    spec.push(
+      apRow(
+        "Estilo",
+        "Anel, símbolo simples ou símbolo com porcentagem.",
+        apSeg(
+          [["ring", "Anel"], ["icon", "Símbolo"], ["icon-pct", "Símbolo + %"]],
+          a.batStyle || "ring",
+          (v) => saveAppearance({ batStyle: v === "ring" ? null : v }, { now: true }),
+        ),
+      ).row,
+      colorRow(a, "batColor", "Cor da bateria", "Cor da carga normal.", "#7ee2a0"),
+      apRow("Alerta bateria baixa", "Fica vermelho abaixo desta porcentagem.", apSlider(5, 35, w.low ?? 15, "%", (v, done) => saveWidget(id, { low: v === 15 ? null : v }, { now: done, live: !done }))).row,
+    );
+  } else if (id === "devices") {
+    spec.push(wSeg("style", "ring", [["ring", "Anel"], ["compact", "Compacto"]], "Estilo na barra", null));
+  } else if (id === "wifi") {
+    spec.push(
+      wSw("showSpeed", true, "Mostrar velocidade na barra", "Exibe a taxa de download/upload ao vivo ao lado do ícone de rede (desligue para ficar só o ícone)."),
+      wSeg("speedStyle", "both", [["both", "Download e Upload"], ["compact", "Só Download"]], "Velocidade exibida", null),
+      wSeg("unit", "bytes", [["bytes", "KB/s · MB/s"], ["bits", "Kb/s · Mb/s"]], "Unidade de velocidade", null),
+      wColorRow(id, w, "dlColor", "Cor de Download", "Seta na barra e linha no gráfico.", "#3ccf6e"),
+      wColorRow(id, w, "ulColor", "Cor de Upload", "Seta na barra e linha no gráfico.", "#4fc3f7"),
+      wSeg("style", "capsule", [["capsule", "Cápsula + seta"], ["simple", "Ícone simples"]], "Estilo do botão Wi-Fi", "Em PCs só com cabo Ethernet, clicar no ícone sempre abre o card de Rede."),
+    );
+  } else if (id === "bluetooth") {
+    spec.push(
+      wSeg("style", "capsule", [["capsule", "Cápsula + seta"], ["simple", "Ícone simples"]], "Estilo na barra", "No modo simples, o clique abre direto o painel de aparelhos."),
+    );
+  } else if (id === "clip") {
+    const r = document.createElement("div");
+    r.className = "row";
+    r.appendChild(labelBlock("Como usar", "Aperte Win+V em qualquer app (ou clique neste botão) para abrir o histórico de textos, prints, links e cores. Use o botão + Snippet para fixar textos frequentes.").label);
+    spec.push(r);
+  } else if (id === "locks") {
+    spec.push(
+      wSeg("style", "both", [["both", "Sempre visível"], ["compact", "Só quando ligado"]], "Exibição na barra", "No modo compacto, CAPS e NUM só aparecem enquanto a tecla estiver ligada."),
+    );
+  } else if (id === "notif") {
+    spec.push(
+      wSeg("badgeStyle", "dot", [["dot", "Bolinha"], ["count", "Número"]], "Indicador de notificações", "Mostra uma bolinha ou o número exato de avisos no sino."),
+      wSw("rightClickDnd", true, "Botão direito: Não perturbe", "Alterna o modo Não perturbe clicando com o botão direito no sino."),
     );
   } else if (id === "clock") {
-    rows.push(
+    spec.push(
       apRow(
         "Formato da hora",
         null,
@@ -375,23 +700,120 @@ function widgetRows(id, a, off) {
       ).row,
       apRow("Segundos", "Mostra os segundos na hora.", sw(!!a.clockSeconds, (on) => saveAppearance({ clockSeconds: on || null }, { now: true }))).row,
       apRow("Dia e data", "Dia da semana e data ao lado da hora.", sw(a.clockDate !== false, (on) => saveAppearance({ clockDate: on ? null : false }, { now: true }))).row,
-      apRow("Clima", "Temperatura e ícone do tempo embaixo da hora.", sw(a.clockWeather !== false, (on) => saveAppearance({ clockWeather: on ? null : false }, { now: true }))).row,
+      wSeg("dateFmt", "short", [["short", "9 Dez"], ["numeric", "09/12"], ["full", "09/12/26"]], "Formato da data", null),
+      wSeg("layout", "split", [["split", "Lado a lado"], ["stack", "Empilhado"]], "Disposição", "Organiza hora e data lado a lado ou uma embaixo da outra."),
+      apRow("Clima", "Temperatura e ícone do tempo no relógio.", sw(a.clockWeather !== false, (on) => saveAppearance({ clockWeather: on ? null : false }, { now: true }))).row,
+      wSeg("tempUnit", "c", [["c", "°C"], ["f", "°F"]], "Unidade de temperatura", null),
+      wSeg("firstDay", 0, [[0, "Domingo"], [1, "Segunda"]], "Início da semana no calendário", null),
       $("clock-coords"),
     );
-  } else if (id === "g-bat") {
-    rows.push(
-      apRow("Estilo", "Anel com a porcentagem ou só o símbolo pequeno com a barrinha.", apSeg([["ring", "Anel"], ["icon", "Símbolo"]], a.batStyle || "ring", (v) => saveAppearance({ batStyle: v === "ring" ? null : v }, { now: true }))).row,
-      colorRow(a, "batColor", "Cor", "Cor da carga (abaixo de 15% usa a cor Crítico, em Aparência > Cores).", "#7ee2a0"),
+  } else if (id === "timer") {
+    spec.push(
+      wSeg("pomodoroMin", 25, [[15, "15m"], [25, "25m"], [45, "45m"], [50, "50m"]], "Duração padrão do Pomodoro", null),
+      wSw("showText", true, "Mostrar tempo na barra", "Exibe a contagem regressiva ao lado do ícone enquanto roda."),
+      wSw("sound", true, "Som ao terminar", "Toca um aviso suave quando o temporizador chega a zero."),
+      wSw("autoDnd", false, "Ativar Não perturbe no Pomodoro", "Liga o Não perturbe ao iniciar o temporizador e desliga ao pausar, zerar ou terminar."),
     );
-  } else if (id === "g-cpu") {
-    rows.push(colorRow(a, "cpuColor", "Cor", "Anel na barra e gráfico no card.", "#4fc3f7"));
-  } else if (id === "g-mem") {
-    rows.push(colorRow(a, "ramColor", "Cor", "Anel na barra e gráfico no card.", "#2f7bff"));
+  } else if (id === "notes") {
+    spec.push(wSw("showBadge", true, "Contador de tarefas", "Mostra na barra quantas tarefas pendentes existem."));
+  } else if (id === "tools") {
+    spec.push(
+      wSeg(
+        "clickAction",
+        "card",
+        [["card", "Abrir card"], ["screenshot", "Captura"], ["clipboard", "Transf."], ["emoji", "Emojis"], ["terminal", "Terminal"]],
+        "Ação ao clicar",
+        "O botão direito sempre abre o card completo de Ferramentas.",
+      ),
+    );
+  } else if (id === "power") {
+    spec.push(wSw("confirm", true, "Confirmar ações críticas", "Pede um segundo clique antes de Sair, Reiniciar ou Desligar."));
+  } else if (id === "btn-quick") {
+    const activeSet = new Set(Array.isArray(w.tiles) ? w.tiles : QUICK_TILES_LIST.map(([k]) => k));
+    const qRow = document.createElement("div");
+    qRow.className = "row col";
+    qRow.appendChild(labelBlock("Botões no card de Ajustes rápidos", "Escolha quais atalhos aparecem na grade do card.").label);
+    const grid = document.createElement("div");
+    grid.className = "qtiles-grid";
+    for (const [tk, tn] of QUICK_TILES_LIST) {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = `qtile-chip${activeSet.has(tk) ? " on" : ""}`;
+      chip.textContent = tr(tn);
+      chip.addEventListener("click", () => {
+        const next = new Set(activeSet);
+        if (next.has(tk) && next.size > 1) next.delete(tk);
+        else next.add(tk);
+        const allIds = QUICK_TILES_LIST.map(([k]) => k);
+        const isAll = next.size === allIds.length;
+        saveWidget(id, { tiles: isAll ? null : allIds.filter((x) => next.has(x)) }, { now: true });
+      });
+      grid.appendChild(chip);
+    }
+    qRow.appendChild(grid);
+    spec.push(qRow);
+  } else if (id === "btn-desktop") {
+    spec.push(
+      wSeg("clickAction", "desktop", [["desktop", "Área de trabalho"], ["task_view", "Visão tarefas"], ["lock", "Bloquear"]], "Ação ao clicar", null),
+    );
   } else if (id === "desk-edge") {
+    spec.push(
+      apRow("Largura da faixa", "Espaço clicável na ponta direita da barra.", apSlider(4, 16, w.edgeWidth ?? 8, "px", (v, done) => saveWidget(id, { edgeWidth: v === 8 ? null : v }, { now: done, live: !done }))).row,
+    );
     const r = document.createElement("div");
     r.className = "row";
-    r.appendChild(labelBlock("Como funciona", "Uma faixa fina e invisível na ponta direita da barra: clique para minimizar tudo e de novo para trazer as janelas. Pode usar junto ou no lugar do botão Área de trabalho.").label);
-    rows.push(r);
+    r.appendChild(labelBlock("Como funciona", "Uma faixa fina e invisível na ponta direita da barra: clique para minimizar tudo e de novo para trazer as janelas.").label);
+    spec.push(r);
+  }
+
+  if (spec.length) {
+    rows.push(wGroup("Comportamento e estilo"), ...spec);
+  }
+
+  // --- 2. Personalizacao visual universal do widget ---
+  if (id !== "desk-edge") {
+    rows.push(wGroup("Aparência do widget"));
+    rows.push(
+      apRow("Borda", "Linha em volta deste widget na barra.", sw(!off.has(id), (on) => {
+        const n = bordersOff(appearance());
+        if (on) n.delete(id);
+        else n.add(id);
+        saveBorders(n);
+      })).row,
+      wColorRow(id, w, "borderColor", "Cor da borda", "Contorno exclusivo para este widget.", a.borderColor || "#2a2a2b"),
+      wColorRow(id, w, "bg", "Cor de fundo", "Fundo exclusivo do cartão deste widget.", a.pillColor || "#161617"),
+      wColorRow(id, w, "color", "Cor do ícone / texto", "Cor personalizada de destaque dentro deste widget.", a.textColor || "#f4f4f6"),
+    );
+    const radCtrl = document.createElement("div");
+    radCtrl.className = "color-ctrl";
+    radCtrl.appendChild(
+      apSlider(0, 24, w.radius ?? (cfg.radius ?? 14), "px", (v, done) => saveWidget(id, { radius: v }, { now: done, live: !done })),
+    );
+    if (w.radius != null) {
+      const rReset = document.createElement("button");
+      rReset.type = "button";
+      rReset.className = "color-reset";
+      rReset.title = tr("Voltar ao padrão");
+      rReset.innerHTML = '<i class="fi" aria-hidden="true">&#xE7A7;</i>';
+      rReset.addEventListener("click", () => saveWidget(id, { radius: null }, { now: true }));
+      radCtrl.appendChild(rReset);
+    }
+    rows.push(apRow("Raio dos cantos", "Arredondamento exclusivo para este widget.", radCtrl).row);
+    if (ICON_WIDGETS.has(id)) {
+      rows.push(iconPickerRow(id, w, defaultGlyph));
+    }
+  }
+
+  if (widgetHasCustom(id, a, off)) {
+    const resetWrap = document.createElement("div");
+    resetWrap.className = "wsec-reset-row";
+    const rb = document.createElement("button");
+    rb.type = "button";
+    rb.className = "link-btn";
+    rb.textContent = tr("Restaurar padrão deste widget");
+    rb.addEventListener("click", () => resetWidget(id));
+    resetWrap.appendChild(rb);
+    rows.push(resetWrap);
   }
   return rows;
 }
@@ -409,23 +831,26 @@ function renderWidgetsAll(a, off) {
   });
   all.indeterminate = offCount > 0 && offCount < ids.length;
   all.classList.toggle("partial", all.indeterminate);
-  box.append(
-    apRow("Bordas em todos", tr("Liga ou desliga a borda de todos os widgets de uma vez ({on} de {total} com borda). Cada widget também tem a dele, abaixo.", { on: ids.length - offCount, total: ids.length }), all).row,
-    apRow("Fundo dos ícones", "Círculo atrás do microfone, som, Wi-Fi, Bluetooth e outros. Desligado: fica só o símbolo.", apSwitch(a.iconBg !== false, (on) => saveAppearance({ iconBg: on ? null : false }, { now: true }))).row,
-    apRow(
-      "Tema dos cards",
-      "Os cards que abrem ao clicar nos widgets e os painéis de Wi-Fi e Bluetooth. Sistema: claro ou escuro conforme o Windows. Vidro fosco: o que está atrás fica borrado.",
-      apSeg(
-        [["system", "Sistema"], ["dark", "Escuro"], ["light", "Claro"], ["glass", "Vidro fosco"]],
-        a.cardTheme || "system",
-        (v) => saveAppearance({ cardTheme: v === "system" ? null : v }, { now: true }),
-      ),
-    ).row,
-  );
+  const rBorders = apRow("Bordas em todos", tr("Liga ou desliga a borda de todos os widgets de uma vez ({on} de {total} com borda). Cada widget também tem a dele, abaixo.", { on: ids.length - offCount, total: ids.length }), all).row;
+  rBorders.dataset.adv = "1";
+  const rIconBg = apRow("Fundo dos ícones", "Círculo atrás do microfone, som, Wi-Fi, Bluetooth e outros. Desligado: fica só o símbolo.", apSwitch(a.iconBg !== false, (on) => saveAppearance({ iconBg: on ? null : false }, { now: true }))).row;
+  rIconBg.dataset.adv = "1";
+  const rCardTheme = apRow(
+    "Tema dos cards",
+    "Os cards que abrem ao clicar nos widgets e os painéis de Wi-Fi e Bluetooth. Sistema: claro ou escuro conforme o Windows. Vidro fosco: o que está atrás fica borrado.",
+    apSeg(
+      [["system", "Sistema"], ["dark", "Escuro"], ["light", "Claro"], ["glass", "Vidro fosco"]],
+      a.cardTheme || "system",
+      (v) => saveAppearance({ cardTheme: v === "system" ? null : v }, { now: true }),
+    ),
+  ).row;
   const how = document.createElement("div");
   how.className = "row";
-  how.appendChild(labelBlock("Como abrir os cards", "Clique no widget (música, CPU, memória, bateria, relógio, notificações, configurações rápidas). Volume e microfone: botão direito.").label);
-  box.appendChild(how);
+  how.dataset.adv = "1";
+  how.appendChild(labelBlock("Como abrir os cards e personalizar", "Clique no widget para abrir o card dele. Volume, microfone, brilho e App em foco: botão direito. Shift + botão direito em qualquer widget abre as opções dele aqui.").label);
+  box.append(rBorders, rIconBg, rCardTheme);
+  if (a.cardTheme === "glass" && !winTransparency) box.append(transparencyWarnRow());
+  box.append(how);
 }
 
 /** Aba Apps: bordas dos apps e do botao Iniciar. */
@@ -442,36 +867,66 @@ function renderAppBorders(a, off) {
   box.append(row("tiles", "Borda nos apps", "Linha em volta de cada app na barra."), row("start", "Borda no botão Iniciar", "Linha em volta da logo (estilo Botão)."));
 }
 
+function renderWidgetCats() {
+  const bar = $("widget-cats");
+  if (!bar) return;
+  bar.innerHTML = "";
+  for (const [id, label] of WIDGET_CATS) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = `wcat${widgetCat === id ? " active" : ""}`;
+    b.textContent = tr(label);
+    b.addEventListener("click", () => {
+      widgetCat = id;
+      renderWidgets();
+    });
+    bar.appendChild(b);
+  }
+}
+
 function renderWidgets() {
   const a = appearance();
   const off = bordersOff(a);
   renderWidgetsAll(a, off);
   renderAppBorders(a, off);
+  renderWidgetCats();
   const hidden = new Set(hiddenWidgets());
   const list = $("widget-list");
   // O campo do clima volta para o esconderijo antes de redesenhar (senao some junto).
   const coords = $("clock-coords");
   document.querySelector("#page-widgets > [hidden]").appendChild(coords);
   list.innerHTML = "";
-  for (const [id, name, desc, glyph] of WIDGETS) {
+  const searching = document.body.classList.contains("searching");
+  for (const [id, name, desc, glyph, cat] of WIDGETS) {
+    const on = !hidden.has(id);
+    if (!searching) {
+      if (widgetCat === "active" && !on) continue;
+      if (widgetCat !== "all" && widgetCat !== "active" && cat !== widgetCat) continue;
+    }
     const sec = document.createElement("div");
     sec.className = "wsec";
+    sec.dataset.widgetId = id;
     sec.classList.toggle("open", openWidgets.has(id));
     const head = document.createElement("div");
     head.className = "wtile";
     head.setAttribute("role", "button");
     head.tabIndex = 0;
-    const on = !hidden.has(id);
     head.classList.toggle("on", on);
     const ico = document.createElement("i");
     ico.className = "fi wtile-ico";
     ico.setAttribute("aria-hidden", "true");
-    ico.textContent = glyph;
+    ico.textContent = a.widgets?.[id]?.icon || glyph;
     const text = document.createElement("span");
     text.className = "wtile-text";
     const label = document.createElement("span");
     label.className = "wtile-name";
     label.textContent = tr(name);
+    if (widgetHasCustom(id, a, off)) {
+      const badge = document.createElement("span");
+      badge.className = "wsec-badge";
+      badge.textContent = tr("Personalizado");
+      label.appendChild(badge);
+    }
     const caption = document.createElement("span");
     caption.className = "wtile-desc";
     caption.textContent = tr(desc);
@@ -479,6 +934,7 @@ function renderWidgets() {
     const show = apSwitch(on, (v) => {
       head.classList.toggle("on", v);
       setWidgetShown(id, v);
+      if (widgetCat === "active" && !v) renderWidgets();
     });
     show.title = tr("Mostrar na barra");
     show.addEventListener("click", (e) => e.stopPropagation());
@@ -488,6 +944,14 @@ function renderWidgets() {
     chev.innerHTML = "&#xE70D;";
     head.append(ico, text, show, chev);
     const toggle = () => {
+      // No Modo Basico (fora da busca), clicar na linha do widget liga/desliga direto.
+      if (document.body.classList.contains("mode-basic") && !document.body.classList.contains("searching")) {
+        show.checked = !show.checked;
+        head.classList.toggle("on", show.checked);
+        setWidgetShown(id, show.checked);
+        if (widgetCat === "active" && !show.checked) renderWidgets();
+        return;
+      }
       sec.classList.toggle("open");
       if (sec.classList.contains("open")) openWidgets.add(id);
       else openWidgets.delete(id);
@@ -502,11 +966,12 @@ function renderWidgets() {
     });
     const body = document.createElement("div");
     body.className = "wsec-body";
-    for (const r of widgetRows(id, a, off)) body.appendChild(r);
+    for (const r of widgetRows(id, a, off, glyph)) body.appendChild(r);
     sec.append(head, body);
     list.appendChild(sec);
   }
   updateWidgetCount();
+  if (searching) applySearch($("search-input").value);
 }
 
 function updateWidgetCount() {
@@ -766,8 +1231,8 @@ const COLOR_GROUPS = [
     ],
   ],
 ];
-// Restaurar todas as cores tambem limpa as dos widgets (CPU, memoria, bateria).
-const COLOR_KEYS = [...COLOR_GROUPS.flatMap(([, items]) => items.map(([k]) => k)), "cpuColor", "ramColor", "batColor"];
+// Restaurar todas as cores tambem limpa as dos widgets (CPU, memoria, disco, bateria).
+const COLOR_KEYS = [...COLOR_GROUPS.flatMap(([, items]) => items.map(([k]) => k)), "cpuColor", "ramColor", "diskColor", "batColor"];
 
 function renderColors(a) {
   const box = $("ap-colors");
@@ -825,6 +1290,20 @@ function loadLogo(file) {
 }
 
 let winAccent = null;
+let winTransparency = true;
+
+function transparencyWarnRow() {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "btn";
+  b.textContent = tr("Ativar no Windows");
+  b.addEventListener("click", () => invoke("shell_action", { action: "colors_settings" }).catch(() => {}));
+  return apRow(
+    "Efeitos de transparência desligados no Windows",
+    "O Windows só borra o fundo com essa opção ligada (usando vidro translúcido leve enquanto estiver desligada).",
+    b,
+  ).row;
+}
 
 function renderAppearance() {
   const a = appearance();
@@ -836,7 +1315,7 @@ function renderAppearance() {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "theme";
-    const own = ["imageBlur", "imageDim", "noBorder", "borders", "logo", "logoStyle", "iconBg", "cardTheme", "batStyle", "font", "animations", "clockSeconds", "clockDate", "clockWeather", "mediaArt", "mediaProgress", "mediaVolume", "mediaTint"]; // nao fazem parte do tema
+    const own = ["imageBlur", "imageDim", "noBorder", "borders", "logo", "logoStyle", "iconBg", "cardTheme", "batStyle", "font", "animations", "clockSeconds", "clockDate", "clockWeather", "mediaArt", "mediaProgress", "mediaVolume", "mediaTint", "widgets"]; // nao fazem parte do tema
     const same = JSON.stringify(t.a) === JSON.stringify(Object.fromEntries(Object.entries(a).filter(([k]) => !own.includes(k))));
     b.classList.toggle("active", same);
     const [bg, pill, acc] = t.preview;
@@ -1029,6 +1508,7 @@ function renderAppearance() {
     bgEl.append(apRow("Opacidade", "Abaixo de 100% a barra fica translúcida e mostra o que está atrás.", apSlider(10, 100, a.bgOpacity ?? 100, "%", (v, done) => saveAppearance({ bgOpacity: v === 100 ? null : v }, { now: done, live: !done }))).row);
   }
   if (type === "frosted") {
+    if (!winTransparency) bgEl.append(transparencyWarnRow());
     bgEl.append(apRow("Cor do vidro", "Cor por cima do vidro fosco.", apColor(a.bgColor || "#0b0b0c", (v, done) => saveAppearance({ bgColor: v }, { now: done, live: !done }))).row);
     bgEl.append(apRow("Intensidade da cor", "Quanto da cor aparece por cima do vidro: 0% é só o vidro.", apSlider(0, 90, a.bgOpacity ?? 35, "%", (v, done) => saveAppearance({ bgOpacity: v }, { now: done, live: !done }))).row);
   }
@@ -1115,6 +1595,16 @@ invoke("get_windows_accent")
     renderAppearance();
   })
   .catch(() => {});
+invoke("get_windows_transparency")
+  .then((on) => {
+    winTransparency = on !== false;
+    renderAppearance();
+  })
+  .catch(() => {});
+listen("windows-transparency", (e) => {
+  winTransparency = e.payload !== false;
+  renderAppearance();
+});
 applyOwnAccent();
 renderAppearance();
 
@@ -1140,6 +1630,7 @@ function seeTab(name) {
 }
 
 function showTab(name, see = true) {
+  if (document.body.classList.contains("searching")) clearSearch(false);
   sessionStorage.setItem("settingsTab", name);
   if (see) seeTab(name);
   for (const t of document.querySelectorAll(".tab")) t.classList.toggle("active", t.dataset.tab === name);
@@ -1150,6 +1641,796 @@ function showTab(name, see = true) {
 for (const t of document.querySelectorAll(".tab")) {
   t.addEventListener("click", () => showTab(t.dataset.tab));
 }
+
+// ---------------------------------------------------------------------------
+// Busca instantanea em todas as abas e widgets
+// ---------------------------------------------------------------------------
+
+const normStr = (s) =>
+  String(s || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
+function applySearch(raw) {
+  const q = normStr(raw).trim();
+  const clearBtn = $("search-clear");
+  const banner = $("search-banner");
+  clearBtn.hidden = !q;
+  if (!q) {
+    clearSearch(true);
+    return;
+  }
+  const wasSearching = document.body.classList.contains("searching");
+  document.body.classList.add("searching");
+  if (!wasSearching) renderWidgets(); // mostra todos os widgets independente da categoria
+
+  const terms = q.split(/\s+/).filter(Boolean);
+  const matches = (txt) => {
+    const n = normStr(txt);
+    return terms.every((t) => n.includes(t));
+  };
+
+  let hits = 0;
+  for (const page of document.querySelectorAll(".page")) {
+    let pageHits = 0;
+    for (const card of page.querySelectorAll(".card, .wgrid")) {
+      let cardHits = 0;
+      if (card.classList.contains("wgrid")) {
+        for (const sec of card.querySelectorAll(".wsec")) {
+          const ok = matches(sec.textContent);
+          sec.classList.toggle("search-hide", !ok);
+          if (ok) cardHits++;
+        }
+      } else {
+        const rows = [...card.querySelectorAll(":scope > .row, :scope > #prof-list > .prof-row")];
+        if (!rows.length) {
+          const ok = matches(card.textContent);
+          card.classList.toggle("search-hide", !ok);
+          if (ok) pageHits++;
+          continue;
+        }
+        for (const r of rows) {
+          const ok = matches(r.textContent);
+          r.classList.toggle("search-hide", !ok);
+          if (ok) cardHits++;
+        }
+      }
+      card.classList.toggle("search-hide", cardHits === 0);
+      pageHits += cardHits;
+    }
+    // Esconde titulos h2 / cabecalhos sem resultados visiveis logo abaixo.
+    for (const h of page.querySelectorAll("h2, .widgets-head, .wcat-bar, .hint.foot, .about")) {
+      if (h.classList.contains("wcat-bar") || h.classList.contains("hint") || h.classList.contains("about")) {
+        h.classList.add("search-hide");
+        continue;
+      }
+      let next = h.nextElementSibling;
+      let any = false;
+      while (next && !["H2"].includes(next.tagName) && !next.classList.contains("widgets-head")) {
+        if ((next.classList.contains("card") || next.classList.contains("wgrid")) && !next.classList.contains("search-hide")) {
+          any = true;
+          break;
+        }
+        next = next.nextElementSibling;
+      }
+      h.classList.toggle("search-hide", !any);
+    }
+    page.classList.toggle("search-empty", pageHits === 0);
+    hits += pageHits;
+  }
+  banner.hidden = false;
+  $("search-summary").textContent = hits
+    ? tr("{n} resultado(s) para \"{q}\"", { n: hits, q: raw.trim() })
+    : tr("Nenhuma opção encontrada para \"{q}\".", { q: raw.trim() });
+}
+
+function clearSearch(rerenderWidgets = true) {
+  document.body.classList.remove("searching");
+  $("search-input").value = "";
+  $("search-clear").hidden = true;
+  $("search-banner").hidden = true;
+  for (const el of document.querySelectorAll(".search-hide")) el.classList.remove("search-hide");
+  for (const p of document.querySelectorAll(".page.search-empty")) p.classList.remove("search-empty");
+  if (rerenderWidgets) renderWidgets();
+}
+
+$("search-input").addEventListener("input", (e) => applySearch(e.target.value));
+$("search-input").addEventListener("keydown", (e) => {
+  if (e.key === "Escape") clearSearch(true);
+});
+$("search-clear").addEventListener("click", () => clearSearch(true));
+$("search-reset").addEventListener("click", () => clearSearch(true));
+
+// ---------------------------------------------------------------------------
+// Modo Basico / Avancado
+// ---------------------------------------------------------------------------
+
+const SETTINGS_MODE_KEY = "settingsMode";
+
+function setSettingsMode(mode) {
+  const m = mode === "adv" ? "adv" : "basic";
+  localStorage.setItem(SETTINGS_MODE_KEY, m);
+  document.body.classList.toggle("mode-basic", m === "basic");
+  document.body.classList.toggle("mode-adv", m === "adv");
+  for (const b of document.querySelectorAll("#mode-switch .mode-btn")) {
+    b.classList.toggle("active", b.dataset.mode === m);
+  }
+}
+
+for (const b of document.querySelectorAll("#mode-switch .mode-btn")) {
+  b.addEventListener("click", () => setSettingsMode(b.dataset.mode));
+}
+$("btn-open-adv")?.addEventListener("click", () => setSettingsMode("adv"));
+setSettingsMode(localStorage.getItem(SETTINGS_MODE_KEY) || "basic");
+
+// ---------------------------------------------------------------------------
+// Perfis & CFG compartilhavel (.taskdock.json + codigo + perfis locais + predefinicoes)
+// ---------------------------------------------------------------------------
+
+const LAYOUT_KEY = "barLayout";
+const PROFILES_KEY = "taskdockProfiles";
+const AUTO_BACKUP_ID = "auto-backup";
+const WIDGET_APPEARANCE_KEYS = [
+  "widgets", "noBorder", "borders", "clockSeconds", "clockDate", "clockWeather",
+  "mediaArt", "mediaProgress", "mediaVolume", "mediaTint", "batStyle",
+  "cpuColor", "ramColor", "diskColor", "batColor",
+];
+
+// 6 predefinicoes completas prontas para aplicar em 1 clique ou exportar como .taskdock.json.
+const CFG_PRESETS = [
+  {
+    id: "transparente",
+    name: "Transparente (Meu Setup)",
+    badge: "Meu Setup",
+    featured: true,
+    desc: "Barra 100% transparente sem bordas, cards em vidro fosco, CPU/RAM em texto, mídia no centro, Pomodoro, Notas e Win+V.",
+    preview: { bg: "linear-gradient(135deg, #25411c 0%, #3d6328 50%, #1d3216 100%)", barClass: "full clear", dots: ["#38bdf8", "#a855f7", "#f4f4f6", "#30d158", "#ff2d55"] },
+    pkg: {
+      taskdockCfg: 2,
+      name: "Transparente (Meu Setup)",
+      config: {
+        size: 100, spacing: 4, padding: 5, radius: 14, edge_distance: 0, full_width: true, bar_align: "center",
+        names_on_hover: false, window_previews: true, group_windows: true, start_button: true,
+        app_cards: false, app_badges: true, icon_size: "medium", indicator: "dot", hover_effect: "lift",
+        magnification: false, auto_hide: false, hide_in_fullscreen: true, middle_click_action: "close",
+        bar_dblclick_action: "taskmgr", bar_scroll_action: "none", app_menu_system: true,
+        position: "bottom", reserve_space: true,
+      },
+      appearance: {
+        bgType: "transparent", pillStyle: "flat", borders: false, iconBg: false, cardTheme: "glass", logo: "windows-xp",
+        widgets: {
+          "g-cpu": { style: "text" },
+          "g-mem": { style: "text", unit: "gb" },
+          audio: { outIcon: "headphones" },
+          wifi: { showSpeed: false, unit: "bits", speedStyle: "compact", style: "simple" },
+          notes: { showBadge: false },
+        },
+      },
+      hiddenWidgets: ["focus", "procs", "bright", "disk", "wifi", "bluetooth", "hotspot", "tools", "power", "clock", "btn-desktop", "desk-edge", "locks"],
+      barLayout: {
+        left: ["start", "g-cpu", "g-mem"],
+        tiles: ["media"],
+        right: ["timer", "notes", "clip", "tray", "audio", "notif", "btn-quick"],
+      },
+    },
+  },
+  {
+    id: "win11-glass",
+    name: "Vidro Fosco (Windows 11)",
+    badge: "Clean",
+    desc: "Vidro acrílico translúcido com destaque azul, mídia, rede e Wi-Fi, Win+V e relógio com clima.",
+    preview: { bg: "linear-gradient(135deg, #1b3a6b 0%, #3a6ea5 55%, #6aa2d8 100%)", barClass: "full frosted", dots: ["#0a84ff", "#64d2ff", "#f4f4f6", "#30d158", "#0a84ff"] },
+    pkg: {
+      taskdockCfg: 2,
+      name: "Vidro Fosco (Windows 11)",
+      config: {
+        size: 100, spacing: 5, padding: 5, radius: 12, edge_distance: 0, full_width: true, bar_align: "center",
+        names_on_hover: true, window_previews: true, group_windows: true, start_button: true,
+        app_cards: true, app_badges: true, icon_size: "large", indicator: "line", hover_effect: "lift",
+        magnification: false, auto_hide: false, hide_in_fullscreen: true, middle_click_action: "new_window",
+        bar_dblclick_action: "none", bar_scroll_action: "volume", app_menu_system: true,
+        position: "bottom", reserve_space: true,
+      },
+      appearance: {
+        accent: "#0a84ff", bgType: "frosted", bgColor: "#0c0f16", bgOpacity: 32, pillStyle: "glass", cardTheme: "glass", iconBg: true,
+        widgets: { wifi: { showSpeed: false, style: "simple" } },
+      },
+      hiddenWidgets: ["focus", "procs", "bright", "g-cpu", "g-mem", "disk", "bluetooth", "hotspot", "timer", "notes", "tools", "power", "locks"],
+      barLayout: {
+        left: ["start"],
+        tiles: [],
+        right: ["media", "clip", "tray", "wifi", "audio", "notif", "btn-quick", "clock"],
+      },
+    },
+  },
+  {
+    id: "gaming",
+    name: "Gaming / Performance",
+    badge: "FPS",
+    desc: "Visual dark neon com CPU, RAM, Disco, velocidade da internet ao vivo, Modo Jogo e clique do meio finaliza tarefa.",
+    preview: { bg: "linear-gradient(135deg, #1b0a28 0%, #320b2e 55%, #0e1022 100%)", barClass: "full", barBg: "linear-gradient(90deg, #09090d, #180d24)", dots: ["#4fc3f7", "#bf5af2", "#ff9f0a", "#3ccf6e", "#ff2d55"] },
+    pkg: {
+      taskdockCfg: 2,
+      name: "Gaming / Performance",
+      config: {
+        size: 96, spacing: 4, padding: 5, radius: 12, edge_distance: 0, full_width: true, bar_align: "center",
+        names_on_hover: true, window_previews: true, group_windows: true, start_button: true,
+        app_cards: true, app_badges: true, icon_size: "medium", indicator: "line", hover_effect: "lift",
+        magnification: false, auto_hide: false, hide_in_fullscreen: true, middle_click_action: "kill",
+        bar_dblclick_action: "taskmgr", bar_scroll_action: "volume", app_menu_system: true,
+        position: "bottom", reserve_space: true,
+      },
+      appearance: {
+        accent: "#ff2d55", bgType: "gradient", bgColor: "#09090d", bgColor2: "#180d24", bgAngle: 90,
+        pillStyle: "solid", pillColor: "#17151f", cardTheme: "dark", cpuColor: "#4fc3f7", ramColor: "#bf5af2", diskColor: "#ff9f0a",
+        widgets: {
+          "g-cpu": { style: "bar" },
+          "g-mem": { style: "bar", unit: "gb" },
+          disk: { style: "text" },
+          wifi: { showSpeed: true, unit: "bits", speedStyle: "both", style: "simple" },
+          audio: { outIcon: "headphones", showPct: true },
+        },
+      },
+      hiddenWidgets: ["focus", "procs", "bright", "bluetooth", "hotspot", "timer", "notes", "power", "btn-desktop", "locks"],
+      barLayout: {
+        left: ["start", "g-cpu", "g-mem", "disk"],
+        tiles: [],
+        right: ["media", "wifi", "clip", "tools", "tray", "audio", "notif", "btn-quick", "clock"],
+      },
+    },
+  },
+  {
+    id: "produtividade",
+    name: "Produtividade / Trabalho",
+    badge: "Foco",
+    desc: "Grafite elegante com App em foco, Top processos, Pomodoro com Não perturbe, Notas, Win+V e Caps/Num Lock.",
+    preview: { bg: "linear-gradient(135deg, #1b2824 0%, #243b34 55%, #172026 100%)", barClass: "full", barBg: "#16171a", dots: ["#30d158", "#64d2ff", "#f4f4f6", "#ffb86b", "#30d158"] },
+    pkg: {
+      taskdockCfg: 2,
+      name: "Produtividade / Trabalho",
+      config: {
+        size: 100, spacing: 5, padding: 5, radius: 12, edge_distance: 0, full_width: true, bar_align: "center",
+        names_on_hover: true, window_previews: true, group_windows: true, start_button: true,
+        app_cards: true, app_badges: true, icon_size: "medium", indicator: "dot", hover_effect: "lift",
+        magnification: false, auto_hide: false, hide_in_fullscreen: true, middle_click_action: "close",
+        bar_dblclick_action: "desktop", bar_scroll_action: "cycle_apps", app_menu_system: true,
+        position: "bottom", reserve_space: true,
+      },
+      appearance: {
+        accent: "#30d158", bgType: "solid", bgColor: "#16171a", pillStyle: "solid", pillColor: "#222428", cardTheme: "dark",
+        widgets: {
+          focus: { width: "compact" },
+          procs: { rows: 2, width: "compact" },
+          timer: { autoDnd: true, showText: true },
+          wifi: { showSpeed: false, style: "simple" },
+          clock: { layout: "split" },
+        },
+      },
+      hiddenWidgets: ["bright", "g-cpu", "g-mem", "disk", "bluetooth", "hotspot", "tools", "power", "btn-desktop"],
+      barLayout: {
+        left: ["start", "focus", "procs"],
+        tiles: [],
+        right: ["timer", "notes", "clip", "locks", "tray", "wifi", "audio", "notif", "btn-quick", "clock"],
+      },
+    },
+  },
+  {
+    id: "minimal",
+    name: "Minimalista Clean",
+    badge: "Leve",
+    desc: "Pílula compacta flutuante só com o essencial: Iniciar, seus apps, áudio, rede e relógio compacto.",
+    preview: { bg: "linear-gradient(135deg, #27272e 0%, #3d3e4a 55%, #1c1d24 100%)", barClass: "float", barBg: "rgba(17, 17, 20, 0.9)", dots: ["#f4f4f6", "#a1a1aa", "#f4f4f6", "#64d2ff"] },
+    pkg: {
+      taskdockCfg: 2,
+      name: "Minimalista Clean",
+      config: {
+        size: 95, spacing: 4, padding: 6, radius: 18, edge_distance: 8, full_width: false, bar_align: "center",
+        names_on_hover: true, window_previews: true, group_windows: true, start_button: true,
+        app_cards: false, app_badges: true, icon_size: "medium", indicator: "dot", hover_effect: "lift",
+        magnification: false, auto_hide: false, hide_in_fullscreen: true, middle_click_action: "close",
+        bar_dblclick_action: "none", bar_scroll_action: "volume", app_menu_system: true,
+        position: "bottom", reserve_space: true,
+      },
+      appearance: {
+        accent: "#f4f4f6", bgType: "solid", bgColor: "#111114", bgOpacity: 88, pillStyle: "flat", borders: false, iconBg: false, cardTheme: "dark",
+        widgets: { wifi: { showSpeed: false, style: "simple" }, clock: { layout: "stack" } },
+      },
+      hiddenWidgets: ["focus", "procs", "media", "bright", "g-cpu", "g-mem", "disk", "bluetooth", "hotspot", "tray", "notif", "timer", "notes", "tools", "clip", "power", "btn-quick", "btn-desktop", "desk-edge", "locks"],
+      barLayout: {
+        left: ["start"],
+        tiles: [],
+        right: ["audio", "wifi", "clock"],
+      },
+    },
+  },
+  {
+    id: "macos",
+    name: "macOS Dock Flutuante",
+    badge: "Dock",
+    desc: "Dock flutuante em vidro fosco com ampliação de ícones ao passar o mouse e efeito saltar.",
+    preview: { bg: "linear-gradient(135deg, #5f6fae 0%, #9c86b4 48%, #eab17f 100%)", barClass: "float frosted", dots: ["#0a84ff", "#30d158", "#ff9f0a", "#ff453a", "#bf5af2"] },
+    pkg: {
+      taskdockCfg: 2,
+      name: "macOS Dock Flutuante",
+      config: {
+        size: 105, spacing: 6, padding: 6, radius: 18, edge_distance: 10, full_width: false, bar_align: "center",
+        names_on_hover: true, window_previews: true, group_windows: true, start_button: true,
+        app_cards: false, app_badges: true, icon_size: "large", indicator: "dot", hover_effect: "bounce",
+        magnification: true, auto_hide: false, hide_in_fullscreen: true, middle_click_action: "new_window",
+        bar_dblclick_action: "none", bar_scroll_action: "none", app_menu_system: true,
+        position: "bottom", reserve_space: true,
+      },
+      appearance: {
+        accent: "#0a84ff", bgType: "frosted", bgColor: "#141418", bgOpacity: 38, pillStyle: "flat", borders: false, iconBg: false, cardTheme: "glass",
+        widgets: { wifi: { showSpeed: false, style: "simple" } },
+      },
+      hiddenWidgets: ["focus", "procs", "media", "bright", "g-cpu", "g-mem", "disk", "bluetooth", "hotspot", "timer", "notes", "tools", "power", "btn-desktop", "desk-edge", "locks"],
+      barLayout: {
+        left: ["start"],
+        tiles: [],
+        right: ["clip", "tray", "wifi", "audio", "notif", "btn-quick", "clock"],
+      },
+    },
+  },
+];
+
+function saveAutoBackup() {
+  const pkg = buildCfgPackage(tr("Backup automático"), {
+    appearance: true,
+    config: true,
+    widgets: true,
+    media: true,
+    pinned: false,
+  });
+  const list = loadProfiles().filter((x) => x.id !== AUTO_BACKUP_ID);
+  list.unshift({ id: AUTO_BACKUP_ID, name: tr("Backup automático"), auto: true, exportedAt: pkg.exportedAt, pkg });
+  try {
+    saveProfiles(list.slice(0, 16));
+  } catch {
+    delete pkg.bgImage;
+    saveProfiles(list.slice(0, 16));
+  }
+  renderProfiles();
+}
+
+function renderCfgPresets() {
+  const grid = $("cfg-presets");
+  if (!grid) return;
+  grid.innerHTML = "";
+  for (const p of CFG_PRESETS) {
+    const card = document.createElement("div");
+    card.className = `preset-card${p.featured ? " featured" : ""}`;
+
+    const prev = document.createElement("div");
+    prev.className = "preset-prev";
+    prev.style.background = p.preview.bg;
+    if (p.badge) {
+      const b = document.createElement("span");
+      b.className = "preset-badge";
+      b.textContent = tr(p.badge);
+      prev.appendChild(b);
+    }
+    const barPrev = document.createElement("div");
+    barPrev.className = `preset-bar ${p.preview.barClass}`;
+    if (p.preview.barBg) barPrev.style.background = p.preview.barBg;
+    for (const c of p.preview.dots) {
+      const d = document.createElement("span");
+      d.className = "preset-dot";
+      d.style.background = c;
+      barPrev.appendChild(d);
+    }
+    prev.appendChild(barPrev);
+
+    const info = document.createElement("div");
+    info.className = "preset-info";
+    const title = document.createElement("b");
+    title.textContent = tr(p.name);
+    const desc = document.createElement("small");
+    desc.textContent = tr(p.desc);
+    info.append(title, desc);
+
+    const acts = document.createElement("div");
+    acts.className = "preset-acts";
+    const applyBtn = document.createElement("button");
+    applyBtn.type = "button";
+    applyBtn.className = "btn primary";
+    applyBtn.textContent = tr("Aplicar");
+    applyBtn.addEventListener("click", async () => {
+      await applyCfgPackage(p.pkg, { appearance: true, config: true, widgets: true, media: true, pinned: false });
+      setCfgStatus("cfg-preset-status", tr("Predefinição \"{name}\" aplicada! Backup automático salvo em Perfis locais.", { name: tr(p.name) }));
+      applyBtn.textContent = tr("Aplicado!");
+      setTimeout(() => (applyBtn.textContent = tr("Aplicar")), 1600);
+    });
+    const expBtn = document.createElement("button");
+    expBtn.type = "button";
+    expBtn.className = "btn";
+    expBtn.textContent = tr("Exportar CFG");
+    expBtn.addEventListener("click", async () => {
+      const payload = { ...p.pkg, exportedAt: new Date().toISOString() };
+      try {
+        const saved = await invoke("export_cfg_file", {
+          content: JSON.stringify(payload, null, 2),
+          suggestedName: `taskdock-${p.id}.taskdock.json`,
+        });
+        if (saved) setCfgStatus("cfg-preset-status", tr("Arquivo salvo em: {path}", { path: saved }));
+      } catch (err) {
+        setCfgStatus("cfg-preset-status", String(err), true);
+      }
+    });
+    acts.append(applyBtn, expBtn);
+
+    card.append(prev, info, acts);
+    grid.appendChild(card);
+  }
+}
+
+function getExpParts() {
+  const out = {};
+  for (const inp of document.querySelectorAll("#cfg-exp-checks input[data-part]")) {
+    out[inp.dataset.part] = inp.checked;
+  }
+  return out;
+}
+
+function buildCfgPackage(name, parts) {
+  const pkg = {
+    taskdockCfg: 2,
+    exportedAt: new Date().toISOString(),
+    name: (name || "").trim() || tr("Perfil taskdock"),
+  };
+  const a = appearance();
+  if (parts.appearance) {
+    const base = { ...a };
+    if (!parts.widgets) {
+      for (const k of WIDGET_APPEARANCE_KEYS) delete base[k];
+    }
+    pkg.appearance = base;
+  } else if (parts.widgets) {
+    const wOnly = {};
+    for (const k of WIDGET_APPEARANCE_KEYS) if (a[k] !== undefined) wOnly[k] = a[k];
+    pkg.widgetAppearance = wOnly;
+  }
+  if (parts.config || parts.pinned) {
+    const c = { ...cfg };
+    delete c.launch_at_startup;
+    delete c.settings_bounds;
+    if (!parts.config) {
+      pkg.config = { pinned: c.pinned || [] };
+    } else {
+      if (!parts.pinned) delete c.pinned;
+      pkg.config = c;
+    }
+    pkg.hasPinned = !!parts.pinned && Array.isArray(cfg.pinned);
+  }
+  if (parts.widgets) {
+    pkg.hiddenWidgets = hiddenWidgets();
+    try {
+      const lay = JSON.parse(localStorage.getItem(LAYOUT_KEY));
+      if (lay && Array.isArray(lay.left) && Array.isArray(lay.tiles) && Array.isArray(lay.right)) {
+        pkg.barLayout = lay;
+      }
+    } catch {}
+  }
+  if (parts.media) {
+    const logo = localStorage.getItem(CUSTOM_LOGO_KEY);
+    const bgImg = localStorage.getItem(APPEARANCE_IMAGE_KEY);
+    if (logo) pkg.customLogo = logo;
+    if (bgImg) pkg.bgImage = bgImg;
+  }
+  return pkg;
+}
+
+function setCfgStatus(id, msg, err = false) {
+  const el = $(id);
+  if (!el) return;
+  el.textContent = tr(msg);
+  el.classList.toggle("error", !!err);
+}
+
+$("cfg-export-file").addEventListener("click", async () => {
+  const parts = getExpParts();
+  if (!Object.values(parts).some(Boolean)) {
+    return setCfgStatus("cfg-export-status", "Marque ao menos um item para exportar.", true);
+  }
+  const name = $("cfg-name").value.trim();
+  const pkg = buildCfgPackage(name, parts);
+  const slug = (name || "taskdock-perfil")
+    .toLowerCase()
+    .replace(/[^a-z0-9-_]+/gi, "-")
+    .replace(/^-+|-+$/g, "") || "taskdock-perfil";
+  try {
+    const savedPath = await invoke("export_cfg_file", {
+      content: JSON.stringify(pkg, null, 2),
+      suggestedName: `${slug}.taskdock.json`,
+    });
+    if (savedPath) setCfgStatus("cfg-export-status", tr("Arquivo salvo em: {path}", { path: savedPath }));
+  } catch (err) {
+    setCfgStatus("cfg-export-status", String(err), true);
+  }
+});
+
+$("cfg-export-copy").addEventListener("click", async () => {
+  const parts = getExpParts();
+  if (!Object.values(parts).some(Boolean)) {
+    return setCfgStatus("cfg-export-status", "Marque ao menos um item para copiar.", true);
+  }
+  const pkg = buildCfgPackage($("cfg-name").value.trim(), parts);
+  try {
+    await navigator.clipboard.writeText(JSON.stringify(pkg));
+    setCfgStatus("cfg-export-status", "Código CFG copiado! Envie para outra pessoa ou cole em outro PC.");
+  } catch {
+    setCfgStatus("cfg-export-status", "Não foi possível copiar para a área de transferência.", true);
+  }
+});
+
+let pendingImport = null;
+
+function parseCfgText(text) {
+  const raw = JSON.parse(String(text || "").trim());
+  if (!raw || typeof raw !== "object") throw new Error("Arquivo inválido");
+  // Compatibilidade com temas v1 ("Copiar tema" antigo).
+  if (raw.taskdockTheme === 1 && raw.appearance && typeof raw.appearance === "object") {
+    return { taskdockCfg: 2, name: tr("Tema importado"), appearance: raw.appearance };
+  }
+  if (raw.taskdockCfg !== 2) throw new Error("Este arquivo não é uma CFG válida do taskdock.");
+  return raw;
+}
+
+function showImportPreview(pkg) {
+  pendingImport = pkg;
+  $("cfg-preview").hidden = false;
+  $("cfg-prev-name").textContent = pkg.name || tr("Perfil taskdock");
+  const dateStr = pkg.exportedAt ? new Date(pkg.exportedAt).toLocaleString(LOCALE) : "";
+  $("cfg-prev-meta").textContent = dateStr ? tr("Exportado em {date}", { date: dateStr }) : tr("CFG pronta para aplicar");
+
+  const box = $("cfg-imp-checks");
+  box.innerHTML = "";
+  const avail = [];
+  if (pkg.appearance) avail.push(["appearance", "Tema, cores e fonte", true]);
+  if (pkg.config && Object.keys(pkg.config).some((k) => k !== "pinned")) avail.push(["config", "Barra, tela e comportamento", true]);
+  if (pkg.hiddenWidgets || pkg.barLayout || pkg.widgetAppearance || pkg.appearance?.widgets) avail.push(["widgets", "Widgets, ordem e personalização", true]);
+  if (pkg.customLogo || pkg.bgImage) avail.push(["media", "Imagens personalizadas (logo / fundo)", true]);
+  if (Array.isArray(pkg.config?.pinned)) avail.push(["pinned", tr("Apps fixados ({n})", { n: pkg.config.pinned.length }), false]);
+
+  for (const [part, label, def] of avail) {
+    const l = document.createElement("label");
+    l.className = "cfg-chk";
+    const inp = document.createElement("input");
+    inp.type = "checkbox";
+    inp.dataset.part = part;
+    inp.checked = def;
+    l.append(inp, document.createTextNode(` ${tr(label)}`));
+    box.appendChild(l);
+  }
+  setCfgStatus("cfg-import-status", "");
+}
+
+async function applyCfgPackage(pkg, parts, { skipBackup = false } = {}) {
+  if (!skipBackup) saveAutoBackup();
+  // 1. Backend config (config.json)
+  if ((parts.config || parts.pinned) && pkg.config && typeof pkg.config === "object") {
+    const partial = { ...pkg.config };
+    if (!parts.config) {
+      for (const k of Object.keys(partial)) if (k !== "pinned") delete partial[k];
+    }
+    cfg = await invoke("import_config", { partial, includePinned: !!parts.pinned });
+  }
+  // 2. Media (logo / imagem de fundo)
+  if (parts.media) {
+    if (pkg.customLogo) localStorage.setItem(CUSTOM_LOGO_KEY, pkg.customLogo);
+    if (pkg.bgImage) localStorage.setItem(APPEARANCE_IMAGE_KEY, pkg.bgImage);
+  }
+  // 3. Appearance & widget appearance
+  let nextA = { ...appearance() };
+  let apChanged = false;
+  if (parts.appearance && pkg.appearance && typeof pkg.appearance === "object") {
+    const keepW = {};
+    if (!parts.widgets) {
+      for (const k of WIDGET_APPEARANCE_KEYS) if (nextA[k] !== undefined) keepW[k] = nextA[k];
+    }
+    nextA = { ...pkg.appearance };
+    if (!parts.widgets) {
+      for (const k of WIDGET_APPEARANCE_KEYS) delete nextA[k];
+      Object.assign(nextA, keepW);
+    }
+    apChanged = true;
+  } else if (parts.widgets) {
+    const src = pkg.widgetAppearance || pkg.appearance || {};
+    for (const k of WIDGET_APPEARANCE_KEYS) {
+      if (src[k] !== undefined) nextA[k] = src[k];
+      else delete nextA[k];
+    }
+    apChanged = true;
+  }
+  if (apChanged) {
+    saveAppearance(nextA, { replace: true, now: true });
+  }
+  // 4. Hidden widgets & bar layout
+  if (parts.widgets) {
+    if (Array.isArray(pkg.hiddenWidgets)) {
+      localStorage.setItem(HIDDEN_KEY, JSON.stringify(pkg.hiddenWidgets));
+      emit("widgets-changed");
+    }
+    if (pkg.barLayout && Array.isArray(pkg.barLayout.left) && Array.isArray(pkg.barLayout.tiles) && Array.isArray(pkg.barLayout.right)) {
+      localStorage.setItem(LAYOUT_KEY, JSON.stringify(pkg.barLayout));
+      emit("layout-changed", { from: "settings", layout: pkg.barLayout });
+    }
+  }
+  refreshControls();
+  renderAppearance();
+  renderWidgets();
+}
+
+$("cfg-import-file").addEventListener("click", async () => {
+  try {
+    const text = await invoke("import_cfg_file");
+    if (!text) return;
+    showImportPreview(parseCfgText(text));
+  } catch (err) {
+    setCfgStatus("cfg-import-status", String(err), true);
+  }
+});
+
+$("cfg-import-paste").addEventListener("click", async () => {
+  try {
+    const text = await navigator.clipboard.readText();
+    showImportPreview(parseCfgText(text));
+  } catch {
+    setCfgStatus("cfg-import-status", "Cole um código CFG válido do taskdock na área de transferência.", true);
+  }
+});
+
+const dropzone = $("cfg-dropzone");
+dropzone.addEventListener("dragover", (e) => {
+  e.preventDefault();
+  dropzone.classList.add("over");
+});
+dropzone.addEventListener("dragleave", () => dropzone.classList.remove("over"));
+dropzone.addEventListener("drop", (e) => {
+  e.preventDefault();
+  dropzone.classList.remove("over");
+  const file = e.dataTransfer?.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      showImportPreview(parseCfgText(reader.result));
+    } catch (err) {
+      setCfgStatus("cfg-import-status", String(err), true);
+    }
+  };
+  reader.readAsText(file);
+});
+
+$("cfg-prev-cancel").addEventListener("click", () => {
+  pendingImport = null;
+  $("cfg-preview").hidden = true;
+});
+
+$("cfg-apply-btn").addEventListener("click", async () => {
+  if (!pendingImport) return;
+  const parts = {};
+  for (const inp of document.querySelectorAll("#cfg-imp-checks input[data-part]")) {
+    parts[inp.dataset.part] = inp.checked;
+  }
+  if (!Object.values(parts).some(Boolean)) {
+    return setCfgStatus("cfg-import-status", "Marque ao menos um item para aplicar.", true);
+  }
+  try {
+    await applyCfgPackage(pendingImport, parts);
+    pendingImport = null;
+    $("cfg-preview").hidden = true;
+    setCfgStatus("cfg-import-status", "CFG aplicada com sucesso!");
+  } catch (err) {
+    setCfgStatus("cfg-import-status", String(err), true);
+  }
+});
+
+// Perfis locais salvos
+function loadProfiles() {
+  try {
+    const v = JSON.parse(localStorage.getItem(PROFILES_KEY));
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveProfiles(list) {
+  localStorage.setItem(PROFILES_KEY, JSON.stringify(list));
+}
+
+function renderProfiles() {
+  const box = $("prof-list");
+  if (!box) return;
+  const list = loadProfiles();
+  box.innerHTML = "";
+  if (!list.length) {
+    const empty = document.createElement("div");
+    empty.className = "prof-empty";
+    empty.textContent = tr("Nenhum perfil local salvo ainda.");
+    box.appendChild(empty);
+    return;
+  }
+  for (const p of list) {
+    const row = document.createElement("div");
+    row.className = "prof-row";
+    const meta = document.createElement("div");
+    meta.className = "prof-meta";
+    const b = document.createElement("b");
+    b.textContent = p.name;
+    if (p.auto || p.id === AUTO_BACKUP_ID) {
+      const tag = document.createElement("span");
+      tag.className = "prof-tag";
+      tag.textContent = tr("Automático");
+      b.appendChild(tag);
+    }
+    const sm = document.createElement("small");
+    sm.textContent = p.exportedAt ? new Date(p.exportedAt).toLocaleString(LOCALE) : "";
+    meta.append(b, sm);
+
+    const btns = document.createElement("div");
+    btns.className = "prof-btns";
+    const applyB = document.createElement("button");
+    applyB.type = "button";
+    applyB.className = "btn";
+    applyB.textContent = tr("Aplicar");
+    applyB.addEventListener("click", async () => {
+      await applyCfgPackage(
+        p.pkg,
+        { appearance: true, config: true, widgets: true, media: true, pinned: false },
+        { skipBackup: p.id === AUTO_BACKUP_ID },
+      );
+      applyB.textContent = tr("Aplicado!");
+      setTimeout(() => (applyB.textContent = tr("Aplicar")), 1500);
+    });
+    const expB = document.createElement("button");
+    expB.type = "button";
+    expB.className = "btn";
+    expB.textContent = tr("Exportar");
+    expB.addEventListener("click", async () => {
+      const slug = p.name.toLowerCase().replace(/[^a-z0-9-_]+/gi, "-") || "perfil";
+      await invoke("export_cfg_file", {
+        content: JSON.stringify(p.pkg, null, 2),
+        suggestedName: `${slug}.taskdock.json`,
+      }).catch(() => {});
+    });
+    const delB = document.createElement("button");
+    delB.type = "button";
+    delB.className = "color-reset";
+    delB.title = tr("Excluir perfil");
+    delB.innerHTML = '<i class="fi" aria-hidden="true">&#xE74D;</i>';
+    delB.addEventListener("click", () => {
+      saveProfiles(loadProfiles().filter((x) => x.id !== p.id));
+      renderProfiles();
+    });
+    btns.append(applyB, expB, delB);
+    row.append(meta, btns);
+    box.appendChild(row);
+  }
+}
+
+$("prof-save").addEventListener("click", () => {
+  const inp = $("prof-name");
+  const name = inp.value.trim() || `${tr("Perfil")} ${loadProfiles().length + 1}`;
+  const pkg = buildCfgPackage(name, { appearance: true, config: true, widgets: true, media: true, pinned: false });
+  const list = loadProfiles();
+  list.unshift({ id: Date.now() + Math.random(), name, exportedAt: pkg.exportedAt, pkg });
+  try {
+    saveProfiles(list.slice(0, 15));
+    inp.value = "";
+    renderProfiles();
+  } catch {
+    // Se a imagem de fundo for grande demais para caber varios perfis no localStorage, salva sem bgImage.
+    delete pkg.bgImage;
+    saveProfiles(list.slice(0, 15));
+    inp.value = "";
+    renderProfiles();
+  }
+});
+renderCfgPresets();
+renderProfiles();
 
 async function reload() {
   // Na abertura do app o backend pode ainda nao estar pronto: tenta de novo.
@@ -1172,7 +2453,38 @@ function openSection(name) {
   // A janela acabou de abrir: pontinhos de acordo com o que ja foi visto.
   paintNews(document.querySelector(".content"));
   paintTabNews();
-  const tab = { widgets: "widgets", aparencia: "aparencia", atualizacoes: "sobre", sobre: "sobre", geral: "geral", apps: "apps", barra: "dock", dock: "dock", atalhos: "geral" }[name] || "geral";
+  if (typeof name === "string" && name.startsWith("widget:")) {
+    const wid = name.slice("widget:".length);
+    setSettingsMode("adv");
+    widgetCat = "all";
+    openWidgets.add(wid);
+    sessionStorage.setItem("openWidgets", JSON.stringify([...openWidgets]));
+    showTab("widgets");
+    reload().then(() => {
+      const sec = document.querySelector(`.wsec[data-widget-id="${wid}"]`);
+      if (sec) {
+        sec.scrollIntoView({ behavior: "smooth", block: "center" });
+        sec.classList.remove("highlight");
+        void sec.offsetWidth;
+        sec.classList.add("highlight");
+      }
+    });
+    return;
+  }
+  const tab =
+    {
+      widgets: "widgets",
+      aparencia: "aparencia",
+      perfis: "perfis",
+      cfg: "perfis",
+      atualizacoes: "sobre",
+      sobre: "sobre",
+      geral: "geral",
+      apps: "apps",
+      barra: "dock",
+      dock: "dock",
+      atalhos: "geral",
+    }[name] || "geral";
   showTab(tab);
   reload();
 }

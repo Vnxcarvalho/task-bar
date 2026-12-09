@@ -17,9 +17,19 @@
           <linearGradient id="g-pink" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffc2e4" /><stop offset="1" stop-color="#ff4fa3" /></linearGradient>
           <linearGradient id="g-steel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0f0f4" /><stop offset="1" stop-color="#6e6e78" /></linearGradient>
           <linearGradient id="g-blue" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a6ecff" /><stop offset="1" stop-color="#1677ff" /></linearGradient>
+          <linearGradient id="g-green" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a8f5c2" /><stop offset="1" stop-color="#22c55e" /></linearGradient>
           <linearGradient id="g-gloss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".75" /><stop offset="1" stop-color="#fff" stop-opacity="0" /></linearGradient>
         </defs>
       </svg>
+      <div class="side-search">
+        <i class="fi" aria-hidden="true">&#xE721;</i>
+        <input type="search" id="search-input" placeholder="Buscar opção..." autocomplete="off" />
+        <button type="button" id="search-clear" class="search-clear" hidden aria-label="Limpar"><i class="fi" aria-hidden="true">&#xE711;</i></button>
+      </div>
+      <div class="mode-switch" id="mode-switch" role="tablist" aria-label="Modo de configuração">
+        <button type="button" class="mode-btn" data-mode="basic">Básico</button>
+        <button type="button" class="mode-btn" data-mode="adv">Avançado</button>
+      </div>
       <nav class="tabs">
         <button class="tab" data-tab="geral">
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
@@ -72,6 +82,13 @@
             <circle cx="13.2" cy="6.4" r="1.7" fill="#3a8bff" />
             <circle cx="17.2" cy="9" r="1.7" fill="#b45cff" />
           </svg>Aparência</button>
+        <button class="tab" data-tab="perfis">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="4" fill="url(#g-green)" />
+            <rect x="4.5" y="4" width="15" height="5" rx="2" fill="url(#g-gloss)" />
+            <path d="M8 12.5h8M8 16h5" stroke="#06290f" stroke-width="2" stroke-linecap="round" />
+            <circle cx="16.5" cy="16" r="1.4" fill="#06290f" />
+          </svg>Perfis &amp; CFG</button>
         <button class="tab" data-tab="sobre">
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
             <circle cx="12" cy="12" r="9.5" fill="url(#g-blue)" />
@@ -83,6 +100,10 @@
     </aside>
 
     <div class="content">
+      <div class="search-banner" id="search-banner" hidden>
+        <span id="search-summary"></span>
+        <button type="button" class="link-btn" id="search-reset">Limpar busca</button>
+      </div>
       <!-- As linhas de cada secao sao montadas pelo settings.js a partir de uma lista. Cada
            aba junta tudo de um assunto: o que mexe nos widgets fica na aba Widgets etc. -->
       <main class="page" id="page-geral">
@@ -97,7 +118,7 @@
 
         <h2 data-new="shortcuts@0.3.11">Atalhos de teclado</h2>
         <div class="card" id="sec-atalhos"></div>
-        <div class="card spaced" id="atalhos-list"></div>
+        <div class="card spaced" id="atalhos-list" data-adv="1"></div>
       </main>
 
       <main class="page" id="page-dock">
@@ -116,12 +137,12 @@
             <span class="label"><span class="title" data-new="logo@0.3.10">Logo</span><span class="sub">Escolha uma, envie a sua (+) ou deixe automática (acompanha a cor de destaque).</span></span>
             <div class="swatches" id="ap-logos"></div>
           </div>
-          <div class="row accent-row" id="ap-logo-style"></div>
+          <div class="row accent-row" id="ap-logo-style" data-adv="1"></div>
         </div>
 
         <h2>Ícones dos apps</h2>
         <div class="card" id="sec-apps"></div>
-        <div class="card spaced" id="ap-app-borders"></div>
+        <div class="card spaced" id="ap-app-borders" data-adv="1"></div>
 
         <h2>Janelas e nomes</h2>
         <div class="card" id="sec-janelas"></div>
@@ -136,8 +157,10 @@
           <span class="value" id="widget-count"></span>
           <button class="link-btn" id="widgets-all" type="button">Mostrar todos</button>
         </div>
+        <div class="wcat-bar" id="widget-cats"></div>
         <div class="wgrid" id="widget-list"></div>
-        <p class="hint foot">Clique num widget para ver as opções dele. O interruptor mostra ou esconde na barra. Dica: arraste qualquer item da barra para mudar de lugar.</p>
+        <p class="hint foot" data-adv="1">Clique num widget para personalizar ícone, cores, borda, estilo e comportamento. Dica: Shift + botão direito em qualquer widget na barra abre direto as opções dele.</p>
+        <p class="hint foot mode-basic-only">Clique em qualquer widget para ligar ou desligar na barra. Quer trocar ícones, cores e limites? Mude para o Modo Avançado no menu lateral.</p>
 
         <!-- Local do clima: entra na secao do Relogio (montada pelo settings.js). -->
         <div hidden>
@@ -157,8 +180,8 @@
         <div class="card">
           <div class="card-head">
             <span class="card-title">Tema</span>
-            <button class="link-btn" id="ap-copy" type="button" title="Copia o seu visual para colar em outro PC ou mandar para alguém">Copiar tema</button>
-            <button class="link-btn" id="ap-paste" type="button" title="Aplica um tema copiado (de outro PC ou de alguém)">Colar tema</button>
+            <button class="link-btn" id="ap-copy" type="button" data-adv="1" title="Copia o seu visual para colar em outro PC ou mandar para alguém">Copiar tema</button>
+            <button class="link-btn" id="ap-paste" type="button" data-adv="1" title="Aplica um tema copiado (de outro PC ou de alguém)">Colar tema</button>
             <button class="link-btn" id="ap-reset" type="button">Restaurar padrão</button>
           </div>
           <div class="themes" id="ap-themes"></div>
@@ -172,8 +195,89 @@
         <h2>Estilo</h2>
         <div class="card" id="ap-style"></div>
 
-        <h2 data-new="colors@0.3.11">Cores</h2>
-        <div class="card" id="ap-colors"></div>
+        <h2 data-new="colors@0.3.11" data-adv="1">Cores</h2>
+        <div class="card" id="ap-colors" data-adv="1"></div>
+      </main>
+
+      <main class="page" id="page-perfis">
+        <h2>Predefinições prontas (CFGs)</h2>
+        <div class="card">
+          <div class="row col">
+            <span class="label">
+              <span class="title">Escolha um estilo completo em 1 clique</span>
+              <span class="sub">Aplica visual, barra e widgets já ajustados. Um <b>Backup automático</b> da sua configuração atual é salvo antes de trocar!</span>
+            </span>
+            <div class="preset-grid" id="cfg-presets"></div>
+            <span class="status" id="cfg-preset-status"></span>
+          </div>
+        </div>
+
+        <h2>Exportar CFG compartilhável</h2>
+        <div class="card">
+          <div class="row col">
+            <span class="label">
+              <span class="title">Compartilhar sua configuração completa</span>
+              <span class="sub">Gera um arquivo <b>.taskdock.json</b> ou código para enviar para outra pessoa ou levar para outro PC sem reconfigurar nada.</span>
+            </span>
+            <input type="text" class="cfg-input" id="cfg-name" placeholder="Nome do perfil (ex.: Meu Setup Gaming)" maxlength="60" />
+            <div class="cfg-checks" id="cfg-exp-checks" data-adv="1">
+              <label class="cfg-chk"><input type="checkbox" data-part="appearance" checked /> Tema, cores e fonte</label>
+              <label class="cfg-chk"><input type="checkbox" data-part="config" checked /> Barra, tela e comportamento</label>
+              <label class="cfg-chk"><input type="checkbox" data-part="widgets" checked /> Widgets, ordem e personalização</label>
+              <label class="cfg-chk"><input type="checkbox" data-part="media" checked /> Imagens personalizadas (logo / fundo)</label>
+              <label class="cfg-chk"><input type="checkbox" data-part="pinned" /> Apps fixados no dock</label>
+            </div>
+            <div class="cfg-actions">
+              <button type="button" class="btn primary" id="cfg-export-file">Exportar arquivo (.taskdock.json)</button>
+              <button type="button" class="btn cfg-sec-btn" id="cfg-export-copy">Copiar código CFG</button>
+            </div>
+            <span class="status" id="cfg-export-status"></span>
+          </div>
+        </div>
+
+        <h2>Importar CFG</h2>
+        <div class="card">
+          <div class="row col">
+            <div class="cfg-drop" id="cfg-dropzone">
+              <i class="fi" aria-hidden="true">&#xE898;</i>
+              <b>Arraste um arquivo .taskdock.json aqui</b>
+              <span>ou escolha pelos botões abaixo</span>
+              <div class="cfg-actions">
+                <button type="button" class="btn primary" id="cfg-import-file">Escolher arquivo</button>
+                <button type="button" class="btn cfg-sec-btn" id="cfg-import-paste">Colar código CFG</button>
+              </div>
+            </div>
+            <div class="cfg-preview" id="cfg-preview" hidden>
+              <div class="cfg-prev-head">
+                <div>
+                  <b id="cfg-prev-name"></b>
+                  <span class="sub" id="cfg-prev-meta"></span>
+                </div>
+                <button type="button" class="link-btn" id="cfg-prev-cancel">Cancelar</button>
+              </div>
+              <div class="cfg-checks" id="cfg-imp-checks" data-adv="1"></div>
+              <div class="cfg-actions">
+                <button type="button" class="btn primary" id="cfg-apply-btn">Aplicar CFG</button>
+              </div>
+            </div>
+            <span class="status" id="cfg-import-status"></span>
+          </div>
+        </div>
+
+        <h2>Perfis locais salvos</h2>
+        <div class="card">
+          <div class="row col">
+            <span class="label">
+              <span class="title">Troca rápida de perfis neste PC</span>
+              <span class="sub">Salve diferentes configurações (ex.: Trabalho, Jogos, Minimalista) para alternar com 1 clique. O Backup automático também aparece aqui.</span>
+            </span>
+            <div class="coords">
+              <input type="text" id="prof-name" placeholder="Nome do novo perfil..." maxlength="50" />
+              <button type="button" class="btn primary" id="prof-save">Salvar atual</button>
+            </div>
+          </div>
+          <div id="prof-list"></div>
+        </div>
       </main>
 
       <main class="page" id="page-sobre">
@@ -203,6 +307,10 @@
           </div>
         </div>
       </main>
+      <div class="mode-upsell mode-basic-only" id="mode-upsell">
+        <span><b>Modo Básico ativo</b> · Quer personalizar cada ícone, cor, atalho e opção detalhada?</span>
+        <button type="button" class="btn" id="btn-open-adv">Mudar para Avançado</button>
+      </div>
     </div>
 
     <script src="i18n.js"></script>

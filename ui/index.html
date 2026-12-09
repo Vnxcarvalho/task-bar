@@ -59,7 +59,7 @@
         <!-- Microfone / saida de audio -->
         <div class="pill audio" id="audio">
           <button class="round" id="btn-mic" title="Microfone"><i class="fi" aria-hidden="true">&#xE720;</i></button>
-          <button class="round" id="btn-out" title="Som"><i class="fi" aria-hidden="true">&#xE767;</i></button>
+          <button class="round" id="btn-out" title="Som"><i class="fi" aria-hidden="true">&#xE767;</i><span class="vol-pct" id="vol-pct" hidden></span></button>
         </div>
 
       </div>
@@ -82,7 +82,7 @@
 
         <!-- Brilho -->
         <div class="pill bright" id="bright">
-          <div class="bright-head">
+          <div class="bright-head" id="bright-head" title="Brilho (clique: opções)">
             <i class="fi ico" aria-hidden="true">&#xE706;</i>
             <span class="bright-label">Brilho</span>
             <span class="bright-value" id="bright-value">–</span>
@@ -90,35 +90,68 @@
           <div class="track slider" id="bright-track"><div class="fill" id="bright-fill"></div></div>
         </div>
 
-        <!-- CPU / RAM -->
+        <!-- CPU / RAM / Disco / Bateria -->
         <div class="pill gauge" id="g-cpu" title="Uso de CPU">
           <svg class="ring" viewBox="0 0 36 36"><circle class="ring-bg" cx="18" cy="18" r="15.5" /><circle class="ring-fg" cx="18" cy="18" r="15.5" /></svg>
           <i class="fi gauge-ico" aria-hidden="true">&#xE950;</i>
           <span class="gauge-val">–</span>
+          <span class="gauge-bar" aria-hidden="true"><span></span></span>
         </div>
         <div class="pill gauge ram" id="g-mem" title="Memória em uso">
           <svg class="ring" viewBox="0 0 36 36"><circle class="ring-bg" cx="18" cy="18" r="15.5" /><circle class="ring-fg" cx="18" cy="18" r="15.5" /></svg>
           <i class="fi gauge-ico" aria-hidden="true">&#xE964;</i>
           <span class="gauge-val">–</span>
+          <span class="gauge-bar" aria-hidden="true"><span></span></span>
+        </div>
+        <div class="pill gauge disk" id="disk" title="Uso do disco">
+          <svg class="ring" viewBox="0 0 36 36"><circle class="ring-bg" cx="18" cy="18" r="15.5" /><circle class="ring-fg" cx="18" cy="18" r="15.5" /></svg>
+          <i class="fi gauge-ico" aria-hidden="true">&#xEDA2;</i>
+          <span class="gauge-val">–</span>
+          <span class="gauge-bar" aria-hidden="true"><span></span></span>
         </div>
         <div class="pill gauge bat" id="g-bat" title="Bateria" hidden>
           <svg class="ring" viewBox="0 0 36 36"><circle class="ring-bg" cx="18" cy="18" r="15.5" /><circle class="ring-fg" cx="18" cy="18" r="15.5" /></svg>
           <i class="fi gauge-ico" aria-hidden="true">&#xE7F8;</i>
           <span class="gauge-val">–</span>
           <span class="bat-shape" aria-hidden="true"><span class="bat-fill"></span><i class="fi bat-bolt">&#xE945;</i></span>
+          <span class="bat-pct" aria-hidden="true"></span>
         </div>
 
         <!-- Bateria dos aparelhos conectados (mouse/teclado Logitech, Bluetooth) -->
         <div class="pill devices" id="devices" hidden></div>
 
+        <!-- Utilidades: Timer/Pomodoro, Notas rapidas, Ferramentas, Energia -->
+        <div class="pill util-pill" id="timer" title="Temporizador / Pomodoro">
+          <button class="round" id="btn-timer" title="Temporizador / Pomodoro"><i class="fi" aria-hidden="true">&#xE916;</i></button>
+          <span class="util-txt" id="timer-txt" hidden></span>
+        </div>
+        <div class="pill util-pill" id="notes" title="Notas rápidas">
+          <button class="round" id="btn-notes" title="Notas rápidas"><i class="fi" aria-hidden="true">&#xE70B;</i></button>
+          <span class="util-badge" id="notes-badge" hidden></span>
+        </div>
+        <div class="pill util-pill" id="tools" title="Ferramentas rápidas">
+          <button class="round" id="btn-tools" title="Ferramentas rápidas"><i class="fi" aria-hidden="true">&#xEC7A;</i></button>
+        </div>
+        <div class="pill util-pill" id="clip" title="Área de transferência (Win+V)">
+          <button class="round" id="btn-clip" title="Área de transferência (Win+V)"><i class="fi" aria-hidden="true">&#xF0E3;</i></button>
+        </div>
+        <div class="pill locks" id="locks" title="Caps Lock / Num Lock">
+          <span class="lock-k" id="lock-caps">CAPS</span>
+          <span class="lock-k" id="lock-num">NUM</span>
+        </div>
+
         <button class="pill chevron" id="btn-quick" title="Configurações rápidas"><i class="fi" aria-hidden="true">&#xE9E9;</i></button>
 
-        <!-- Atalhos: cada um e um widget (da para arrastar e esconder separado) -->
-        <div class="pill toggle" id="wifi">
+        <!-- Rede e Wi-Fi unificados: icone dinamico (Ethernet/Wi-Fi/Sem internet) + velocidade opcional -->
+        <div class="pill toggle net-wifi" id="wifi" title="Rede e Wi-Fi">
           <div class="capsule" id="cap-wifi">
-            <button class="cap-main" id="btn-wifi" title="Wi-Fi"><i class="fi" aria-hidden="true">&#xE701;</i></button>
+            <button class="cap-main" id="btn-wifi" title="Rede e Wi-Fi"><i class="fi" aria-hidden="true">&#xE701;</i></button>
             <span class="cap-sep"></span>
-            <button class="cap-more" id="btn-wifi-menu" title="Redes Wi-Fi"><i class="fi" aria-hidden="true">&#xE76C;</i></button>
+            <button class="cap-more" id="btn-wifi-menu" title="Redes e tráfego"><i class="fi" aria-hidden="true">&#xE76C;</i></button>
+          </div>
+          <div class="net-vals" id="net-vals" hidden>
+            <span class="net-row dl"><i class="fi" aria-hidden="true">&#xE74B;</i><span id="net-dl">0 B/s</span></span>
+            <span class="net-row ul"><i class="fi" aria-hidden="true">&#xE74A;</i><span id="net-ul">0 B/s</span></span>
           </div>
         </div>
         <div class="pill toggle" id="bluetooth">
@@ -140,6 +173,12 @@
         <!-- Notificacoes (separado dos atalhos) -->
         <div class="pill notif" id="notif">
           <button class="round" id="btn-notif" title="Notificações"><i class="fi" aria-hidden="true">&#xEA8F;</i></button>
+          <span class="notif-count" id="notif-count" hidden></span>
+        </div>
+
+        <!-- Energia rapida (desligar, reiniciar, suspender, bloquear) -->
+        <div class="pill util-pill" id="power" title="Energia">
+          <button class="round" id="btn-power" title="Energia"><i class="fi" aria-hidden="true">&#xE7E8;</i></button>
         </div>
 
         <!-- Data / hora / clima -->
@@ -170,6 +209,7 @@
       <!-- Canto invisivel (como no Windows): faixa fina na ponta direita da barra. -->
       <div class="desk-edge" id="desk-edge" title="Mostrar área de trabalho"></div>
     </div>
+    <div id="dock-toast" class="dock-toast" hidden><span class="toast-swatch" id="toast-swatch" hidden></span><span id="toast-text"></span></div>
     <script src="i18n.js"></script>
     <script src="logo.js"></script>
     <script src="main.js"></script>

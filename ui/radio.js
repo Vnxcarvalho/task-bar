@@ -2,7 +2,7 @@
 // ">" da barra e manda "radio-open" com o tipo; aqui monta a lista e conversa com o
 // Windows pelos comandos wifi_list, wifi_connect, wifi_disconnect e bt_list.
 const { invoke } = window.__TAURI__.core;
-const { listen } = window.__TAURI__.event;
+const { listen, emit } = window.__TAURI__.event;
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -26,15 +26,56 @@ function conceal() {
   $("panel").classList.add("off");
   $("panel").classList.remove("enter");
 }
-async function reveal() {
-  const h = Math.ceil($("panel").getBoundingClientRect().height);
-  if (h) {
-    lastH = h;
-    await invoke("radio_panel_height", { height: h }).catch(() => {});
+
+// Fila serializada de altura: impede que duas chamadas simultaneas de `radio_panel_height`
+// cheguem fora de ordem no backend e deixem o card cortado na altura antiga!
+let lastH = 0;
+let heightBusy = false;
+let heightPending = false;
+let heightWaiters = [];
+
+function measureHeight() {
+  const p = $("panel");
+  return Math.ceil(Math.max(p.getBoundingClientRect().height, p.offsetHeight));
+}
+
+function syncHeight(force = false) {
+  if (force) lastH = 0;
+  heightPending = true;
+  return new Promise((resolve) => {
+    heightWaiters.push(resolve);
+    flushHeight();
+  });
+}
+
+async function flushHeight() {
+  if (heightBusy) return;
+  heightBusy = true;
+  try {
+    while (heightPending) {
+      heightPending = false;
+      const h = measureHeight();
+      if (h && h !== lastH) {
+        lastH = h;
+        await invoke("radio_panel_height", { height: h }).catch(() => {});
+      }
+    }
+  } finally {
+    heightBusy = false;
+    const ws = heightWaiters;
+    heightWaiters = [];
+    for (const r of ws) r();
+    if (heightPending) flushHeight();
   }
+}
+
+async function reveal() {
+  await syncHeight(true);
   requestAnimationFrame(() => {
     $("panel").classList.remove("off");
     $("panel").classList.add("enter");
+    // Confirma a altura no frame seguinte (caso fontes/imagens tenham acabado de pintar).
+    requestAnimationFrame(() => syncHeight(false));
   });
 }
 let hiding = false;
@@ -47,8 +88,8 @@ function hide() {
     setTimeout(async () => {
       const closed = await invoke("hide_radio_panel").catch(() => true);
       hiding = false;
-      // O backend ignora o "perdeu o foco" logo depois de abrir (troca de card).
       if (closed === false) reveal();
+      else lastH = 0;
     }, 0),
   );
 }
@@ -74,6 +115,11 @@ function applyAccent() {
   } catch {}
   applyTheme();
   if (kind === "media" && mountedCard === mediaCard) mediaCard.applyOpts();
+  if (kind === "clock" && mountedCard === clockCard) {
+    clockCard.renderCal();
+    clockCard.loadWeather();
+  }
+  if (kind === "quick" && mountedCard === quickCard) render();
 }
 
 /** Cores dos cards (Aparencia > Cores), por cima do tema. No vidro fosco o fundo fica
@@ -103,7 +149,7 @@ function applyCardColors(glass) {
   set("--row-hover", r ? `color-mix(in srgb, ${r} 82%, #fff)` : null);
   set("--ctrl", r ? `color-mix(in srgb, ${r} 80%, #fff)` : null);
   set("--ctrl-hover", r ? `color-mix(in srgb, ${r} 70%, #fff)` : null);
-  for (const [k, v] of [["--bat", a.batColor], ["--cpu", a.cpuColor], ["--ram", a.ramColor], ["--warn", a.warnColor], ["--bad", a.badColor]]) set(k, v || null);
+  for (const [k, v] of [["--bat", a.batColor], ["--cpu", a.cpuColor], ["--ram", a.ramColor], ["--disk", a.diskColor], ["--warn", a.warnColor], ["--bad", a.badColor]]) set(k, v || null);
   set("--font", CARD_FONTS[a.font] || null);
   document.documentElement.classList.toggle("no-anim", a.animations === false);
 }
@@ -113,6 +159,7 @@ let cardTheme = "system";
 // Comeca desligado: chamar o efeito da janela para "desligar" sem ele nunca ter sido
 // ligado fazia o Windows desenhar uma borda/cantos em volta do painel.
 let glassOn = false;
+let glassBlurLive = false;
 const lightQuery = window.matchMedia("(prefers-color-scheme: light)");
 function applyTheme() {
   const t = cardTheme === "system" ? (lightQuery.matches ? "light" : "dark") : cardTheme;
@@ -124,11 +171,21 @@ function applyTheme() {
   applyCardColors(glass);
   if (glass !== glassOn) {
     glassOn = glass;
-    invoke("set_bar_effect", { frosted: glass }).catch(() => {});
+    invoke("set_bar_effect", { frosted: glass })
+      .then((live) => {
+        glassBlurLive = glass && !!live;
+        cls.toggle("theme-glass-soft", glass && !glassBlurLive);
+      })
+      .catch(() => {});
   }
+  cls.toggle("theme-glass-soft", glass && !glassBlurLive);
 }
 lightQuery.addEventListener("change", applyTheme);
 listen("appearance-changed", applyAccent);
+listen("windows-transparency", (e) => {
+  glassBlurLive = glassOn && !!e.payload;
+  document.documentElement.classList.toggle("theme-glass-soft", glassOn && !glassBlurLive);
+});
 // A gravacao do localStorage pela janela de Configuracoes chega aqui um pouco depois do
 // aviso acima: o evento "storage" garante que o tema novo seja lido.
 window.addEventListener("storage", (e) => {
@@ -149,13 +206,8 @@ function isLight(hex) {
 }
 
 // A janela acompanha a altura do conteudo (o backend reposiciona em cima do botao).
-let lastH = 0;
 new ResizeObserver(() => {
-  const h = Math.ceil($("panel").getBoundingClientRect().height);
-  if (h && h !== lastH) {
-    lastH = h;
-    invoke("radio_panel_height", { height: h });
-  }
+  if (!$("panel").classList.contains("off")) syncHeight(false);
 }).observe($("panel"));
 
 // ---------------------------------------------------------------------------
@@ -220,9 +272,24 @@ function header() {
     $("btn-refresh").hidden = true;
     return;
   }
-  const on = kind === "wifi" ? radios.wifi : radios.bluetooth;
-  $("head-ico").textContent = kind === "wifi" ? "" : "";
-  $("head-title").textContent = kind === "wifi" ? "Wi-Fi" : "Bluetooth";
+  if (kind === "wifi") {
+    const n = typeof cs !== "undefined" ? cs?.net : null;
+    const offline = n?.status === "offline" || n?.status === "local";
+    const isEth = !offline && n?.kind === "ethernet";
+    $("head-ico").textContent = offline ? "\uF384" : isEth ? "\uE839" : "\uE701";
+    $("head-title").textContent = tr("Rede e Wi-Fi");
+    const hasWifi = radios.wifi != null;
+    const sw = $("radio-switch");
+    sw.hidden = !hasWifi;
+    sw.checked = radios.wifi === true;
+    sw.disabled = !hasWifi;
+    $("btn-refresh").hidden = radios.wifi !== true;
+    $("btn-refresh").classList.toggle("spin", scanning);
+    return;
+  }
+  const on = radios.bluetooth;
+  $("head-ico").textContent = "";
+  $("head-title").textContent = "Bluetooth";
   const sw = $("radio-switch");
   sw.checked = on === true;
   sw.disabled = on == null;
@@ -341,38 +408,107 @@ function wifiItem(n) {
   return item;
 }
 
+function paintNetLive(box) {
+  if (!box) return;
+  const n = typeof cs !== "undefined" ? cs?.net : null;
+  const ww = wOpt("wifi");
+  const bits = ww.unit === "bits";
+  const dlCol = ww.dlColor || "#3ccf6e";
+  const ulCol = ww.ulColor || "#4fc3f7";
+  const offline = n?.status === "offline";
+  const local = n?.status === "local";
+  const isEth = !offline && n?.kind === "ethernet";
+  const statusCls = offline ? "offline" : local ? "local" : "online";
+  const statusIcon = offline || local ? "\uF384" : isEth ? "\uE839" : "\uE701";
+  const titleTxt = offline
+    ? tr("Sem acesso à internet")
+    : local
+      ? tr("Sem internet (rede local)")
+      : n?.ssid || n?.interface || tr("Conexão ativa");
+  const subTxt = offline
+    ? tr("Verifique o cabo ou o Wi-Fi")
+    : local
+      ? tr("Conectado à rede local, sem acesso externo")
+      : isEth
+        ? `${tr("Cabo Ethernet")} · ${tr("Conectado")}`
+        : `${tr("Wi-Fi")} · ${tr("Conectado")}`;
+
+  // Atualiza tambem o icone do cabecalho se mudou de online <-> offline.
+  if (kind === "wifi") {
+    $("head-ico").textContent = statusIcon;
+  }
+
+  let html =
+    `<div class="c-net-status ${statusCls}">` +
+    `<span class="c-net-sico"><i class="fi" aria-hidden="true">${statusIcon}</i></span>` +
+    `<div class="c-net-smeta"><b>${esc(titleTxt)}</b><small>${esc(subTxt)}</small></div>` +
+    `<span class="c-net-sdot"></span></div>`;
+
+  if (n) {
+    html +=
+      `<div class="c-net-rates">` +
+      `<div class="c-net-box"><span class="c-net-dot" style="background:${dlCol}"></span><div><small>${esc(tr("Download"))}</small><b>${esc(fmtRate(n.rx_bps, bits))}</b></div></div>` +
+      `<div class="c-net-box"><span class="c-net-dot" style="background:${ulCol}"></span><div><small>${esc(tr("Upload"))}</small><b>${esc(fmtRate(n.tx_bps, bits))}</b></div></div>` +
+      `</div>` +
+      `<div class="c-chart">${dualSpark(netDlHist, netUlHist, dlCol, ulCol)}</div>` +
+      `<div class="c-net-totals"><span>${esc(tr("Sessão:"))} ↓ <b>${esc(fmtNetBytes(n.rx_total))}</b></span><span>↑ <b>${esc(fmtNetBytes(n.tx_total))}</b></span></div>`;
+  }
+  box.innerHTML = html;
+}
+
+function updateNetLive() {
+  if (kind !== "wifi" || $("panel").classList.contains("off")) return;
+  paintNetLive($("net-live-box"));
+}
+
 function renderWifi(body, foot) {
-  if (radios.wifi === false) {
-    body.appendChild(notice("", "O Wi-Fi está <strong>desligado</strong>. Use o botão acima para ligar."));
-  } else if (!wifi) {
-    body.appendChild(notice("", "Procurando redes..."));
-  } else if (!wifi.allowed || !wifi.available) {
-    // Windows 11: sem a Localizacao ligada nenhum app ve os nomes das redes.
-    body.appendChild(
-      notice(
-        "",
-        "O Windows só mostra as redes Wi-Fi para apps com a <strong>Localização</strong> ligada.",
-        [
-          ["Ativar localização", "location_settings", true],
-          ["Lista do Windows", "wifi_menu"],
-        ],
-      ),
-    );
-  } else if (!wifi.networks.length) {
-    body.appendChild(notice("", scanning ? "Procurando redes..." : "Nenhuma rede encontrada."));
-  } else {
-    const connected = wifi.networks.filter((n) => n.connected);
-    const others = wifi.networks.filter((n) => !n.connected);
-    for (const n of connected) body.appendChild(wifiItem(n));
-    if (others.length) {
-      const s = document.createElement("div");
-      s.className = "section";
-      s.textContent = tr("Redes disponíveis");
-      body.appendChild(s);
-      for (const n of others) body.appendChild(wifiItem(n));
+  // 1) Status da internet + velocidade ao vivo + grafico duplo (atualiza sem remontar o Wi-Fi).
+  const live = document.createElement("div");
+  live.id = "net-live-box";
+  live.className = "c-net-live";
+  paintNetLive(live);
+  body.appendChild(live);
+
+  // 2) Redes Wi-Fi (so aparece se o PC tiver placa Wi-Fi).
+  const hasWifi = radios.wifi != null;
+  if (hasWifi) {
+    const sec = document.createElement("div");
+    sec.className = "section";
+    sec.textContent = tr("Wi-Fi");
+    body.appendChild(sec);
+    if (radios.wifi === false) {
+      body.appendChild(notice("", "O Wi-Fi está <strong>desligado</strong>. Use o botão acima para ligar."));
+    } else if (!wifi) {
+      body.appendChild(notice("", "Procurando redes..."));
+    } else if (!wifi.allowed || !wifi.available) {
+      body.appendChild(
+        notice(
+          "",
+          "O Windows só mostra as redes Wi-Fi para apps com a <strong>Localização</strong> ligada.",
+          [
+            ["Ativar localização", "location_settings", true],
+            ["Lista do Windows", "wifi_menu"],
+          ],
+        ),
+      );
+    } else if (!wifi.networks.length) {
+      body.appendChild(notice("", scanning ? "Procurando redes..." : "Nenhuma rede encontrada."));
+    } else {
+      const connected = wifi.networks.filter((n) => n.connected);
+      const others = wifi.networks.filter((n) => !n.connected);
+      for (const n of connected) body.appendChild(wifiItem(n));
+      if (others.length) {
+        const s = document.createElement("div");
+        s.className = "section";
+        s.textContent = tr("Redes disponíveis");
+        body.appendChild(s);
+        for (const n of others) body.appendChild(wifiItem(n));
+      }
     }
   }
-  foot.appendChild(link("", "Mais configurações de Wi-Fi", "wifi_settings"));
+  foot.appendChild(link("", "Configurações de rede", "network"));
+  if (hasWifi) foot.appendChild(link("", "Mais configurações de Wi-Fi", "wifi_settings"));
+  foot.appendChild(link("", "Gerenciador de Tarefas", "taskmgr"));
 }
 
 // ---------------------------------------------------------------------------
@@ -435,8 +571,21 @@ function render() {
   for (const b of $("panel").querySelectorAll(".head .c-head-btn, .head .c-dnd")) b.remove();
   mountedCard = null;
   if (CARDS[kind]) {
-    CARDS[kind].mount(body, foot);
     mountedCard = CARDS[kind];
+    const ready = CARDS[kind].mount(body, foot);
+    // Atalhos (Configuracoes, Data e hora...) viram icones no canto superior direito.
+    const anchor = $("btn-refresh");
+    for (const l of [...foot.querySelectorAll(".link")]) {
+      const b = document.createElement("button");
+      b.className = "icon-btn c-head-ico";
+      b.title = l.textContent.trim();
+      b.innerHTML = l.querySelector(".fi")?.outerHTML || "";
+      b.disabled = l.disabled;
+      b.addEventListener("click", () => l.click());
+      anchor.parentNode.insertBefore(b, anchor);
+      l.remove();
+    }
+    return ready;
   } else if (kind === "wifi") renderWifi(body, foot);
   else renderBluetooth(body, foot);
   // Atalhos (Configuracoes, Data e hora...) viram icones no canto superior direito, no
@@ -459,7 +608,7 @@ async function load(scan) {
   const seq = ++loadSeq;
   if (CARDS[kind]) return;
   if (kind === "wifi") {
-    if (radios.wifi === false) return render();
+    if (radios.wifi !== true) return render();
     scanning = scan;
     render();
     const w = await invoke("wifi_list", { scan }).catch(() => null);
@@ -467,7 +616,7 @@ async function load(scan) {
     scanning = false;
     if (w) wifi = w;
   } else {
-    if (radios.bluetooth === false) return render();
+    if (radios.bluetooth !== true) return render();
     scanning = true;
     render();
     const d = await invoke("bt_list").catch(() => null);
@@ -489,12 +638,17 @@ listen("radio-open", async (e) => {
   if (x) cx = x;
   // Um erro ao montar o card nao pode deixar o painel invisivel (era preciso clicar de novo).
   try {
-    render();
+    const ready = render();
+    // Espera o carregamento rapido do card (ex.: historico do Win+V, <1 ms) antes de medir a altura.
+    if (ready && typeof ready.then === "function") {
+      await Promise.race([ready.catch(() => {}), new Promise((r) => setTimeout(r, 180))]);
+    }
   } catch (err) {
     console.error(err);
   }
   await reveal();
   if (CARDS[kind]) return;
+  if (kind === "wifi" && radios.wifi !== true) return;
   // Primeiro o que o Windows ja sabe (instantaneo), depois uma busca nova.
   await load(false);
   if (kind === "wifi") load(true);

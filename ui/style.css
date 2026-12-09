@@ -41,7 +41,7 @@ body {
   user-select: none;
   -webkit-user-select: none;
   cursor: default;
-  font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  font-family: var(--font, "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif);
   font-size: 11px;
   color: var(--text);
 }
@@ -142,13 +142,54 @@ svg .fill {
   transform: translateY(calc(-100% - 60px));
 }
 
-/* "Largura total" desligada: so do tamanho do conteudo, centralizada e arredondada */
+/* "Largura total" desligada: so do tamanho do conteudo (a propria janela encolhe junto!) */
 .compact #bar {
   align-self: center;
   width: max-content;
-  max-width: 100%;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  max-width: none;
+  border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: calc(var(--radius) + var(--pad));
+}
+
+body.compact.align-left #bar {
+  align-self: flex-start;
+}
+
+body.compact.align-right #bar {
+  align-self: flex-end;
+}
+
+/* Acabamento luminoso de vidro fosco (reflexo sutil na borda superior) */
+body.bar-frosted #bar {
+  border-top: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+body.bar-frosted.pos-top #bar {
+  border-top: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.14);
+}
+
+body.bar-frosted.compact #bar {
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -1px 0 rgba(0, 0, 0, 0.2);
+}
+
+/* Com blur real do DWM no modo compacto: casa certinho com o raio de 8px do DWMWCP_ROUND */
+body.bar-frosted.dwm-blur.compact #bar {
+  border-radius: 8px;
+}
+
+/* Quando "Efeitos de transparencia" do Windows esta desligado: vidro translucido limpo
+   com brilho suave no topo (deixa o papel de parede aparecer atraves sem virar bloco opaco!) */
+body.bar-frosted.css-glass #bar {
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.15) 0%,
+    rgba(255, 255, 255, 0.04) 45%,
+    rgba(0, 0, 0, 0.08) 100%
+  );
 }
 
 .setting-hidden {
@@ -1423,4 +1464,450 @@ body.bat-icon .bat-shape {
 /* "Nao perturbe" ligado: lua no lugar do sino, sem a bolinha. */
 #btn-notif.dnd::after {
   display: none;
+}
+
+/* ---------------------------------------------------------------------------
+   Alinhamento da barra, efeitos de hover e personalizacao total por widget
+   --------------------------------------------------------------------------- */
+
+body.align-left #bar {
+  justify-content: flex-start;
+}
+
+body.align-right #bar {
+  justify-content: flex-end;
+}
+
+body.hover-none .tile:hover .icon,
+body.hover-none .tile:hover .fallback {
+  transform: none;
+}
+
+@keyframes tile-bounce {
+  0%, 100% { transform: translateY(0) scale(1); }
+  45% { transform: translateY(-4px) scale(1.1); }
+}
+
+body.hover-bounce .tile:hover .icon,
+body.hover-bounce .tile:hover .fallback {
+  animation: tile-bounce 0.32s cubic-bezier(0.25, 1.4, 0.5, 1);
+}
+
+/* Variaveis individuais de cada widget (sobrescrevem tema/padrao quando definidas) */
+#bar .pill[data-custom-bg] {
+  background: var(--w-bg) !important;
+}
+#bar .pill[data-custom-border] {
+  border-color: var(--w-border) !important;
+}
+#bar .pill[data-custom-radius] {
+  border-radius: var(--w-radius) !important;
+}
+#bar .pill[data-custom-color] {
+  color: var(--w-color);
+}
+#bar .pill[data-custom-color] .fi,
+#bar .pill[data-custom-color] .gauge-ico,
+#bar .pill[data-custom-color] .clock-wday {
+  color: var(--w-color);
+}
+
+/* Cor global dos icones (Aparencia > Cores > Icones) */
+.round,
+.cap-main,
+.cap-more,
+.desktop-btn {
+  color: var(--icon, inherit);
+}
+
+/* ----- Rede e Wi-Fi unificados (icone dinamico + velocidade opcional) ----- */
+.net-wifi {
+  gap: 5px;
+}
+.net-wifi.has-speed {
+  padding-right: 9px;
+}
+.net-wifi.is-ethernet .cap-sep,
+.net-wifi.is-ethernet .cap-more {
+  display: none;
+}
+.net-wifi.is-ethernet .capsule {
+  border-radius: 999px;
+}
+.net-wifi.is-ethernet .cap-main {
+  width: 30px;
+  padding: 0;
+  border-radius: 999px;
+}
+.net-wifi.net-offline .cap-main {
+  color: var(--bad, #ff5f6d) !important;
+}
+.net-wifi.net-local .cap-main {
+  color: var(--warn, #ffb86b) !important;
+}
+.net-vals {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  min-width: 56px;
+  cursor: pointer;
+}
+.net-vals[hidden] {
+  display: none;
+}
+.net-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.net-row .fi {
+  font-size: 8.5px;
+}
+.net-row.dl .fi {
+  color: var(--net-dl, #3ccf6e);
+}
+.net-row.ul .fi {
+  color: var(--net-ul, #4fc3f7);
+}
+.net-wifi.speed-compact .net-row.ul {
+  display: none;
+}
+.net-wifi.speed-compact .net-vals {
+  min-width: 46px;
+}
+.net-wifi.speed-compact .net-row.dl {
+  font-size: 11px;
+  line-height: 1;
+}
+
+/* ----- Disco (anel/barra/texto) ----- */
+.disk .ring-fg {
+  stroke: var(--disk, #bf5af2);
+}
+
+/* ----- Estilos alternativos para medidores (CPU, RAM, Disco): Barra / Texto ----- */
+.gauge-bar {
+  display: none;
+}
+.gauge.w-style-bar,
+.gauge.w-style-text {
+  width: auto;
+  padding: 0 9px;
+  gap: 6px;
+}
+.gauge.w-style-bar .ring,
+.gauge.w-style-text .ring {
+  display: none;
+}
+.gauge.w-style-bar .gauge-ico,
+.gauge.w-style-text .gauge-ico {
+  position: static;
+  transform: none;
+  font-size: 13px;
+}
+.gauge.w-style-bar .gauge-val,
+.gauge.w-style-text .gauge-val {
+  position: static;
+  top: 0;
+  font-size: 11px;
+}
+.gauge.w-style-bar .gauge-bar {
+  display: block;
+  width: 34px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--track);
+  overflow: hidden;
+}
+.gauge.w-style-bar .gauge-bar > span {
+  display: block;
+  height: 100%;
+  width: var(--gp, 0%);
+  border-radius: inherit;
+  background: var(--w-color, var(--cpu));
+  transition: width 0.4s ease;
+}
+.gauge.ram.w-style-bar .gauge-bar > span {
+  background: var(--w-color, var(--ram));
+}
+.gauge.disk.w-style-bar .gauge-bar > span {
+  background: var(--w-color, var(--disk, #bf5af2));
+}
+.gauge.w-style-bar .gauge-bar > span.warn {
+  background: var(--warn);
+}
+.gauge.w-style-bar .gauge-bar > span.bad {
+  background: var(--bad);
+}
+
+/* Bateria: simbolo + % */
+.bat-pct {
+  display: none;
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  margin-left: 5px;
+}
+body.bat-icon-pct .gauge.bat {
+  width: auto;
+  padding: 0 9px;
+}
+body.bat-icon-pct .gauge.bat .ring,
+body.bat-icon-pct .gauge.bat .gauge-ico,
+body.bat-icon-pct .gauge.bat .gauge-val {
+  display: none;
+}
+body.bat-icon-pct .bat-shape {
+  display: block;
+  position: relative;
+  width: 20px;
+  height: 11px;
+  margin-right: 2px;
+  padding: 1.5px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--dim);
+  border-radius: 3px;
+}
+body.bat-icon-pct .bat-pct {
+  display: inline;
+}
+
+/* ----- Utilidades (Timer, Notas, Ferramentas, Energia) ----- */
+.util-pill {
+  position: relative;
+  padding: 0 7px;
+  gap: 5px;
+}
+.util-txt {
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  padding-right: 4px;
+  color: var(--w-color, var(--accent));
+}
+.util-txt[hidden] {
+  display: none;
+}
+#timer.running #btn-timer {
+  color: var(--w-color, var(--accent));
+  background: color-mix(in srgb, var(--w-color, var(--accent)) 16%, var(--btn-bg));
+}
+.util-badge,
+.notif-count {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--w-color, var(--accent));
+  color: #fff;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 14px;
+  text-align: center;
+  pointer-events: none;
+}
+.util-badge[hidden],
+.notif-count[hidden] {
+  display: none;
+}
+.notif {
+  position: relative;
+}
+.notif.badge-count #btn-notif.has-notif::after {
+  display: none;
+}
+.no-icon-bg #bar .pill.util-pill {
+  padding: 0 2px;
+}
+#bar .pill.no-border.util-pill {
+  padding: 0;
+}
+
+/* ----- Audio: opcoes individuais (volume %, esconder mic/som) ----- */
+.audio #btn-out.has-pct {
+  width: auto;
+  padding: 0 9px;
+  gap: 5px;
+  display: inline-flex;
+  align-items: center;
+}
+.vol-pct {
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.vol-pct[hidden] {
+  display: none;
+}
+.audio button[hidden] {
+  display: none;
+}
+
+/* ----- Wi-Fi / Bluetooth estilo simples + SSID ----- */
+.toggle.w-simple .cap-sep,
+.toggle.w-simple .cap-more {
+  display: none;
+}
+.toggle.w-simple .cap-main {
+  width: 32px;
+  padding: 0;
+}
+.wifi-ssid {
+  margin-left: 6px;
+  max-width: 82px;
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--dim);
+}
+.wifi-ssid[hidden] {
+  display: none;
+}
+
+/* ----- App em foco: personalizacoes ----- */
+.focus.w-compact { width: 126px; }
+.focus.w-wide { width: 204px; }
+.focus.hide-sub .focus-sub { display: none; }
+.focus.hide-title .focus-title { display: none; }
+.focus.hide-bar .track { display: none; }
+.focus[data-bar-color] .track .fill { background: var(--focus-bar); }
+
+/* ----- Midia: personalizacoes ----- */
+.media.w-compact { width: 138px; }
+.media.w-wide { width: 224px; }
+.media.hide-art .media-art { display: none; }
+.media.hide-ctrl .media-ctrl { display: none; }
+
+/* ----- Brilho: compacto (icone + %) ou slider ----- */
+.bright.w-compact {
+  width: auto;
+  padding: 0 9px;
+  flex-direction: row;
+  align-items: center;
+  cursor: pointer;
+}
+.bright.w-compact .bright-label,
+.bright.w-compact .slider {
+  display: none;
+}
+.bright.w-compact .bright-head {
+  gap: 5px;
+}
+.bright.w-compact .bright-value {
+  color: var(--text);
+  font-size: 11px;
+}
+.bright[data-bar-color] .track .fill {
+  background: var(--bright-bar);
+}
+.bright-head {
+  cursor: pointer;
+}
+
+/* ----- Top memoria: larguras ----- */
+.procs.w-compact { width: 122px; }
+.procs.w-wide { width: 184px; }
+.procs.hide-icons .proc img,
+.procs.hide-icons .proc .pi { display: none; }
+
+/* ----- Relogio: modo empilhado / largura flexivel ----- */
+.clock.w-auto,
+body.no-clock-date .clock {
+  width: auto;
+  min-width: 64px;
+  justify-content: center;
+  gap: 8px;
+}
+.clock.w-stack {
+  width: auto;
+  padding: 0 11px;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 1px;
+}
+.clock.w-stack .clock-sep { display: none; }
+.clock.w-stack .clock-date { flex-direction: row; gap: 4px; align-items: baseline; }
+.clock.w-stack .clock-day { font-size: 9.5px; color: var(--muted); }
+.clock.w-stack .clock-time-col { flex-direction: row; gap: 5px; align-items: center; }
+
+/* ----- Dispositivos compacto ----- */
+.devices.w-compact .dev {
+  width: auto;
+  padding: 0 6px;
+  gap: 4px;
+}
+.devices.w-compact .dev .ring { display: none; }
+.devices.w-compact .dev .gauge-ico { position: static; transform: none; font-size: 13px; }
+.devices.w-compact .dev .gauge-val { position: static; top: 0; font-size: 10.5px; }
+
+/* ----- Indicador de Caps Lock / Num Lock ----- */
+.locks {
+  padding: 0 7px;
+  gap: 4px;
+}
+.lock-k {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--muted);
+  transition: background 0.15s, color 0.15s;
+}
+.lock-k.on {
+  background: var(--accent);
+  color: #fff;
+}
+.locks.w-compact .lock-k:not(.on) {
+  display: none;
+}
+
+/* ----- Aviso flutuante discreto na barra (atalhos, conta-gotas, fixar) ----- */
+.dock-toast {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 999;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(16, 16, 19, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f4f4f6;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  white-space: nowrap;
+  animation: toast-in 0.18s ease-out;
+}
+.dock-toast[hidden] {
+  display: none;
+}
+.toast-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  flex: none;
+}
+@keyframes toast-in {
+  from { opacity: 0; transform: translate(-50%, -35%) scale(0.95); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 }

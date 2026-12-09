@@ -34,11 +34,13 @@ use windows::Win32::UI::Shell::{
     SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    DestroyIcon, EnumWindows, GetCursorPos, GetWindowRect, GetClassNameW, GetForegroundWindow, GetIconInfo, GetWindow,
-    GetWindowLongW, HICON, ICONINFO, PrivateExtractIconsW,
-    GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
-    PostMessageW, SetForegroundWindow, ShowWindow, GWL_EXSTYLE, GW_OWNER, SW_MINIMIZE, SW_RESTORE,
-    WM_CLOSE, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
+    DestroyIcon, EnumChildWindows, EnumWindows, GetClassNameW, GetCursorPos, GetForegroundWindow,
+    GetIconInfo, GetShellWindow, GetWindow, GetWindowLongW, GetWindowRect, GetWindowTextLengthW,
+    GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, PostMessageW,
+    SetForegroundWindow, SetWindowPos, ShowWindow, GWL_EXSTYLE, GW_OWNER, HICON, HWND_NOTOPMOST,
+    HWND_TOPMOST, ICONINFO, PrivateExtractIconsW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, WM_CLOSE, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
+    WS_EX_TOPMOST,
 };
 
 // ---------------------------------------------------------------------------
@@ -67,6 +69,10 @@ unsafe extern "system" fn collect(hwnd: HWND, lparam: LPARAM) -> BOOL {
     BOOL(1)
 }
 
+/// Cache de AppUserModelID por (hwnd, pid): evita ~30 chamadas COM por ciclo de 300 ms.
+static WINDOW_AUMIDS: std::sync::Mutex<Option<std::collections::HashMap<(isize, u32), Option<String>>>> =
+    std::sync::Mutex::new(None);
+
 /// Janelas abertas, da mais ao topo (Z-order) para a mais ao fundo.
 pub fn list_windows() -> Vec<OpenWindow> {
     let mut handles: Vec<isize> = Vec::new();
@@ -74,10 +80,18 @@ pub fn list_windows() -> Vec<OpenWindow> {
         let _ = EnumWindows(Some(collect), LPARAM(&mut handles as *mut Vec<isize> as isize));
     }
     let own_pid = std::process::id();
-    handles
+    let out: Vec<OpenWindow> = handles
         .into_iter()
         .filter_map(|h| inspect(hwnd_from(h), own_pid))
-        .collect()
+        .collect();
+    // Remove do cache janelas que ja fecharam.
+    let alive: std::collections::HashSet<isize> = out.iter().map(|w| w.hwnd).collect();
+    if let Some(cache) = WINDOW_AUMIDS.lock().unwrap().as_mut() {
+        if cache.len() > alive.len() + 32 {
+            cache.retain(|(h, _), _| alive.contains(h));
+        }
+    }
+    out
 }
 
 fn inspect(hwnd: HWND, own_pid: u32) -> Option<OpenWindow> {
@@ -142,7 +156,7 @@ fn inspect(hwnd: HWND, own_pid: u32) -> Option<OpenWindow> {
         let exe = process_exe(pid);
         // Sem id na janela: o do processo, se for um app da Store (WhatsApp, Teams...). O
         // exe deles costuma nao ter icone proprio e o Windows devolvia o icone generico.
-        let aumid = window_aumid(hwnd).or_else(|| process_aumid(pid));
+        let aumid = cached_window_aumid(hwnd, pid).or_else(|| process_aumid(pid));
         Some(OpenWindow {
             hwnd: hwnd.0 as isize,
             title,
@@ -150,6 +164,25 @@ fn inspect(hwnd: HWND, own_pid: u32) -> Option<OpenWindow> {
             aumid,
         })
     }
+}
+
+fn cached_window_aumid(hwnd: HWND, pid: u32) -> Option<String> {
+    let key = (hwnd.0 as isize, pid);
+    {
+        let mut cache = WINDOW_AUMIDS.lock().unwrap();
+        let cache = cache.get_or_insert_with(std::collections::HashMap::new);
+        if let Some(v) = cache.get(&key) {
+            return v.clone();
+        }
+    }
+    let v = window_aumid(hwnd);
+    let mut cache = WINDOW_AUMIDS.lock().unwrap();
+    let cache = cache.get_or_insert_with(std::collections::HashMap::new);
+    if cache.len() > 512 {
+        cache.clear();
+    }
+    cache.insert(key, v.clone());
+    v
 }
 
 /// AppUserModelID gravado na janela (o mesmo que a barra do Windows usa para agrupar).
@@ -214,6 +247,139 @@ pub fn set_round_corners(hwnd: isize, round: bool) {
             size_of::<u32>() as u32,
         );
     }
+}
+
+/// Barra de titulo escura no Windows 10/11 (para a janela de configuracoes).
+pub fn set_dark_titlebar(hwnd: isize) {
+    use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_USE_IMMERSIVE_DARK_MODE};
+    let dark: i32 = 1;
+    unsafe {
+        let _ = DwmSetWindowAttribute(
+            hwnd_from(hwnd),
+            DWMWA_USE_IMMERSIVE_DARK_MODE,
+            &dark as *const _ as *const c_void,
+            size_of::<i32>() as u32,
+        );
+    }
+}
+
+/// Verifica se "Efeitos de transparência" do Windows está ligado no registro.
+/// Quando esta desligado (`0`), o DWM transforma qualquer efeito Acrylic em bloco solido opaco.
+pub fn windows_transparency_enabled() -> bool {
+    #[link(name = "advapi32")]
+    extern "system" {
+        fn RegGetValueW(
+            hkey: isize,
+            subkey: *const u16,
+            value: *const u16,
+            flags: u32,
+            out_type: *mut u32,
+            data: *mut c_void,
+            data_len: *mut u32,
+        ) -> i32;
+    }
+    const HKEY_CURRENT_USER: isize = 0x8000_0001u32 as i32 as isize;
+    const RRF_RT_REG_DWORD: u32 = 0x0000_0010;
+    let subkey = wide(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+    let value = wide("EnableTransparency");
+    let mut data: u32 = 1;
+    let mut len: u32 = size_of::<u32>() as u32;
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            subkey.as_ptr(),
+            value.as_ptr(),
+            RRF_RT_REG_DWORD,
+            std::ptr::null_mut(),
+            &mut data as *mut u32 as *mut c_void,
+            &mut len,
+        )
+    };
+    if status == 0 {
+        data != 0
+    } else {
+        true
+    }
+}
+
+/// Vidro fosco real (Acrylic) que continua borrando mesmo com a janela sem foco
+/// (`focusable: false`, como a barra do dock). So liga o Acrylic do DWM quando os
+/// "Efeitos de transparencia" do Windows estao ativos; se estiverem desligados, mantem
+/// a janela transparente para o CSS desenhar vidro translucido limpo (sem bloco opaco).
+/// Devolve `true` se o blur real do Windows ficou ativo.
+pub fn set_frosted(hwnd: isize, on: bool) -> bool {
+    use windows::core::s;
+    use windows::Win32::Graphics::Dwm::{
+        DwmSetWindowAttribute, DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE,
+    };
+    use windows::Win32::System::LibraryLoader::{GetModuleHandleA, GetProcAddress};
+
+    #[repr(C)]
+    struct AccentPolicy {
+        accent_state: u32,
+        accent_flags: u32,
+        gradient_color: u32,
+        animation_id: u32,
+    }
+    #[repr(C)]
+    struct WindowCompositionAttribData {
+        attrib: u32,
+        pv_data: *mut c_void,
+        cb_data: usize,
+    }
+    type SwcaFn = unsafe extern "system" fn(HWND, *mut WindowCompositionAttribData) -> BOOL;
+
+    let want_blur = on && windows_transparency_enabled();
+    let h = hwnd_from(hwnd);
+    unsafe {
+        // Deixa DWMWA_SYSTEMBACKDROP_TYPE em DWMSBT_AUTO (0) para o Windows 11 nao sobrepor
+        // com cinza solido em janelas sem foco e permitir o Acrylic real do SWCA.
+        let auto_backdrop: u32 = 0;
+        let _ = DwmSetWindowAttribute(
+            h,
+            DWMWA_SYSTEMBACKDROP_TYPE,
+            &auto_backdrop as *const u32 as *const c_void,
+            size_of::<u32>() as u32,
+        );
+        if want_blur {
+            let dark: i32 = 1;
+            let _ = DwmSetWindowAttribute(
+                h,
+                DWMWA_USE_IMMERSIVE_DARK_MODE,
+                &dark as *const i32 as *const c_void,
+                size_of::<i32>() as u32,
+            );
+        }
+        let Ok(u32_mod) = GetModuleHandleA(s!("user32.dll")) else {
+            return false;
+        };
+        let Some(proc) = GetProcAddress(u32_mod, s!("SetWindowCompositionAttribute")) else {
+            return false;
+        };
+        let swca: SwcaFn = std::mem::transmute(proc);
+        let mut policy = if want_blur {
+            AccentPolicy {
+                accent_state: 4, // ACCENT_ENABLE_ACRYLICBLURBEHIND
+                accent_flags: 0,
+                gradient_color: 0x0110_1014, // ABGR (alpha=1: blur real, cor vem do CSS)
+                animation_id: 0,
+            }
+        } else {
+            AccentPolicy {
+                accent_state: 0, // ACCENT_DISABLED (transparencia pura do WebView2)
+                accent_flags: 0,
+                gradient_color: 0,
+                animation_id: 0,
+            }
+        };
+        let mut data = WindowCompositionAttribData {
+            attrib: 19, // WCA_ACCENT_POLICY
+            pv_data: &mut policy as *mut AccentPolicy as *mut c_void,
+            cb_data: size_of::<AccentPolicy>(),
+        };
+        let _ = swca(h, &mut data);
+    }
+    want_blur
 }
 
 /// O exe e o do shell (explorer.exe), que tambem hospeda Executar, Painel de Controle etc.
@@ -304,6 +470,7 @@ pub fn app_window_monitor(h: isize) -> isize {
 }
 
 /// Area de trabalho (sem a barra) do monitor de uma janela: (esquerda, topo, direita, base).
+#[allow(dead_code)]
 pub fn work_area(h: isize) -> Option<(i32, i32, i32, i32)> {
     unsafe {
         let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
@@ -355,6 +522,52 @@ pub fn minimize(h: isize) {
     }
 }
 
+pub fn maximize(h: isize) {
+    unsafe {
+        let hwnd = hwnd_from(h);
+        if IsIconic(hwnd).as_bool() {
+            let _ = ShowWindow(hwnd, SW_RESTORE);
+        }
+        let _ = ShowWindow(hwnd, SW_MAXIMIZE);
+        let _ = SetForegroundWindow(hwnd);
+    }
+}
+
+pub fn restore(h: isize) {
+    unsafe {
+        let _ = ShowWindow(hwnd_from(h), SW_RESTORE);
+        activate(h);
+    }
+}
+
+pub fn is_minimized(h: isize) -> bool {
+    unsafe { IsIconic(hwnd_from(h)).as_bool() }
+}
+
+pub fn is_maximized(h: isize) -> bool {
+    unsafe { IsZoomed(hwnd_from(h)).as_bool() }
+}
+
+pub fn is_topmost(h: isize) -> bool {
+    unsafe { (GetWindowLongW(hwnd_from(h), GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0) != 0 }
+}
+
+pub fn set_topmost(h: isize, on: bool) -> bool {
+    unsafe {
+        let insert = if on { HWND_TOPMOST } else { HWND_NOTOPMOST };
+        let _ = SetWindowPos(
+            hwnd_from(h),
+            Some(insert),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+        );
+        is_topmost(h)
+    }
+}
+
 /// Simula um toque na tecla Windows (abre/fecha o menu Iniciar).
 pub fn tap_windows_key() {
     unsafe {
@@ -387,49 +600,98 @@ pub fn start_menu_open() -> bool {
     }
 }
 
-/// A janela em foco ocupa o monitor principal inteiro (jogo, video, F11...)?
-///
-/// Compara o retangulo da janela com o do monitor (nao com a area de trabalho): janelas
-/// maximizadas ficam dentro da area de trabalho e nao contam. O fundo da area de trabalho
-/// (que tambem cobre a tela toda) e a propria barra sao ignorados.
-pub fn fullscreen_on_primary() -> Option<bool> {
-    const MONITORINFOF_PRIMARY: u32 = 1;
+/// Monitores (HMONITOR) onde a janela em foco esta ocupando a tela inteira (jogo, video, F11).
+/// Devolve `None` se o foco estiver na propria barra/menu/card (mantem o estado anterior).
+/// Se o foco voltar para a janela de Configuracoes do taskdock, devolve `Some(vazio)` para
+/// a barra nunca ficar presa escondida. Tambem ignora overlays de captura de tela (PrintScreen /
+/// Ferramenta de Captura) e janelas cloaked do Windows 11.
+pub fn fullscreen_monitors() -> Option<std::collections::HashSet<isize>> {
+    use windows::Win32::UI::WindowsAndMessaging::{GWL_STYLE, WS_CAPTION};
+    let mut out = std::collections::HashSet::new();
     unsafe {
         let fg = GetForegroundWindow();
         if fg.is_invalid() {
-            return Some(false);
+            return Some(out);
         }
         let mut pid = 0u32;
         GetWindowThreadProcessId(fg, Some(&mut pid));
         if pid == std::process::id() {
-            return None; // foco na propria barra: mantem como esta
+            // Janela de Configuracoes tem barra de titulo (WS_CAPTION): nao e tela cheia,
+            // entao devolve vazio para garantir que a barra reapareca!
+            let style = GetWindowLongW(fg, GWL_STYLE) as u32;
+            if (style & WS_CAPTION.0) != 0 {
+                return Some(out);
+            }
+            return None; // foco na propria barra/menu/card: mantem como esta
         }
         let mut cbuf = [0u16; 64];
         let n = GetClassNameW(fg, &mut cbuf);
         let class = String::from_utf16_lossy(&cbuf[..n.max(0) as usize]);
-        if matches!(class.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd") {
-            return Some(false);
+        if matches!(
+            class.as_str(),
+            "Progman"
+                | "WorkerW"
+                | "Shell_TrayWnd"
+                | "Shell_SecondaryTrayWnd"
+                | "Shell_LightDismissOverlay"
+        ) {
+            return Some(out);
         }
         if !IsWindowVisible(fg).as_bool() || IsIconic(fg).as_bool() {
-            return Some(false);
+            return Some(out);
+        }
+        // Janelas UWP/sistema escondidas via DWM (cloaked) continuam com IsWindowVisible=true
+        // e tamanho de tela cheia logo apos fechar (ex.: ScreenClippingHost apos print).
+        let mut cloaked: u32 = 0;
+        let _ = DwmGetWindowAttribute(
+            fg,
+            DWMWA_CLOAKED,
+            &mut cloaked as *mut u32 as *mut c_void,
+            size_of::<u32>() as u32,
+        );
+        if cloaked != 0 {
+            return Some(out);
+        }
+        // Ferramentas de print/captura e overlays do shell nao devem ativar o Modo Jogo.
+        if let Some(exe) = process_exe(pid) {
+            let low = exe.to_lowercase();
+            let base = low.rsplit('\\').next().unwrap_or(&low);
+            if matches!(
+                base,
+                "screenclippinghost.exe"
+                    | "snippingtool.exe"
+                    | "lightshot.exe"
+                    | "sharex.exe"
+                    | "flameshot.exe"
+                    | "greenshot.exe"
+                    | "shellexperiencehost.exe"
+                    | "shellhost.exe"
+                    | "startmenuexperiencehost.exe"
+                    | "searchhost.exe"
+            ) {
+                return Some(out);
+            }
         }
         let hmon = MonitorFromWindow(fg, MONITOR_DEFAULTTONULL);
         if hmon.is_invalid() {
-            return Some(false);
+            return Some(out);
         }
         let mut mi = MONITORINFO {
             cbSize: size_of::<MONITORINFO>() as u32,
             ..Default::default()
         };
-        if !GetMonitorInfoW(hmon, &mut mi).as_bool() || mi.dwFlags & MONITORINFOF_PRIMARY == 0 {
-            return Some(false);
+        if !GetMonitorInfoW(hmon, &mut mi).as_bool() {
+            return Some(out);
         }
         let mut r = Default::default();
         if GetWindowRect(fg, &mut r).is_err() {
-            return Some(false);
+            return Some(out);
         }
         let m = mi.rcMonitor;
-        Some(r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom)
+        if r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom {
+            out.insert(hmon.0 as isize);
+        }
+        Some(out)
     }
 }
 
@@ -446,6 +708,262 @@ pub fn cursor_pos() -> (i32, i32) {
 pub fn close(h: isize) {
     unsafe {
         let _ = PostMessageW(Some(hwnd_from(h)), WM_CLOSE, WPARAM(0), LPARAM(0));
+    }
+}
+
+/// PID real de uma janela: em apps UWP/Store (WhatsApp, Calculadora...) a janela de topo
+/// pertence ao `ApplicationFrameHost.exe` e o processo real do app e dono da janela filha.
+fn real_window_pid(h: isize) -> u32 {
+    let pid = window_pid(h);
+    let is_host = process_exe(pid)
+        .is_some_and(|e| e.to_lowercase().ends_with("applicationframehost.exe"));
+    if !is_host {
+        return pid;
+    }
+    struct Probe {
+        host_pid: u32,
+        found: u32,
+    }
+    unsafe extern "system" fn cb(child: HWND, lparam: LPARAM) -> BOOL {
+        let probe = &mut *(lparam.0 as *mut Probe);
+        let mut p = 0u32;
+        GetWindowThreadProcessId(child, Some(&mut p));
+        if p != 0 && p != probe.host_pid {
+            probe.found = p;
+            return BOOL(0);
+        }
+        BOOL(1)
+    }
+    let mut probe = Probe { host_pid: pid, found: 0 };
+    unsafe {
+        let _ = EnumChildWindows(Some(hwnd_from(h)), Some(cb), LPARAM(&mut probe as *mut Probe as isize));
+    }
+    if probe.found != 0 { probe.found } else { pid }
+}
+
+fn shell_pid() -> u32 {
+    unsafe {
+        let sh = GetShellWindow();
+        if sh.is_invalid() {
+            return 0;
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(sh, Some(&mut pid));
+        pid
+    }
+}
+
+/// Encontra todos os PIDs de um app (janelas abertas, processos em segundo plano / bandeja
+/// do mesmo executavel ou AUMID, e toda a arvore de processos filhos), igual ao Gerenciador
+/// de Tarefas. Nunca inclui o proprio taskdock, processos do sistema nem o shell explorer.
+pub fn find_app_pids(hwnds: &[isize], exe: Option<&str>) -> Vec<u32> {
+    use std::collections::{HashMap, HashSet};
+    use windows::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+    };
+
+    let own = std::process::id();
+    let sh_pid = shell_pid();
+
+    let mut children_map: HashMap<u32, Vec<u32>> = HashMap::new();
+    let mut all_pids: Vec<u32> = Vec::new();
+    unsafe {
+        if let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) {
+            let mut e = PROCESSENTRY32W {
+                dwSize: size_of::<PROCESSENTRY32W>() as u32,
+                ..Default::default()
+            };
+            let mut ok = Process32FirstW(snap, &mut e).is_ok();
+            while ok {
+                let p = e.th32ProcessID;
+                if p > 4 && p != own {
+                    all_pids.push(p);
+                    children_map.entry(e.th32ParentProcessID).or_default().push(p);
+                }
+                ok = Process32NextW(snap, &mut e).is_ok();
+            }
+            let _ = CloseHandle(snap);
+        }
+    }
+
+    let mut seeds: HashSet<u32> = HashSet::new();
+    for &h in hwnds {
+        let p = real_window_pid(h);
+        if p > 4 && p != own && p != sh_pid {
+            seeds.insert(p);
+        }
+    }
+
+    // Coleta caminhos/AUMIDs alvo (tambem encontra processos do app em segundo plano / tray).
+    let mut target_exes: HashSet<String> = HashSet::new();
+    let mut target_aumids: HashSet<String> = HashSet::new();
+
+    for &p in &seeds {
+        if let Some(e) = process_exe(p) {
+            let low = e.to_lowercase();
+            if !low.ends_with("applicationframehost.exe") && !is_explorer(&low) {
+                target_exes.insert(low);
+            }
+        }
+        if let Some(a) = process_aumid(p) {
+            target_aumids.insert(a.to_lowercase());
+        }
+    }
+
+    if let Some(exe) = exe {
+        let low = exe.to_lowercase();
+        if let Some(aumid) = low.strip_prefix("shell:appsfolder\\") {
+            target_aumids.insert(aumid.to_string());
+        } else if !low.ends_with("applicationframehost.exe") && !is_explorer(&low) {
+            target_exes.insert(low.clone());
+            let resolved = launch_target(exe).to_lowercase();
+            if let Some(aumid) = resolved.strip_prefix("shell:appsfolder\\") {
+                target_aumids.insert(aumid.to_string());
+            } else if !resolved.ends_with("applicationframehost.exe") && !is_explorer(&resolved) {
+                target_exes.insert(resolved);
+            }
+        }
+    }
+
+    if !target_exes.is_empty() || !target_aumids.is_empty() {
+        for &p in &all_pids {
+            if p == sh_pid || seeds.contains(&p) {
+                continue;
+            }
+            let exe_match = !target_exes.is_empty()
+                && process_exe(p).is_some_and(|e| target_exes.contains(&e.to_lowercase()));
+            let aumid_match = !exe_match
+                && !target_aumids.is_empty()
+                && process_aumid(p).is_some_and(|a| target_aumids.contains(&a.to_lowercase()));
+            if exe_match || aumid_match {
+                seeds.insert(p);
+            }
+        }
+    }
+
+    // Expande a arvore de processos filhos (como "Finalizar arvore de processos").
+    let mut result: HashSet<u32> = HashSet::new();
+    let mut stack: Vec<u32> = seeds.into_iter().collect();
+    while let Some(p) = stack.pop() {
+        if p <= 4 || p == own || p == sh_pid || !result.insert(p) {
+            continue;
+        }
+        if let Some(kids) = children_map.get(&p) {
+            for &k in kids {
+                if !result.contains(&k) {
+                    stack.push(k);
+                }
+            }
+        }
+    }
+    result.into_iter().collect()
+}
+
+/// Verifica rapidamente se um app fixado (mesmo sem janela visivel) ainda esta rodando em
+/// segundo plano (ex.: minimizado para a bandeja).
+pub fn has_background_processes(exe: Option<&str>) -> bool {
+    !find_app_pids(&[], exe).is_empty()
+}
+
+/// Soma a memoria privada apenas dos processos de UM app sob demanda (usado no clique direito
+/// quando os widgets de processos estao ocultos — 0% CPU ocioso).
+pub fn app_memory_bytes(hwnds: &[isize], exe: Option<&str>) -> Option<u64> {
+    use windows::Win32::System::ProcessStatus::{
+        GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,
+    };
+    let pids = find_app_pids(hwnds, exe);
+    if pids.is_empty() {
+        return None;
+    }
+    let mut total: u64 = 0;
+    unsafe {
+        for pid in pids {
+            if let Ok(h) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) {
+                let mut c = PROCESS_MEMORY_COUNTERS_EX {
+                    cb: size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32,
+                    ..Default::default()
+                };
+                if GetProcessMemoryInfo(
+                    h,
+                    &mut c as *mut PROCESS_MEMORY_COUNTERS_EX as *mut PROCESS_MEMORY_COUNTERS,
+                    c.cb,
+                )
+                .is_ok()
+                {
+                    total = total.saturating_add(c.PrivateUsage as u64);
+                }
+                let _ = CloseHandle(h);
+            }
+        }
+    }
+    (total > 0).then_some(total)
+}
+
+/// Finaliza a tarefa igual ao Gerenciador de Tarefas (processo, processos em segundo plano e
+/// processos filhos). Para o Explorador de Arquivos, fecha as janelas sem derrubar o shell.
+pub fn kill_app(hwnds: &[isize], exe: Option<&str>) -> usize {
+    use windows::Win32::System::Threading::{TerminateProcess, PROCESS_TERMINATE};
+    if exe.is_some_and(is_explorer) {
+        for &h in hwnds {
+            close(h);
+        }
+        return hwnds.len();
+    }
+    let pids = find_app_pids(hwnds, exe);
+    let mut killed = 0;
+    unsafe {
+        for pid in pids {
+            if let Ok(h) = OpenProcess(PROCESS_TERMINATE, false, pid) {
+                if TerminateProcess(h, 1).is_ok() {
+                    killed += 1;
+                }
+                let _ = CloseHandle(h);
+            }
+        }
+    }
+    // Fecha molduras UWP (ApplicationFrameHost) que possam ter ficado abertas.
+    for &h in hwnds {
+        close(h);
+    }
+    killed
+}
+
+/// Abre o Explorador de Arquivos selecionando o executavel do app.
+pub fn open_file_location(exe: &str) {
+    let target = launch_target(exe);
+    let path = if target.to_lowercase().starts_with("shell:") { exe } else { &target };
+    if path.to_lowercase().starts_with("shell:") || !std::path::Path::new(path).exists() {
+        return;
+    }
+    let _ = std::process::Command::new("explorer.exe")
+        .arg(format!("/select,{path}"))
+        .spawn();
+}
+
+/// Abre o executavel como Administrador (elevacao UAC).
+pub fn run_as_admin(exe: &str) {
+    use windows::core::HSTRING;
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    let target = launch_target(exe);
+    let path = if target.to_lowercase().starts_with("shell:") { exe } else { &target };
+    if path.to_lowercase().starts_with("shell:") {
+        return;
+    }
+    let verb = HSTRING::from("runas");
+    let file = HSTRING::from(path);
+    let dir = std::path::Path::new(path)
+        .parent()
+        .map(|p| HSTRING::from(p.to_string_lossy().as_ref()));
+    unsafe {
+        let _ = ShellExecuteW(
+            None,
+            &verb,
+            &file,
+            PCWSTR::null(),
+            dir.as_ref().map_or(PCWSTR::null(), |d| PCWSTR(d.as_ptr())),
+            SW_SHOWNORMAL,
+        );
     }
 }
 
@@ -842,6 +1360,26 @@ pub fn total_memory() -> u64 {
     }
 }
 
+/// Memoria fisica disponivel, em bytes.
+pub fn avail_memory() -> u64 {
+    let mut m = MEMORYSTATUSEX {
+        dwLength: size_of::<MEMORYSTATUSEX>() as u32,
+        ..Default::default()
+    };
+    unsafe {
+        if GlobalMemoryStatusEx(&mut m).is_ok() {
+            m.ullAvailPhys
+        } else {
+            0
+        }
+    }
+}
+
+/// Tempo ligado do Windows, em segundos.
+pub fn uptime_secs() -> u64 {
+    unsafe { windows::Win32::System::SystemInformation::GetTickCount64() / 1000 }
+}
+
 /// (percentual, carregando?) ou `None` em PCs sem bateria.
 pub fn battery() -> Option<(u8, bool)> {
     let mut s = SYSTEM_POWER_STATUS::default();
@@ -854,6 +1392,548 @@ pub fn battery() -> Option<(u8, bool)> {
     Some((s.BatteryLifePercent, s.ACLineStatus == 1))
 }
 
+// ---------------------------------------------------------------------------
+// Disco (armazenamento) e Rede (velocidade ao vivo) — ultraleves
+// ---------------------------------------------------------------------------
+
+#[derive(serde::Serialize, Clone, PartialEq)]
+pub struct DiskInfo {
+    pub drive: String,
+    pub label: String,
+    pub total: u64,
+    pub free: u64,
+    pub used_pct: u8,
+    pub removable: bool,
+}
+
+/// Lista discos locais e removiveis (pula rede/CD-ROM para nunca travar).
+pub fn disks() -> Vec<DiskInfo> {
+    use windows::Win32::Storage::FileSystem::{
+        GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW,
+    };
+    const DRIVE_REMOVABLE: u32 = 2;
+    const DRIVE_FIXED: u32 = 3;
+    let mask = unsafe { GetLogicalDrives() };
+    let mut out = Vec::new();
+    for i in 0..26u8 {
+        if mask & (1 << i) == 0 {
+            continue;
+        }
+        let letter = (b'A' + i) as char;
+        let root = format!("{letter}:\\");
+        let wroot = wide(&root);
+        let kind = unsafe { GetDriveTypeW(PCWSTR(wroot.as_ptr())) };
+        if kind != DRIVE_FIXED && kind != DRIVE_REMOVABLE {
+            continue;
+        }
+        let (mut total, mut free) = (0u64, 0u64);
+        let ok = unsafe {
+            GetDiskFreeSpaceExW(
+                PCWSTR(wroot.as_ptr()),
+                None,
+                Some(&mut total),
+                Some(&mut free),
+            )
+            .is_ok()
+        };
+        if !ok || total == 0 {
+            continue;
+        }
+        let mut vname = [0u16; 128];
+        let label = unsafe {
+            if GetVolumeInformationW(
+                PCWSTR(wroot.as_ptr()),
+                Some(&mut vname),
+                None,
+                None,
+                None,
+                None,
+            )
+            .is_ok()
+            {
+                let end = vname.iter().position(|&c| c == 0).unwrap_or(vname.len());
+                String::from_utf16_lossy(&vname[..end]).trim().to_string()
+            } else {
+                String::new()
+            }
+        };
+        let used = total.saturating_sub(free);
+        let used_pct = ((used as f64 / total as f64) * 100.0).round().clamp(0.0, 100.0) as u8;
+        out.push(DiskInfo {
+            drive: format!("{letter}:"),
+            label,
+            total,
+            free,
+            used_pct,
+            removable: kind == DRIVE_REMOVABLE,
+        });
+    }
+    out
+}
+
+#[derive(serde::Serialize, Clone, PartialEq, Default)]
+pub struct NetStats {
+    pub rx_bps: u64,
+    pub tx_bps: u64,
+    pub rx_total: u64,
+    pub tx_total: u64,
+    pub interface: String,
+    /// "internet" | "local" | "offline"
+    pub status: String,
+    /// "ethernet" | "wifi" | "offline"
+    pub kind: String,
+    /// Nome da rede Wi-Fi conectada (ou perfil de rede).
+    pub ssid: String,
+    /// Barras de sinal Wi-Fi (0-4), se conectado via Wi-Fi.
+    pub bars: Option<u8>,
+}
+
+/// Estado real de internet e tipo de conexao (Ethernet / Wi-Fi / Sem internet), igual ao Windows.
+fn connectivity_info() -> (String, String, String, Option<u8>) {
+    use windows::Networking::Connectivity::{NetworkConnectivityLevel, NetworkInformation};
+    let Ok(profile) = NetworkInformation::GetInternetConnectionProfile() else {
+        return ("offline".into(), "offline".into(), String::new(), None);
+    };
+    let level = profile
+        .GetNetworkConnectivityLevel()
+        .unwrap_or(NetworkConnectivityLevel::None);
+    let status = match level {
+        NetworkConnectivityLevel::InternetAccess => "internet",
+        NetworkConnectivityLevel::LocalAccess | NetworkConnectivityLevel::ConstrainedInternetAccess => "local",
+        _ => "offline",
+    };
+    let is_wlan = profile.IsWlanConnectionProfile().unwrap_or(false);
+    let (mut kind, ssid, bars) = if is_wlan {
+        let ssid = profile
+            .WlanConnectionProfileDetails()
+            .and_then(|d| d.GetConnectedSsid())
+            .map(|s| s.to_string())
+            .unwrap_or_default();
+        let bars = profile
+            .GetSignalBars()
+            .ok()
+            .and_then(|r| r.Value().ok())
+            .map(|b| b.min(4));
+        ("wifi", ssid, bars)
+    } else {
+        let iana = profile
+            .NetworkAdapter()
+            .and_then(|a| a.IanaInterfaceType())
+            .unwrap_or(6);
+        let k = if iana == 71 { "wifi" } else { "ethernet" };
+        let name = profile
+            .ProfileName()
+            .map(|s| s.to_string())
+            .unwrap_or_default();
+        (k, name, None)
+    };
+    if status == "offline" {
+        kind = "offline";
+    }
+    (status.into(), kind.into(), ssid, bars)
+}
+
+#[derive(Default)]
+pub struct NetSampler {
+    last: Option<(std::time::Instant, u64, u64)>,
+    session_rx: u64,
+    session_tx: u64,
+}
+
+impl NetSampler {
+    pub fn sample(&mut self) -> NetStats {
+        use windows::Win32::NetworkManagement::IpHelper::{
+            FreeMibTable, GetIfTable2, IF_TYPE_SOFTWARE_LOOPBACK, MIB_IF_TABLE2,
+        };
+        use windows::Win32::NetworkManagement::Ndis::IfOperStatusUp;
+
+        let (mut status, mut kind, ssid, bars) = connectivity_info();
+
+        let mut table: *mut MIB_IF_TABLE2 = std::ptr::null_mut();
+        let err = unsafe { GetIfTable2(&mut table) };
+        if err.0 != 0 || table.is_null() {
+            return NetStats {
+                status,
+                kind,
+                ssid,
+                bars,
+                ..Default::default()
+            };
+        }
+        let (mut rx, mut tx) = (0u64, 0u64);
+        let mut best_name = String::new();
+        let mut best_bytes = 0u64;
+        let mut any_up = false;
+        unsafe {
+            let count = (*table).NumEntries as usize;
+            let rows = std::slice::from_raw_parts((*table).Table.as_ptr(), count);
+            for r in rows {
+                if r.OperStatus != IfOperStatusUp || r.Type == IF_TYPE_SOFTWARE_LOOPBACK {
+                    continue;
+                }
+                // Filtra interfaces de hardware (ou conectores fisicos) para nao contar
+                // interfaces virtuais/filtros duplicando o trafego.
+                let flags = r.InterfaceAndOperStatusFlags._bitfield;
+                let hw = (flags & 1) != 0; // HardwareInterface
+                let filter = (flags & 2) != 0; // FilterInterface
+                if !hw || filter {
+                    continue;
+                }
+                any_up = true;
+                let in_b = r.InOctets;
+                let out_b = r.OutOctets;
+                rx = rx.saturating_add(in_b);
+                tx = tx.saturating_add(out_b);
+                if in_b + out_b >= best_bytes {
+                    best_bytes = in_b + out_b;
+                    let end = r.Alias.iter().position(|&c| c == 0).unwrap_or(r.Alias.len());
+                    best_name = String::from_utf16_lossy(&r.Alias[..end]).trim().to_string();
+                }
+            }
+            FreeMibTable(table as *const c_void);
+        }
+        if !any_up && status == "offline" {
+            kind = "offline".into();
+        }
+        if !any_up && status != "internet" {
+            status = "offline".into();
+            kind = "offline".into();
+        }
+
+        let now = std::time::Instant::now();
+        let (rx_bps, tx_bps) = match self.last {
+            Some((t0, r0, s0)) => {
+                let dt = now.duration_since(t0).as_secs_f64();
+                let dr = rx.saturating_sub(r0);
+                let ds = tx.saturating_sub(s0);
+                self.session_rx = self.session_rx.saturating_add(dr);
+                self.session_tx = self.session_tx.saturating_add(ds);
+                if dt > 0.05 {
+                    ((dr as f64 / dt) as u64, (ds as f64 / dt) as u64)
+                } else {
+                    (0, 0)
+                }
+            }
+            None => (0, 0),
+        };
+        self.last = Some((now, rx, tx));
+        NetStats {
+            rx_bps,
+            tx_bps,
+            rx_total: self.session_rx,
+            tx_total: self.session_tx,
+            interface: best_name,
+            status,
+            kind,
+            ssid,
+            bars,
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Dialogos nativos do Windows para exportar/importar CFG (.taskdock.json)
+// ---------------------------------------------------------------------------
+
+pub fn save_cfg_dialog(default_name: &str, content: &str) -> Result<Option<String>, String> {
+    use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
+    use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
+    use windows::Win32::UI::Shell::{
+        FileSaveDialog, IFileSaveDialog, FOS_FORCEFILESYSTEM, FOS_OVERWRITEPROMPT,
+        SIGDN_FILESYSPATH,
+    };
+    ensure_com();
+    let chosen: Option<String> = unsafe {
+        let dlg: IFileSaveDialog = CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER)
+            .map_err(|e| format!("dialog: {e}"))?;
+        let _ = dlg.SetOptions(FOS_FORCEFILESYSTEM | FOS_OVERWRITEPROMPT);
+        let title = wide(crate::i18n::t("Exportar configuração do taskdock", "Export taskdock configuration"));
+        let _ = dlg.SetTitle(PCWSTR(title.as_ptr()));
+        let fname = wide(default_name);
+        let _ = dlg.SetFileName(PCWSTR(fname.as_ptr()));
+        let ext = wide("taskdock.json");
+        let _ = dlg.SetDefaultExtension(PCWSTR(ext.as_ptr()));
+        let f1_name = wide("TaskDock CFG (*.taskdock.json)");
+        let f1_spec = wide("*.taskdock.json");
+        let f2_name = wide("JSON (*.json)");
+        let f2_spec = wide("*.json");
+        let specs = [
+            COMDLG_FILTERSPEC { pszName: PCWSTR(f1_name.as_ptr()), pszSpec: PCWSTR(f1_spec.as_ptr()) },
+            COMDLG_FILTERSPEC { pszName: PCWSTR(f2_name.as_ptr()), pszSpec: PCWSTR(f2_spec.as_ptr()) },
+        ];
+        let _ = dlg.SetFileTypes(&specs);
+        if dlg.Show(None).is_err() {
+            return Ok(None); // usuario cancelou
+        }
+        let item = dlg.GetResult().map_err(|e| format!("result: {e}"))?;
+        let pw = item.GetDisplayName(SIGDN_FILESYSPATH).map_err(|e| format!("path: {e}"))?;
+        let path = pw.to_string().map_err(|e| format!("utf16: {e}"))?;
+        CoTaskMemFree(Some(pw.0 as *const c_void));
+        Some(path)
+    };
+    if let Some(path) = chosen {
+        std::fs::write(&path, content.as_bytes()).map_err(|e| e.to_string())?;
+        return Ok(Some(path));
+    }
+    Ok(None)
+}
+
+pub fn open_cfg_dialog() -> Result<Option<String>, String> {
+    use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
+    use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
+    use windows::Win32::UI::Shell::{
+        FileOpenDialog, IFileOpenDialog, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM,
+        SIGDN_FILESYSPATH,
+    };
+    ensure_com();
+    let chosen: Option<String> = unsafe {
+        let dlg: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)
+            .map_err(|e| format!("dialog: {e}"))?;
+        let _ = dlg.SetOptions(FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST);
+        let title = wide(crate::i18n::t("Importar configuração do taskdock", "Import taskdock configuration"));
+        let _ = dlg.SetTitle(PCWSTR(title.as_ptr()));
+        let f1_name = wide("TaskDock CFG (*.taskdock.json;*.json)");
+        let f1_spec = wide("*.taskdock.json;*.json");
+        let specs = [COMDLG_FILTERSPEC {
+            pszName: PCWSTR(f1_name.as_ptr()),
+            pszSpec: PCWSTR(f1_spec.as_ptr()),
+        }];
+        let _ = dlg.SetFileTypes(&specs);
+        if dlg.Show(None).is_err() {
+            return Ok(None);
+        }
+        let item = dlg.GetResult().map_err(|e| format!("result: {e}"))?;
+        let pw = item.GetDisplayName(SIGDN_FILESYSPATH).map_err(|e| format!("path: {e}"))?;
+        let path = pw.to_string().map_err(|e| format!("utf16: {e}"))?;
+        CoTaskMemFree(Some(pw.0 as *const c_void));
+        Some(path)
+    };
+    if let Some(path) = chosen {
+        let meta = std::fs::metadata(&path).map_err(|e| e.to_string())?;
+        if meta.len() > 16 * 1024 * 1024 {
+            return Err("Arquivo muito grande (máx. 16 MB)".into());
+        }
+        let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+        return Ok(Some(text));
+    }
+    Ok(None)
+}
+
+
+// ---------------------------------------------------------------------------
+// Qualidade de vida: mover janela entre monitores, Cafeina (Awake),
+// conta-gotas de cor, resolver atalhos .lnk e Caps/Num Lock.
+// ---------------------------------------------------------------------------
+
+/// Nome da classe Win32 de uma janela (para proteger desktop/shell em atalhos).
+pub fn window_class_name(h: isize) -> String {
+    let mut buf = [0u16; 128];
+    let n = unsafe { GetClassNameW(hwnd_from(h), &mut buf) };
+    String::from_utf16_lossy(&buf[..n.max(0) as usize])
+}
+
+/// Move a janela `h` para o proximo monitor conectado (preservando estado maximizado ou proporcao).
+pub fn move_window_to_next_monitor(h: isize) -> bool {
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, HDC, HMONITOR};
+    use windows::Win32::UI::WindowsAndMessaging::SWP_NOZORDER;
+
+    let hwnd = hwnd_from(h);
+    unsafe {
+        if hwnd.is_invalid() || !IsWindowVisible(hwnd).as_bool() {
+            return false;
+        }
+        unsafe extern "system" fn cb(
+            hmon: HMONITOR,
+            _: HDC,
+            _: *mut RECT,
+            lparam: LPARAM,
+        ) -> BOOL {
+            let list = &mut *(lparam.0 as *mut Vec<(isize, RECT, RECT)>);
+            let mut mi = MONITORINFO {
+                cbSize: size_of::<MONITORINFO>() as u32,
+                ..Default::default()
+            };
+            if GetMonitorInfoW(hmon, &mut mi).as_bool() {
+                list.push((hmon.0 as isize, mi.rcMonitor, mi.rcWork));
+            }
+            BOOL(1)
+        }
+        let mut mons: Vec<(isize, RECT, RECT)> = Vec::new();
+        let _ = EnumDisplayMonitors(
+            None,
+            None,
+            Some(cb),
+            LPARAM(&mut mons as *mut Vec<(isize, RECT, RECT)> as isize),
+        );
+        if mons.len() < 2 {
+            return false;
+        }
+        mons.sort_by_key(|(_, m, _)| (m.left, m.top));
+        let cur_mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST).0 as isize;
+        let idx = mons.iter().position(|(m, _, _)| *m == cur_mon).unwrap_or(0);
+        let (_, _, cur_work) = mons[idx];
+        let (_, _, next_work) = mons[(idx + 1) % mons.len()];
+
+        if IsIconic(hwnd).as_bool() {
+            let _ = ShowWindow(hwnd, SW_RESTORE);
+        }
+        let was_zoomed = IsZoomed(hwnd).as_bool();
+        if was_zoomed {
+            let _ = ShowWindow(hwnd, SW_RESTORE);
+        }
+        let mut r = RECT::default();
+        if GetWindowRect(hwnd, &mut r).is_err() {
+            return false;
+        }
+        let nw_max = (next_work.right - next_work.left).max(200);
+        let nh_max = (next_work.bottom - next_work.top).max(160);
+        let w = (r.right - r.left).clamp(200, nw_max);
+        let h_px = (r.bottom - r.top).clamp(160, nh_max);
+        let dx = (r.left - cur_work.left).max(0);
+        let dy = (r.top - cur_work.top).max(0);
+        let nx = (next_work.left + dx)
+            .min(next_work.right - w)
+            .max(next_work.left);
+        let ny = (next_work.top + dy)
+            .min(next_work.bottom - h_px)
+            .max(next_work.top);
+        let _ = SetWindowPos(hwnd, None, nx, ny, w, h_px, SWP_NOZORDER);
+        if was_zoomed {
+            let _ = ShowWindow(hwnd, SW_MAXIMIZE);
+        }
+        let _ = SetForegroundWindow(hwnd);
+        true
+    }
+}
+
+/// Estado do modo "Manter acordado" (Cafeina / Awake): evita descanso de tela e suspensao
+/// com 0% de CPU usando uma thread dedicada dormindo em `rx.recv()`.
+static AWAKE_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static AWAKE_TX: std::sync::OnceLock<std::sync::Mutex<std::sync::mpsc::Sender<bool>>> =
+    std::sync::OnceLock::new();
+
+pub fn is_awake() -> bool {
+    AWAKE_ON.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+pub fn set_awake(on: bool) -> bool {
+    use windows::Win32::System::Power::{
+        SetThreadExecutionState, ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED,
+    };
+    let tx = AWAKE_TX.get_or_init(|| {
+        let (tx, rx) = std::sync::mpsc::channel::<bool>();
+        std::thread::spawn(move || {
+            for want in rx {
+                unsafe {
+                    if want {
+                        let _ = SetThreadExecutionState(
+                            ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED,
+                        );
+                    } else {
+                        let _ = SetThreadExecutionState(ES_CONTINUOUS);
+                    }
+                }
+            }
+        });
+        std::sync::Mutex::new(tx)
+    });
+    AWAKE_ON.store(on, std::sync::atomic::Ordering::SeqCst);
+    let _ = tx.lock().unwrap().send(on);
+    on
+}
+
+/// Conta-gotas leve: aguarda o proximo clique esquerdo em qualquer ponto da tela e devolve `#RRGGBB`.
+/// Esc ou botao direito cancelam.
+pub fn pick_screen_color() -> Option<String> {
+    use std::time::{Duration, Instant};
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::Graphics::Gdi::{GetDC, GetPixel, ReleaseDC};
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        GetAsyncKeyState, VK_ESCAPE, VK_LBUTTON, VK_RBUTTON,
+    };
+
+    let down = |vk: u16| unsafe { (GetAsyncKeyState(vk as i32) as u16 & 0x8000) != 0 };
+    // Espera soltar o clique inicial no botao do card.
+    let t0 = Instant::now();
+    while down(VK_LBUTTON.0) && t0.elapsed() < Duration::from_millis(700) {
+        std::thread::sleep(Duration::from_millis(15));
+    }
+    std::thread::sleep(Duration::from_millis(80));
+
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(30) {
+        if down(VK_ESCAPE.0) || down(VK_RBUTTON.0) {
+            return None;
+        }
+        if down(VK_LBUTTON.0) {
+            let mut pt = POINT::default();
+            unsafe {
+                let _ = GetCursorPos(&mut pt);
+                let hdc = GetDC(None);
+                if hdc.is_invalid() {
+                    return None;
+                }
+                let col = GetPixel(hdc, pt.x, pt.y);
+                let _ = ReleaseDC(None, hdc);
+                if col.0 == 0xFFFF_FFFF {
+                    return None;
+                }
+                let r = (col.0 & 0xFF) as u8;
+                let g = ((col.0 >> 8) & 0xFF) as u8;
+                let b = ((col.0 >> 16) & 0xFF) as u8;
+                return Some(format!("#{r:02X}{g:02X}{b:02X}"));
+            }
+        }
+        std::thread::sleep(Duration::from_millis(15));
+    }
+    None
+}
+
+/// Resolve um arquivo arrastado para a barra (`.exe` ou atalho `.lnk`) para o caminho real do `.exe`.
+pub fn resolve_shortcut(path: &str) -> Option<String> {
+    use std::path::Path;
+    use windows::core::Interface;
+    use windows::Win32::System::Com::{
+        CoCreateInstance, IPersistFile, CLSCTX_INPROC_SERVER, STGM_READ,
+    };
+    use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
+
+    let p = Path::new(path);
+    let ext = p.extension().and_then(|e| e.to_str())?.to_ascii_lowercase();
+    if ext == "exe" && p.is_file() {
+        return Some(path.to_string());
+    }
+    if ext != "lnk" {
+        return None;
+    }
+    ensure_com();
+    unsafe {
+        let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
+        let pf: IPersistFile = link.cast().ok()?;
+        let w = wide(path);
+        pf.Load(PCWSTR(w.as_ptr()), STGM_READ).ok()?;
+        let mut buf = [0u16; 1024];
+        link.GetPath(&mut buf, std::ptr::null_mut(), 0).ok()?;
+        let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+        let target = String::from_utf16_lossy(&buf[..end]).trim().to_string();
+        if target.to_ascii_lowercase().ends_with(".exe") && Path::new(&target).is_file() {
+            Some(target)
+        } else {
+            None
+        }
+    }
+}
+
+/// Estado instantaneo das teclas Caps Lock e Num Lock (sem polling nem alocacao).
+pub fn lock_keys() -> (bool, bool) {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CAPITAL, VK_NUMLOCK};
+    unsafe {
+        let caps = (GetKeyState(VK_CAPITAL.0 as i32) & 1) != 0;
+        let num = (GetKeyState(VK_NUMLOCK.0 as i32) & 1) != 0;
+        (caps, num)
+    }
+}
 
 /// O que abrir para um app fixado. Alguns nao abrem pelo exe da janela deles:
 /// - Steam: a janela e do steamwebhelper.exe (um auxiliar que sozinho nao abre nada);
