@@ -2541,15 +2541,10 @@ fn memory_widgets(app: &AppHandle) -> (Vec<ProcMem>, Vec<ProcCpu>, HashMap<Strin
 /// esta aberto, tambem quando ele fecha sozinho (clique fora, Esc, clique num icone), para
 /// a setinha virar.
 /// `x` e o centro do botao, em pixels CSS da barra: o painel abre centralizado em cima dele.
-#[tauri::command]
-fn toggle_tray(app: AppHandle, window: WebviewWindow, x: f64) {
+fn spawn_native_tray_toggle(app: AppHandle, center: i32, dock: isize, top: bool) {
     static WATCHING: AtomicBool = AtomicBool::new(false);
-    let scale = window.scale_factor().unwrap_or(1.0);
-    let left = window.outer_position().map(|p| p.x).unwrap_or(0);
-    let center = left + (x * scale).round() as i32;
-    let dock = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
     std::thread::spawn(move || {
-        let open = extras::toggle_tray_flyout(center, dock);
+        let open = extras::toggle_tray_flyout(center, dock, top);
         let _ = app.emit("tray-flyout", open);
         if !open || WATCHING.swap(true, Ordering::SeqCst) {
             return;
@@ -2562,6 +2557,72 @@ fn toggle_tray(app: AppHandle, window: WebviewWindow, x: f64) {
     });
 }
 
+#[tauri::command]
+fn toggle_tray(app: AppHandle, window: WebviewWindow, x: f64) {
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let left = window.outer_position().map(|p| p.x).unwrap_or(0);
+    let center = left + (x * scale).round() as i32;
+    let dock = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
+    let top = app
+        .try_state::<Shared>()
+        .map(|s| s.0.lock().unwrap().config.position == "top")
+        .unwrap_or(false);
+    spawn_native_tray_toggle(app, center, dock, top);
+}
+
+/// Abre a bandeja nativa do Windows ancorada exatamente na mesma posicao/monitor do card atual.
+#[tauri::command]
+fn open_native_tray(app: AppHandle) {
+    let (center, dock, top) = {
+        let mut r = RADIO.lock().unwrap();
+        r.opened_at = None;
+        (r.center, r.dock_hwnd, r.top)
+    };
+    let _ = hide_radio_panel(app.clone());
+    spawn_native_tray_toggle(app, center, dock, top);
+}
+
+/// Lista sob demanda os apps em segundo plano / bandeja para o card proprio da Bandeja.
+#[tauri::command]
+async fn get_tray_apps() -> Result<Vec<sys::TrayApp>, String> {
+    tauri::async_runtime::spawn_blocking(sys::list_tray_apps)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Executa acoes sobre um app da Bandeja (abrir/trazer, pasta, admin, finalizar tarefa).
+#[tauri::command]
+fn tray_app_action(app: AppHandle, exe: String, hwnd: Option<isize>, action: String) {
+    match action.as_str() {
+        "open" => {
+            if let Some(h) = hwnd.filter(|&h| h != 0 && sys::is_window_visible_or_minimized(h)) {
+                sys::activate(h);
+            } else {
+                launch(&exe);
+            }
+        }
+        "location" => sys::open_file_location(&exe),
+        "admin" => sys::run_as_admin(&exe),
+        "kill" => {
+            let app_clone = app.clone();
+            let hwnds: Vec<isize> = hwnd.into_iter().filter(|&h| h != 0).collect();
+            std::thread::spawn(move || {
+                let n = sys::kill_app(&hwnds, Some(&exe));
+                if n > 0 {
+                    std::thread::sleep(Duration::from_millis(140));
+                    refresh(&app_clone);
+                    emit_toast(
+                        &app_clone,
+                        i18n::t("Tarefa finalizada", "Task ended"),
+                        None,
+                    );
+                }
+            });
+        }
+        _ => {}
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Painel proprio de Wi-Fi / Bluetooth (janela "radio", ui/radio.html)
 // ---------------------------------------------------------------------------
@@ -2572,6 +2633,7 @@ struct RadioPanel {
     kind: String,
     center: i32,
     edge: i32,
+    dock_hwnd: isize,
     mon_left: i32,
     mon_top: i32,
     mon_right: i32,
@@ -2586,6 +2648,7 @@ static RADIO: Mutex<RadioPanel> = Mutex::new(RadioPanel {
     kind: String::new(),
     center: 0,
     edge: 0,
+    dock_hwnd: 0,
     mon_left: 0,
     mon_top: 0,
     mon_right: 1920,
@@ -2602,7 +2665,7 @@ fn panel_width(kind: &str) -> f64 {
         "media" => 264.0,
         "power" => 240.0,
         "bright" => 280.0,
-        "tools" => 340.0,
+        "tools" | "tray" => 340.0,
         "wifi" | "net" => 348.0,
         "clipboard" => 352.0,
         "launcher" => 390.0,
@@ -2667,6 +2730,7 @@ fn radio_panel(app: AppHandle, window: WebviewWindow, kind: String, x: f64) -> R
         let dock_pos = window.outer_position().unwrap_or(PhysicalPosition::new(0, 0));
         let dock_size = window.outer_size().unwrap_or(PhysicalSize::new(0, 0));
         r.center = dock_pos.x + (x * scale).round() as i32;
+        r.dock_hwnd = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
         r.top = app.state::<Shared>().0.lock().unwrap().config.position == "top";
         // Ancora direto na borda fisica da barra clicada (funciona com ou sem AppBar,
         // com auto-ocultar, com distancia da borda e em qualquer monitor).
@@ -3507,7 +3571,7 @@ fn main() {
             radio_toggle, set_mic_volume, media_volume, set_media_volume, media_seek, mixer, set_output, set_app_volume, radio_panel_switch, notif_list, notif_dismiss, notif_clear, notif_open, dnd_get, dnd_set, take_settings_section, shell_action, get_location, hide_menu, menu_fit, open_settings, app_quit,
             get_settings, set_setting, set_bar_bounds, set_tile_order, get_monitors, get_monitor_focus, get_dock_monitor, set_active_widgets, get_disks,
             export_cfg_file, import_cfg_file, import_config,
-            toggle_tray, get_windows_accent, get_windows_transparency, set_bar_effect, get_dock_screen_rect, get_wallpaper_backdrop,
+            toggle_tray, open_native_tray, get_tray_apps, tray_app_action, get_windows_accent, get_windows_transparency, set_bar_effect, get_dock_screen_rect, get_wallpaper_backdrop,
             radio_panel, radio_panel_height, hide_radio_panel, wifi_list, wifi_connect, wifi_disconnect, bt_list,
             clipboard_list, clipboard_paste, clipboard_pin, clipboard_delete, clipboard_clear, clipboard_add_text, copy_text,
             awake_get, awake_toggle, pick_color, open_url, launcher_items,

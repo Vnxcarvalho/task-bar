@@ -2597,6 +2597,174 @@ const powerCard = {
   update() {},
 };
 
+// ---------------------------------------------------------------------------
+// Bandeja / Icones ocultos (apps em 2o plano + acoes + ponte p/ menus nativos)
+// ---------------------------------------------------------------------------
+
+const trayCard = {
+  glyph: "\uE70E",
+  title: "Ícones ocultos",
+  mount(body, foot) {
+    this.body = body;
+    this.apps = [];
+    this.selected = null;
+    this.query = "";
+
+    const top = el("div", "c-tray-top");
+    this.summary = el("span", "c-tray-sum", esc(tr("Carregando...")));
+    this.filterBtn = el("button", "c-tray-chip", esc(tr("Só 2º plano")));
+    this.onlyTray = false;
+    this.filterBtn.addEventListener("click", () => {
+      this.onlyTray = !this.onlyTray;
+      this.filterBtn.classList.toggle("on", this.onlyTray);
+      this.paint();
+    });
+    top.append(this.summary, this.filterBtn);
+
+    this.search = el("input", "c-input c-tray-search");
+    this.search.type = "search";
+    this.search.placeholder = tr("Filtrar apps...");
+    this.search.hidden = true;
+    this.search.addEventListener("input", () => {
+      this.query = this.search.value.trim().toLowerCase();
+      this.paint();
+    });
+
+    this.grid = el("div", "c-tray-grid");
+    this.selBox = el("div", "c-tray-sel");
+    this.selBox.hidden = true;
+
+    const nativeRow = el("button", "c-tray-native");
+    nativeRow.innerHTML = `${fi("\uE8A7")}<span>${esc(tr("Bandeja do Windows (menus próprios)"))}</span>${fi("\uE76C")}`;
+    nativeRow.title = tr("Abre a bandeja nativa do Windows neste monitor para acessar menus internos de cada app");
+    nativeRow.addEventListener("click", () => {
+      conceal();
+      invoke("open_native_tray").catch(() => {});
+    });
+
+    this.hint = el("div", "c-tray-hint", esc(tr("Clique: abrir · Botão direito: ações do app")));
+
+    body.append(top, this.search, this.grid, this.selBox, nativeRow, this.hint);
+
+    const refreshLink = el("button", "link", `${fi("\uE72C")}${esc(tr("Atualizar"))}`);
+    refreshLink.addEventListener("click", () => this.load());
+    foot.appendChild(refreshLink);
+
+    const winLink = el("button", "link", `${fi("\uE8A7")}${esc(tr("Bandeja do Windows (menus próprios)"))}`);
+    winLink.addEventListener("click", () => {
+      conceal();
+      invoke("open_native_tray").catch(() => {});
+    });
+    foot.appendChild(winLink);
+
+    return this.load();
+  },
+  update() {},
+  async load() {
+    const list = await invoke("get_tray_apps").catch(() => []);
+    if (mountedCard !== this) return;
+    this.apps = Array.isArray(list) ? list : [];
+    if (this.selected && !this.apps.some((a) => a.exe === this.selected.exe)) {
+      this.selected = null;
+    } else if (this.selected) {
+      this.selected = this.apps.find((a) => a.exe === this.selected.exe) || null;
+    }
+    this.search.hidden = this.apps.length <= 12;
+    this.paint();
+  },
+  paint() {
+    const bgCount = this.apps.filter((a) => a.in_tray).length;
+    const openCount = this.apps.length - bgCount;
+    this.summary.textContent = tr("{bg} em 2º plano · {open} abertos", { bg: bgCount, open: openCount });
+
+    const list = this.apps.filter((a) => {
+      if (this.onlyTray && !a.in_tray) return false;
+      if (this.query && !a.name.toLowerCase().includes(this.query) && !a.exe.toLowerCase().includes(this.query)) {
+        return false;
+      }
+      return true;
+    });
+
+    this.grid.innerHTML = "";
+    if (!list.length) {
+      this.grid.innerHTML = `<div class="c-empty c-tray-empty">${esc(tr("Nenhum app encontrado."))}</div>`;
+    } else {
+      for (const a of list) {
+        const b = el("button", `c-tray-item${a.in_tray ? " is-bg" : " is-open"}${this.selected?.exe === a.exe ? " sel" : ""}`);
+        const ico = el("span", "c-tray-ico", esc((a.name || "?").charAt(0).toUpperCase()));
+        exeIcon(a.exe).then((url) => {
+          if (url && ico.isConnected) ico.innerHTML = `<img src="${url}" alt="">`;
+        });
+        const dot = el("span", "c-tray-dot");
+        const name = el("span", "c-tray-lbl", esc(a.name));
+        b.append(ico, dot, name);
+        const st = a.in_tray ? tr("2º plano") : tr("Aberto");
+        const ram = a.mem_bytes ? ` · ${fmtBytes(a.mem_bytes)}` : "";
+        b.title = `${a.name} (${st}${ram})`;
+        b.addEventListener("click", () => {
+          invoke("tray_app_action", { exe: a.exe, hwnd: a.hwnd ?? null, action: "open" }).catch(() => {});
+          hide();
+        });
+        b.addEventListener("contextmenu", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          this.selected = this.selected?.exe === a.exe ? null : a;
+          this.paint();
+        });
+        this.grid.appendChild(b);
+      }
+    }
+    this.paintSelected();
+    syncHeight(false);
+  },
+  paintSelected() {
+    const a = this.selected;
+    this.selBox.hidden = !a;
+    if (!a) {
+      this.selBox.innerHTML = "";
+      return;
+    }
+    this.selBox.innerHTML = "";
+    const head = el("div", "c-tray-sel-head");
+    const ico = el("span", "c-tray-sel-ico", esc((a.name || "?").charAt(0).toUpperCase()));
+    exeIcon(a.exe).then((url) => {
+      if (url && ico.isConnected) ico.innerHTML = `<img src="${url}" alt="">`;
+    });
+    const parts = [a.in_tray ? tr("2º plano") : tr("Aberto")];
+    if (a.mem_bytes) parts.push(fmtBytes(a.mem_bytes));
+    if (a.procs > 1) parts.push(`${a.procs} ${tr("proc.")}`);
+    const meta = el("div", "c-tray-sel-meta", `<b>${esc(a.name)}</b><small>${esc(parts.join(" · "))}</small>`);
+    const closeSel = el("button", "c-tray-sel-x", fi("\uE711"));
+    closeSel.title = tr("Fechar");
+    closeSel.addEventListener("click", () => {
+      this.selected = null;
+      this.paint();
+    });
+    head.append(ico, meta, closeSel);
+
+    const acts = el("div", "c-tray-acts");
+    const mk = (glyph, label, action, danger = false) => {
+      const btn = el("button", `c-tray-act${danger ? " danger" : ""}`, `${fi(glyph)}<span>${esc(tr(label))}</span>`);
+      btn.addEventListener("click", async () => {
+        await invoke("tray_app_action", { exe: a.exe, hwnd: a.hwnd ?? null, action }).catch(() => {});
+        if (action === "kill") {
+          this.selected = null;
+          setTimeout(() => mountedCard === this && this.load(), 260);
+        } else {
+          hide();
+        }
+      });
+      acts.appendChild(btn);
+    };
+    mk("\uE8A7", a.in_tray ? "Abrir" : "Mostrar", "open");
+    mk("\uE8B7", "Abrir local", "location");
+    mk("\uEA18", "Como admin", "admin");
+    mk("\uE894", "Finalizar tarefa", "kill", true);
+
+    this.selBox.append(head, acts);
+  },
+};
+
 const CARDS = {
   mixer: mixerCard,
   volume: volumeCard,
@@ -2617,6 +2785,7 @@ const CARDS = {
   power: powerCard,
   clipboard: clipboardCard,
   launcher: launcherCard,
+  tray: trayCard,
 };
 
 /** Card montado agora (o radio.js marca ao montar). Dados que chegam entre o "abrir" e a

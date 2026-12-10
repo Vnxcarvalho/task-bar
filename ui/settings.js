@@ -715,6 +715,16 @@ function widgetRows(id, a, off, defaultGlyph) {
     spec.push(
       wSeg("style", "capsule", [["capsule", "Cápsula + seta"], ["simple", "Ícone simples"]], "Estilo na barra", "No modo simples, o clique abre direto o painel de aparelhos."),
     );
+  } else if (id === "tray") {
+    spec.push(
+      wSeg(
+        "clickAction",
+        "card",
+        [["card", "Card do taskdock"], ["windows", "Bandeja do Windows"]],
+        "Ação ao clicar",
+        "O botão direito na setinha sempre abre a outra opção (a bandeja nativa do Windows tem os menus próprios de cada app).",
+      ),
+    );
   } else if (id === "clip") {
     const r = document.createElement("div");
     r.className = "row";

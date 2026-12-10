@@ -2139,6 +2139,233 @@ fn package_dir(family: &str) -> Option<std::path::PathBuf> {
     }
 }
 
+/// Verifica se o HWND ainda existe e tem janela visivel ou minimizada (para trazer para frente).
+pub fn is_window_visible_or_minimized(hwnd: isize) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::IsWindow;
+    let h = hwnd_from(hwnd);
+    unsafe { IsWindow(Some(h)).as_bool() && (IsWindowVisible(h).as_bool() || IsIconic(h).as_bool()) }
+}
+
+/// App em execucao com janela na bandeja / segundo plano (listado sob demanda no card da Bandeja).
+#[derive(serde::Serialize, Clone)]
+pub struct TrayApp {
+    pub name: String,
+    pub exe: String,
+    pub hwnd: Option<isize>,
+    /// `true` se esta minimizado para a bandeja / segundo plano (sem janela aberta na tela).
+    pub in_tray: bool,
+    pub mem_bytes: u64,
+    pub procs: usize,
+}
+
+fn is_system_background_exe(low_path: &str) -> bool {
+    let fname = std::path::Path::new(low_path)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or(low_path);
+    // Mantem utilitarios reais de bandeja (Seguranca do Windows, OneDrive).
+    if matches!(fname, "securityhealthsystray.exe" | "onedrive.exe") {
+        return false;
+    }
+    if low_path.contains("\\windows\\systemapps\\")
+        || low_path.contains("\\windows\\immersivecontrolpanel\\")
+        || low_path.contains("\\windows\\system32\\")
+        || low_path.contains("\\windows\\syswow64\\")
+    {
+        return true;
+    }
+    matches!(
+        fname,
+        "explorer.exe"
+            | "applicationframehost.exe"
+            | "msedgewebview2.exe"
+            | "webviewhost.exe"
+            | "runtimebroker.exe"
+            | "shellexperiencehost.exe"
+            | "startmenuexperiencehost.exe"
+            | "searchhost.exe"
+            | "searchapp.exe"
+            | "textinputhost.exe"
+            | "lockapp.exe"
+            | "conhost.exe"
+            | "ctfmon.exe"
+            | "dwm.exe"
+            | "sihost.exe"
+            | "taskhostw.exe"
+            | "dllhost.exe"
+            | "backgroundtaskhost.exe"
+            | "widgets.exe"
+            | "widgetservice.exe"
+            | "phoneexperiencehost.exe"
+            | "crossdeviceresume.exe"
+            | "gamebar.exe"
+            | "gamebarftserver.exe"
+            | "taskdock.exe"
+            | "nvidia overlay.exe"
+            | "nvcontainer.exe"
+            | "crashpad_handler.exe"
+            | "crashhandler.exe"
+            | "crashhandler64.exe"
+            | "steamerrorreporter.exe"
+            | "steamerrorreporter64.exe"
+            | "language_server_windows_x64.exe"
+    )
+}
+
+/// Lista sob demanda os apps rodando em segundo plano / bandeja (e os abertos), com icone,
+/// nome amigavel e RAM — usando apenas APIs padrao do Windows (0% CPU quando o card esta fechado).
+pub fn list_tray_apps() -> Vec<TrayApp> {
+    use std::collections::{HashMap, HashSet};
+    use windows::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+    };
+    use windows::Win32::System::ProcessStatus::{
+        GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,
+    };
+
+    // 1) Janelas visiveis reais (mesmo criterio da barra) para distinguir "Aberto" vs "2o plano".
+    let open_wins = list_windows();
+    let mut visible_by_key: HashMap<String, isize> = HashMap::new();
+    for w in &open_wins {
+        if let Some(ref e) = w.exe {
+            let resolved = launch_target(e);
+            let k = if resolved.to_lowercase().starts_with("shell:") {
+                e.to_lowercase()
+            } else {
+                resolved.to_lowercase()
+            };
+            visible_by_key.entry(k).or_insert(w.hwnd);
+        }
+    }
+
+    // 2) Todas as janelas top-level (inclusive ocultas da bandeja!) para achar apps GUI ativos.
+    let mut all_hwnds: Vec<isize> = Vec::new();
+    unsafe {
+        let _ = EnumWindows(
+            Some(collect),
+            LPARAM(&mut all_hwnds as *mut Vec<isize> as isize),
+        );
+    }
+    let own = std::process::id();
+    let mut pid_hwnd: HashMap<u32, isize> = HashMap::new();
+    let mut gui_pids: HashSet<u32> = HashSet::new();
+    for &h in &all_hwnds {
+        let p = window_pid(h);
+        if p > 4 && p != own {
+            gui_pids.insert(p);
+            pid_hwnd.entry(p).or_insert(h);
+        }
+    }
+
+    // 3) Agrupa por executavel resolvido (ex.: steamwebhelper -> steam.exe).
+    struct Entry {
+        exe: String,
+        hwnd: Option<isize>,
+        in_tray: bool,
+        mem: u64,
+        procs: usize,
+    }
+    let mut by_key: HashMap<String, Entry> = HashMap::new();
+    let mut exe_for_pid: HashMap<u32, String> = HashMap::new();
+
+    for &p in &gui_pids {
+        let Some(raw) = process_exe(p) else { continue };
+        let resolved = launch_target(&raw);
+        let exe = if resolved.to_lowercase().starts_with("shell:") { raw } else { resolved };
+        let low = exe.to_lowercase();
+        if is_system_background_exe(&low) {
+            continue;
+        }
+        exe_for_pid.insert(p, low.clone());
+        let vis_hwnd = visible_by_key.get(&low).copied();
+        let entry = by_key.entry(low).or_insert(Entry {
+            exe,
+            hwnd: vis_hwnd.or_else(|| pid_hwnd.get(&p).copied()),
+            in_tray: vis_hwnd.is_none(),
+            mem: 0,
+            procs: 0,
+        });
+        if vis_hwnd.is_some() {
+            entry.in_tray = false;
+            entry.hwnd = vis_hwnd;
+        }
+    }
+
+    // 4) Soma RAM e contagem de processos de cada app encontrado (1 unico snapshot).
+    unsafe {
+        if let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) {
+            let mut pe = PROCESSENTRY32W {
+                dwSize: size_of::<PROCESSENTRY32W>() as u32,
+                ..Default::default()
+            };
+            let mut ok = Process32FirstW(snap, &mut pe).is_ok();
+            while ok {
+                let pid = pe.th32ProcessID;
+                if pid > 4 && pid != own {
+                    let key_opt = exe_for_pid.get(&pid).cloned().or_else(|| {
+                        let raw = process_exe(pid)?;
+                        let resolved = launch_target(&raw);
+                        let exe = if resolved.to_lowercase().starts_with("shell:") { raw } else { resolved };
+                        let low = exe.to_lowercase();
+                        by_key.contains_key(&low).then_some(low)
+                    });
+                    if let Some(k) = key_opt {
+                        if let Some(ent) = by_key.get_mut(&k) {
+                            ent.procs += 1;
+                            if let Ok(h) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) {
+                                let mut c = PROCESS_MEMORY_COUNTERS_EX {
+                                    cb: size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32,
+                                    ..Default::default()
+                                };
+                                if GetProcessMemoryInfo(
+                                    h,
+                                    &mut c as *mut PROCESS_MEMORY_COUNTERS_EX as *mut PROCESS_MEMORY_COUNTERS,
+                                    c.cb,
+                                )
+                                .is_ok()
+                                {
+                                    ent.mem = ent.mem.saturating_add(c.PrivateUsage as u64);
+                                }
+                                let _ = CloseHandle(h);
+                            }
+                        }
+                    }
+                }
+                ok = Process32NextW(snap, &mut pe).is_ok();
+            }
+            let _ = CloseHandle(snap);
+        }
+    }
+
+    let mut out: Vec<TrayApp> = by_key
+        .into_values()
+        .map(|e| {
+            let name = file_description(&e.exe).unwrap_or_else(|| {
+                std::path::Path::new(&e.exe)
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| e.exe.clone())
+            });
+            TrayApp {
+                name,
+                exe: e.exe,
+                hwnd: e.hwnd,
+                in_tray: e.in_tray,
+                mem_bytes: e.mem,
+                procs: e.procs.max(1),
+            }
+        })
+        .collect();
+
+    // Apps ocultos na bandeja / 2o plano primeiro, depois apps abertos, em ordem alfabetica.
+    out.sort_by(|a, b| {
+        b.in_tray
+            .cmp(&a.in_tray)
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
+    out
+}
+
 #[cfg(test)]
 mod launch_target_tests {
     use super::*;

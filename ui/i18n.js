@@ -878,6 +878,20 @@ const EN = {
   "Ativar no Windows": "Enable in Windows",
   "Efeitos de transparência desligados no Windows": "Windows Transparency Effects are turned off",
   "O Windows só borra o fundo com essa opção ligada (usando vidro translúcido leve enquanto estiver desligada).": "Windows only blurs behind windows when this setting is on (using clean translucent glass while it is off).",
+  "Só 2º plano": "Background only",
+  "Filtrar apps...": "Filter apps...",
+  "Bandeja do Windows (menus próprios)": "Windows Tray (native app menus)",
+  "Abre a bandeja nativa do Windows neste monitor para acessar menus internos de cada app": "Opens the native Windows system tray on this monitor to access each app's internal menus",
+  "Clique: abrir · Botão direito: ações do app": "Click: open · Right-click: app actions",
+  "{bg} em 2º plano · {open} abertos": "{bg} in background · {open} open",
+  "Nenhum app encontrado.": "No apps found.",
+  "2º plano": "Background",
+  "Aberto": "Open",
+  "proc.": "procs",
+  "Mostrar": "Show",
+  "Card do taskdock": "taskdock Card",
+  "Bandeja do Windows": "Windows Tray",
+  "O botão direito na setinha sempre abre a outra opção (a bandeja nativa do Windows tem os menus próprios de cada app).": "Right-clicking the arrow always opens the other option (the native Windows tray has each app's own menus).",
 };
 
 /** Texto no idioma escolhido. `{nome}` no texto e trocado por `vars.nome`. */

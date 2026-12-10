@@ -1789,6 +1789,8 @@ function openRadioPanel(kind, el) {
 listen("radio-panel", (e) => {
   $("cap-wifi").classList.toggle("panel-open", e.payload === "wifi");
   $("cap-bt").classList.toggle("panel-open", e.payload === "bluetooth");
+  trayCardOpen = e.payload === "tray";
+  syncTrayArrow();
   const card = e.payload && e.payload !== "wifi" && e.payload !== "bluetooth";
   cardAnchor?.classList.toggle("card-open", !!card);
   if (!card) cardAnchor = null;
@@ -1966,14 +1968,32 @@ $("btn-notif").addEventListener("contextmenu", async (e) => {
 for (const [id, action] of Object.entries(shellButtons)) {
   $(id).addEventListener("click", () => invoke("shell_action", { action }));
 }
-// Icones ocultos: a setinha vira para baixo enquanto o painel do Windows esta aberto.
-$("btn-eject").addEventListener("click", () => {
-  const btn = $("btn-eject");
-  btn.classList.toggle("open");
-  const r = btn.getBoundingClientRect();
+// Icones ocultos: abre o card proprio do taskdock (ou a bandeja nativa do Windows);
+// o botao direito na setinha sempre abre a outra opcao. A setinha gira enquanto aberto.
+let trayFlyoutOpen = false;
+let trayCardOpen = false;
+function syncTrayArrow() {
+  $("btn-eject").classList.toggle("open", trayFlyoutOpen || trayCardOpen);
+}
+function openNativeTrayBtn() {
+  const r = $("btn-eject").getBoundingClientRect();
   invoke("toggle_tray", { x: r.left + r.width / 2 });
+}
+$("btn-eject").addEventListener("click", () => {
+  if (wCfg("tray").clickAction === "windows") openNativeTrayBtn();
+  else openRadioPanel("tray", $("tray"));
 });
-listen("tray-flyout", (e) => $("btn-eject").classList.toggle("open", !!e.payload));
+$("btn-eject").addEventListener("contextmenu", (e) => {
+  if (e.shiftKey) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (wCfg("tray").clickAction === "windows") openRadioPanel("tray", $("tray"));
+  else openNativeTrayBtn();
+});
+listen("tray-flyout", (e) => {
+  trayFlyoutOpen = !!e.payload;
+  syncTrayArrow();
+});
 
 // Cards dos medidores, utilidades e novos widgets.
 $("g-cpu").addEventListener("click", () => {
