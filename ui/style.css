@@ -105,8 +105,8 @@ svg .fill {
   /* Sem vaos: todos os itens colados; a sobra vai para os widgets elasticos e, se ainda
      sobrar, se divide igualmente nas pontas. */
   justify-content: center;
-  gap: var(--gap);
-  padding: 0 calc(var(--pad) + 2px);
+  gap: var(--group-gap, var(--gap));
+  padding: 0 var(--bar-px, calc(var(--pad) + 2px));
   overflow: hidden;
   background: var(--bar-bg);
   border-top: 1px solid rgba(255, 255, 255, 0.05);
@@ -159,21 +159,52 @@ body.compact.align-right #bar {
   align-self: flex-end;
 }
 
-/* Acabamento luminoso de vidro fosco (reflexo sutil na borda superior) */
+/* Vidro: semi-transparente limpo e uniforme (igual ao card, sem brilho artificial exagerado) */
+body.bar-glass #bar {
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+body.bar-glass.pos-top #bar {
+  border-top: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+body.bar-glass.compact #bar {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+/* Acabamento de vidro fosco */
 body.bar-frosted #bar {
-  border-top: 1px solid rgba(255, 255, 255, 0.2);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  border-top: 1px solid rgba(255, 255, 255, 0.18);
 }
 
 body.bar-frosted.pos-top #bar {
   border-top: none;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.2);
-  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.14);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.18);
 }
 
 body.bar-frosted.compact #bar {
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -1px 0 rgba(0, 0, 0, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+/* Vidro claro (estilo macOS: borda perolada suave e icones/texto escuros legiveis) */
+body.bar-light-glass #bar {
+  border-color: rgba(255, 255, 255, 0.52);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.62), inset 0 -1px 0 rgba(0, 0, 0, 0.1);
+}
+
+body.bar-light-ink {
+  --text: #15171e;
+  --muted: rgba(21, 23, 30, 0.62);
+  --dim: rgba(21, 23, 30, 0.78);
+  --icon: #1b1e26;
+  --btn-bg: rgba(0, 0, 0, 0.08);
+  --btn-hover: rgba(0, 0, 0, 0.14);
+  --pill-bg: rgba(255, 255, 255, 0.42);
+  --pill-border: rgba(0, 0, 0, 0.1);
+  --track: rgba(0, 0, 0, 0.16);
 }
 
 /* Com blur real do DWM no modo compacto: casa certinho com o raio de 8px do DWMWCP_ROUND */
@@ -181,26 +212,77 @@ body.bar-frosted.dwm-blur.compact #bar {
   border-radius: 8px;
 }
 
-/* Quando "Efeitos de transparencia" do Windows esta desligado: vidro translucido limpo
-   com brilho suave no topo (deixa o papel de parede aparecer atraves sem virar bloco opaco!) */
+/* Vidro fosco com papel de parede pre-borrado (quando "Efeitos de transparencia" do Windows
+   esta desligado): camada ::before controla o fosco (blur + --frost-alpha) e camada ::after
+   aplica a cor + transparencia do usuario (--frost-tint) independentemente, com 0% de custo! */
+body.bar-frosted.wp-frost #bar {
+  background: transparent;
+}
+
+body.bar-frosted.wp-frost #bar::before {
+  inset: 0;
+  z-index: -2;
+  filter: none;
+  opacity: var(--frost-alpha, 0.88);
+  background-image: var(--frost-wp);
+  background-size: var(--frost-w, 100vw) var(--frost-h, 100vh);
+  background-position: var(--frost-x, 0px) var(--frost-y, 0px);
+  background-repeat: no-repeat;
+}
+
+body.bar-frosted.wp-frost #bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--frost-tint, rgba(16, 18, 24, 0.34));
+  pointer-events: none;
+}
+
+/* Reserva caso o desktop nao tenha imagem de papel de parede (cor solida): fosco limpo */
 body.bar-frosted.css-glass #bar {
-  background-image: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.15) 0%,
-    rgba(255, 255, 255, 0.04) 45%,
-    rgba(0, 0, 0, 0.08) 100%
-  );
+  background: var(--frost-tint, rgba(20, 21, 26, 0.72));
 }
 
 .setting-hidden {
   display: none !important;
 }
 
-/* As zonas (esquerda, apps, direita) so definem a ordem: os itens delas viram filhos
-   diretos da barra, para ficarem todos colados com o mesmo espacamento. */
+/* Disposicao do conteudo na barra em largura total (Centro, Esquerda, Direita ou Pontas). */
+body.bar-content-start #bar {
+  justify-content: flex-start;
+}
+
+body.bar-content-end #bar {
+  justify-content: flex-end;
+}
+
+body.bar-content-spread #bar {
+  justify-content: space-between;
+}
+
+/* Zonas flexiveis: permitem espacamento independente entre apps, widgets e grupos, e
+   alinhamento "Pontas" (esquerda / apps no centro / direita). Esconde zona vazia para nao
+   sobrar espaco fantasma. */
 .group,
 #tiles {
-  display: contents;
+  display: flex;
+  align-items: center;
+  flex: none;
+  translate: var(--bar-ox, 0px) 0;
+}
+
+.group {
+  gap: var(--widget-gap, var(--gap));
+}
+
+#tiles {
+  gap: var(--app-gap, var(--gap));
+}
+
+.group:not(:has(> :not(.user-hidden):not(.auto-hidden):not(.setting-hidden):not([hidden]))),
+#tiles:not(:has(> :not(.user-hidden):not(.auto-hidden):not(.setting-hidden):not([hidden]))) {
+  display: none;
 }
 
 .pill {
@@ -372,16 +454,20 @@ body.bar-frosted.css-glass #bar {
    da barra, para parecer a marca do taskdock e nao mais um app aberto. */
 /* Media: tambem sem o cartao, um pouco menor que a pilula. */
 .logo-large {
-  --logo-size: calc(var(--pill-h) + 2 * var(--pad) - 4px);
+  --logo-size: var(--logo-px, calc(var(--pill-h) + 2 * var(--pad) - 4px));
 }
 
 .logo-medium {
-  --logo-size: calc(var(--pill-h) - 4px);
+  --logo-size: var(--logo-px, calc(var(--pill-h) - 4px));
+}
+
+#bar .start {
+  margin-right: var(--start-gap, 0px);
 }
 
 :is(.logo-large, .logo-medium) #bar .start {
   width: var(--logo-size);
-  margin: 0 2px;
+  margin: 0 var(--start-gap, 2px) 0 2px;
   background: transparent !important;
   border-color: transparent !important;
   box-shadow: none !important;
@@ -549,7 +635,7 @@ body.bar-frosted.css-glass #bar {
 
 .tile {
   position: relative;
-  width: 48px;
+  width: var(--tile-w, var(--tile-w-def, 48px));
   height: var(--pill-h);
   flex: none;
   display: grid;
@@ -571,8 +657,9 @@ body.bar-frosted.css-glass #bar {
 
 .icon,
 .fallback {
-  width: 32px;
-  height: 32px;
+  width: var(--icon-px, var(--icon-px-def, 32px));
+  height: var(--icon-px, var(--icon-px-def, 32px));
+  translate: 0 var(--icon-oy, 0px);
   transition: transform 0.12s ease-out;
   pointer-events: none;
 }
@@ -892,12 +979,16 @@ body.bat-icon .bat-shape {
   top: 50%;
   transform: translate(-50%, -50%);
   font-size: 9px;
-  color: #fff;
+  color: var(--bat-bolt, #fff);
   text-shadow: 0 0 2px rgba(0, 0, 0, 0.9);
 }
 
 .bat.charging .bat-bolt {
   display: block;
+}
+
+.bat.hide-bolt .bat-bolt {
+  display: none !important;
 }
 
 .gauge .ring-fg.warn {
@@ -925,8 +1016,8 @@ body.bat-icon .bat-shape {
   font-variant-numeric: tabular-nums;
 }
 
-.bat.charging .gauge-ico {
-  color: var(--ok);
+.bat.charging:not(.hide-bolt) .gauge-ico {
+  color: var(--bat-bolt, var(--ok));
 }
 
 /* Bateria dos aparelhos: um medidor por aparelho, dentro de uma pilula so */
@@ -948,8 +1039,8 @@ body.bat-icon .bat-shape {
   stroke: var(--ok);
 }
 
-.dev.charging .gauge-ico {
-  color: var(--ok);
+.devices:not(.hide-bolt) .dev.charging .gauge-ico {
+  color: var(--dev-bolt, var(--ok));
 }
 
 /* Aparelho dormindo: mostra a ultima leitura, apagada */
@@ -1127,25 +1218,18 @@ body.bat-icon .bat-shape {
    Opcoes dos apps (configuracoes)
    --------------------------------------------------------------------------- */
 
-/* Tamanho dos icones (o padrao, "large", e o que esta acima: 48px / 32px) */
-.icons-medium .tile {
-  width: 44px;
+/* Tamanho dos icones (o padrao, "large", e 48px / 32px; sliders exatos sobrescrevem via --tile-w / --icon-px) */
+.icons-medium {
+  --tile-w-def: 44px;
+  --icon-px-def: 28px;
 }
 
-.icons-medium .icon,
-.icons-medium .fallback {
-  width: 28px;
-  height: 28px;
+.icons-small {
+  --tile-w-def: 40px;
+  --icon-px-def: 24px;
 }
 
-.icons-small .tile {
-  width: 40px;
-}
-
-.icons-small .icon,
 .icons-small .fallback {
-  width: 24px;
-  height: 24px;
   font-size: 13px;
 }
 
@@ -1186,21 +1270,31 @@ body.bat-icon .bat-shape {
   width: 28px;
 }
 
-/* Ampliacao: o JS controla a escala; sem o "pulinho" padrao do hover */
+/* Ampliacao estilo macOS (100% GPU): curva fluida, vizinhos abrem espaco e retorno amortecido */
 .magnify .tile:hover .icon,
-.magnify .tile:hover .fallback {
+.magnify .tile:hover .fallback,
+.magnify .start:hover .startlogo {
   transform: none;
 }
 
 .magnify .icon,
-.magnify .fallback {
-  transition: transform 0.08s linear;
-  transform-origin: 50% 70%;
+.magnify .fallback,
+.magnify .startlogo {
+  transition: transform 0.1s cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: 50% 82%;
+  will-change: transform;
 }
 
-.pos-top .magnify .icon,
-.pos-top.magnify .icon {
-  transform-origin: 50% 30%;
+.magnify #bar.mag-exit .icon,
+.magnify #bar.mag-exit .fallback,
+.magnify #bar.mag-exit .startlogo {
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pos-top.magnify .icon,
+.pos-top.magnify .fallback,
+.pos-top.magnify .startlogo {
+  transform-origin: 50% 18%;
 }
 
 /* ---------------------------------------------------------------------------

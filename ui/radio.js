@@ -132,29 +132,43 @@ const CARD_FONTS = {
   georgia: 'Georgia, "Times New Roman", serif',
   comic: '"Comic Sans MS", "Segoe Print", cursive',
 };
-function applyCardColors(glass) {
+function applyCardColors(mode) {
   const a = cardColors || {};
   const root = document.documentElement.style;
   const set = (k, v) => (v ? root.setProperty(k, v) : root.removeProperty(k));
   const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
-  set("--bg", a.cardBg ? (glass ? mix(a.cardBg, 55) : a.cardBg) : null);
-  set("--text", a.cardText || null);
-  set("--text-2", a.cardText ? mix(a.cardText, 78) : null);
-  set("--muted", a.cardText ? mix(a.cardText, 55) : null);
-  set("--faint", a.cardText ? mix(a.cardText, 28) : null);
+  const translucent = mode === "glass" || mode === "clear-glass";
+  let bgVal = null;
+  if (translucent && (a.cardGlassColor || a.cardGlassOpacity != null)) {
+    const col = a.cardGlassColor || a.cardBg || (mode === "clear-glass" ? "#121317" : "#18191e");
+    const defOp = mode === "clear-glass" ? 62 : glassBlurLive ? 52 : 86;
+    const op = Math.max(15, Math.min(95, Number(a.cardGlassOpacity ?? defOp)));
+    bgVal = mix(col, op);
+  } else if (a.cardBg) {
+    bgVal = translucent ? mix(a.cardBg, mode === "clear-glass" ? 62 : 55) : a.cardBg;
+  }
+  set("--bg", bgVal);
+  // Se o usuario escolheu um vidro bem claro nos cards com alta opacidade, mantem texto legivel.
+  const lightGlass = translucent && a.cardGlassColor && isLight(a.cardGlassColor) && (a.cardGlassOpacity ?? 62) >= 52;
+  const autoText = lightGlass ? "#16171c" : null;
+  const txt = a.cardText || autoText;
+  set("--text", txt);
+  set("--text-2", txt ? mix(txt, 78) : null);
+  set("--muted", txt ? mix(txt, 58) : null);
+  set("--faint", txt ? mix(txt, 28) : null);
   // Linhas, botoes e chips: a mesma cor em tons diferentes.
   const r = a.cardRow;
-  set("--row", r || null);
-  set("--chip", r || null);
-  set("--row-hover", r ? `color-mix(in srgb, ${r} 82%, #fff)` : null);
-  set("--ctrl", r ? `color-mix(in srgb, ${r} 80%, #fff)` : null);
-  set("--ctrl-hover", r ? `color-mix(in srgb, ${r} 70%, #fff)` : null);
+  set("--row", r || (lightGlass ? "rgba(0,0,0,0.07)" : null));
+  set("--chip", r || (lightGlass ? "rgba(0,0,0,0.09)" : null));
+  set("--row-hover", r ? `color-mix(in srgb, ${r} 82%, #fff)` : lightGlass ? "rgba(0,0,0,0.12)" : null);
+  set("--ctrl", r ? `color-mix(in srgb, ${r} 80%, #fff)` : lightGlass ? "rgba(0,0,0,0.14)" : null);
+  set("--ctrl-hover", r ? `color-mix(in srgb, ${r} 70%, #fff)` : lightGlass ? "rgba(0,0,0,0.2)" : null);
   for (const [k, v] of [["--bat", a.batColor], ["--cpu", a.cpuColor], ["--ram", a.ramColor], ["--disk", a.diskColor], ["--warn", a.warnColor], ["--bad", a.badColor]]) set(k, v || null);
   set("--font", CARD_FONTS[a.font] || null);
   document.documentElement.classList.toggle("no-anim", a.animations === false);
 }
 
-// Tema dos paineis: Sistema (segue o Windows), Escuro, Claro ou Vidro fosco.
+// Tema dos paineis: Sistema (segue o Windows), Escuro, Claro, Vidro (semi-transparente) ou Vidro fosco.
 let cardTheme = "system";
 // Comeca desligado: chamar o efeito da janela para "desligar" sem ele nunca ter sido
 // ligado fazia o Windows desenhar uma borda/cantos em volta do painel.
@@ -164,21 +178,22 @@ const lightQuery = window.matchMedia("(prefers-color-scheme: light)");
 function applyTheme() {
   const t = cardTheme === "system" ? (lightQuery.matches ? "light" : "dark") : cardTheme;
   const cls = document.documentElement.classList;
-  for (const k of ["dark", "light", "glass"]) cls.toggle(`theme-${k}`, t === k);
+  for (const k of ["dark", "light", "clear-glass", "glass"]) cls.toggle(`theme-${k}`, t === k);
   // Card de musica aberto: refaz as cores da capa no tema novo.
   if (kind === "media" && mediaCard.lastArt) tintFromArt(mediaCard.lastArt);
-  const glass = t === "glass";
-  applyCardColors(glass);
-  if (glass !== glassOn) {
-    glassOn = glass;
-    invoke("set_bar_effect", { frosted: glass })
+  const frosted = t === "glass";
+  applyCardColors(t);
+  if (frosted !== glassOn) {
+    glassOn = frosted;
+    invoke("set_bar_effect", { frosted })
       .then((live) => {
-        glassBlurLive = glass && !!live;
-        cls.toggle("theme-glass-soft", glass && !glassBlurLive);
+        glassBlurLive = frosted && !!live;
+        cls.toggle("theme-glass-soft", frosted && !glassBlurLive);
+        applyCardColors(t);
       })
       .catch(() => {});
   }
-  cls.toggle("theme-glass-soft", glass && !glassBlurLive);
+  cls.toggle("theme-glass-soft", frosted && !glassBlurLive);
 }
 lightQuery.addEventListener("change", applyTheme);
 listen("appearance-changed", applyAccent);

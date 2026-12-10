@@ -529,6 +529,11 @@ struct Layout {
     full_width: bool,
     bar_align: String,
     top: bool,
+    mon_x: i32,
+    mon_y: i32,
+    mon_w: u32,
+    mon_h: u32,
+    scale: f64,
     area: RECT,
     strip: Option<(RECT, i32, bool)>,
     round_corners: bool,
@@ -743,6 +748,11 @@ fn layout(window: &WebviewWindow) -> tauri::Result<Option<Layout>> {
         full_width: cfg.full_width,
         bar_align: cfg.bar_align,
         top,
+        mon_x: mon.position().x,
+        mon_y: mon.position().y,
+        mon_w: mon.size().width,
+        mon_h: mon.size().height,
+        scale,
         area,
         strip: want_strip.then_some((area, strip_h, top)),
         round_corners,
@@ -752,6 +762,22 @@ fn layout(window: &WebviewWindow) -> tauri::Result<Option<Layout>> {
 /// Ultima geometria fisica aplicada por barra (evita chamar layout/ABM_GETSTATE a cada 300 ms).
 static LAST_PLACED: LazyLock<Mutex<HashMap<String, (i32, i32, u32, u32)>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+
+#[derive(Serialize, Clone)]
+struct DockScreenRect {
+    rx: f64,
+    ry: f64,
+    mw: f64,
+    mh: f64,
+}
+
+#[derive(Serialize, Clone)]
+struct WallpaperBackdrop {
+    url: String,
+    style: u32,
+    tile: bool,
+    mtime: u64,
+}
 
 /// Dimensiona a janela e a posiciona na borda da tela.
 fn place(window: &WebviewWindow) -> tauri::Result<()> {
@@ -776,7 +802,20 @@ fn place(window: &WebviewWindow) -> tauri::Result<()> {
         .unwrap()
         .insert(window.label().to_string(), (x, y, w, h));
     window.set_size(PhysicalSize::new(w, h))?;
-    window.set_position(PhysicalPosition::new(x, y))
+    window.set_position(PhysicalPosition::new(x, y))?;
+    if DOCK_FROSTED.load(Ordering::Relaxed) && !DOCK_BLUR_LIVE.load(Ordering::Relaxed) {
+        let sc = l.scale.max(0.5);
+        let _ = window.emit(
+            "dock-rect",
+            DockScreenRect {
+                rx: (x - l.mon_x) as f64 / sc,
+                ry: (y - l.mon_y) as f64 / sc,
+                mw: l.mon_w as f64 / sc,
+                mh: l.mon_h as f64 / sc,
+            },
+        );
+    }
+    Ok(())
 }
 
 /// Reposiciona todas as barras.
@@ -1951,6 +1990,39 @@ fn get_windows_transparency() -> bool {
     sys::windows_transparency_enabled()
 }
 
+/// Posicao atual da barra relativa ao monitor (em px CSS) para alinhar o desfoque do papel de
+/// parede no modo "Vidro fosco" quando a transparencia do Windows esta desligada.
+#[tauri::command]
+fn get_dock_screen_rect(window: WebviewWindow) -> Option<DockScreenRect> {
+    let l = layout(&window).ok().flatten()?;
+    let sc = l.scale.max(0.5);
+    let (x, y) = window
+        .outer_position()
+        .map(|p| (p.x, p.y))
+        .unwrap_or((l.x, l.y));
+    Some(DockScreenRect {
+        rx: (x - l.mon_x) as f64 / sc,
+        ry: (y - l.mon_y) as f64 / sc,
+        mw: l.mon_w as f64 / sc,
+        mh: l.mon_h as f64 / sc,
+    })
+}
+
+/// Papel de parede ativo do Windows (chamado 1 vez so no modo "Vidro fosco" sem blur DWM).
+#[tauri::command]
+async fn get_wallpaper_backdrop() -> Result<Option<WallpaperBackdrop>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        sys::wallpaper_data_url().map(|(url, style, tile, mtime)| WallpaperBackdrop {
+            url,
+            style,
+            tile,
+            mtime,
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
 /// Ordem dos apps como aparecem na barra (para o Win+1...0).
 #[tauri::command]
 fn set_tile_order(keys: Vec<String>) {
@@ -2529,7 +2601,8 @@ fn panel_width(kind: &str) -> f64 {
         "volume" | "mic" => 60.0,
         "media" => 264.0,
         "power" => 240.0,
-        "bright" | "tools" => 280.0,
+        "bright" => 280.0,
+        "tools" => 340.0,
         "wifi" | "net" => 348.0,
         "clipboard" => 352.0,
         "launcher" => 390.0,
@@ -3434,7 +3507,7 @@ fn main() {
             radio_toggle, set_mic_volume, media_volume, set_media_volume, media_seek, mixer, set_output, set_app_volume, radio_panel_switch, notif_list, notif_dismiss, notif_clear, notif_open, dnd_get, dnd_set, take_settings_section, shell_action, get_location, hide_menu, menu_fit, open_settings, app_quit,
             get_settings, set_setting, set_bar_bounds, set_tile_order, get_monitors, get_monitor_focus, get_dock_monitor, set_active_widgets, get_disks,
             export_cfg_file, import_cfg_file, import_config,
-            toggle_tray, get_windows_accent, get_windows_transparency, set_bar_effect,
+            toggle_tray, get_windows_accent, get_windows_transparency, set_bar_effect, get_dock_screen_rect, get_wallpaper_backdrop,
             radio_panel, radio_panel_height, hide_radio_panel, wifi_list, wifi_connect, wifi_disconnect, bt_list,
             clipboard_list, clipboard_paste, clipboard_pin, clipboard_delete, clipboard_clear, clipboard_add_text, copy_text,
             awake_get, awake_toggle, pick_color, open_url, launcher_items,
@@ -3584,6 +3657,7 @@ fn main() {
                 let mut tick: u32 = 0;
                 let mut focus_usage = HashMap::new();
                 let mut last_transparency = sys::windows_transparency_enabled();
+                let mut last_wp_mtime: u64 = 0;
                 let mut last_cpu: f32 = 0.0;
                 let mut last_mem: u32 = 0;
                 let mut last_bat: Option<Battery> = None;
@@ -3598,6 +3672,21 @@ fn main() {
                             last_transparency = now_tr;
                             sync_frosted_windows(&handle, now_tr);
                         }
+                    }
+                    // Se o dock usa "Vidro fosco" com blur de papel de parede (transparencia do
+                    // Windows desligada), verifica a cada ~10,5 s se o papel de parede mudou.
+                    if DOCK_FROSTED.load(Ordering::Relaxed) && !DOCK_BLUR_LIVE.load(Ordering::Relaxed) {
+                        if tick % 7 == 0 {
+                            let mt = sys::wallpaper_mtime();
+                            if last_wp_mtime != 0 && mt != 0 && mt != last_wp_mtime {
+                                let _ = handle.emit("wallpaper-changed", mt);
+                            }
+                            if mt != 0 {
+                                last_wp_mtime = mt;
+                            }
+                        }
+                    } else {
+                        last_wp_mtime = 0;
                     }
                     let active_mask = ACTIVE_WIDGETS.load(Ordering::Relaxed);
                     let radio_open = handle

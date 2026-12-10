@@ -332,6 +332,7 @@ function applySettings(next) {
     }).catch(() => {});
   }
   renderClock();
+  syncFrostRect();
   queueFit();
   requestAnimationFrame(() => reportBounds(true));
 }
@@ -370,15 +371,162 @@ const FONTS = {
   comic: '"Comic Sans MS", "Segoe Print", cursive',
 };
 
-let barFrosted = false; // efeito vidro fosco pedido pelo tema
+let barGlass = false; // modo "Vidro" (cristalino translucido, sem embaçar, 0% blur)
+let barFrosted = false; // modo "Vidro fosco" (Acrylic real ou desfoque do papel de parede)
 let barBlurLive = false; // blur real do DWM ativo (Efeitos de transparencia do Windows ligados)
 let curAppearance = {};
 
+// Cache leve do papel de parede pre-borrado (usado SOMENTE em "Vidro fosco" quando
+// "Efeitos de transparencia" do Windows esta desligado; liberado ao sair desse modo).
+let frostRaw = null; // { url, style, tile, mtime }
+let frostRect = null; // { rx, ry, mw, mh } em px CSS relativos ao monitor
+let frostDataUrl = null;
+let frostBuiltKey = "";
+let frostGen = 0;
+
+function clearFrostWallpaper() {
+  frostGen++;
+  frostRaw = null;
+  frostDataUrl = null;
+  frostBuiltKey = "";
+  const root = document.documentElement.style;
+  for (const k of ["--frost-wp", "--frost-w", "--frost-h", "--frost-x", "--frost-y", "--frost-tint", "--frost-alpha"]) {
+    root.removeProperty(k);
+  }
+  document.body.classList.remove("wp-frost");
+}
+
+function syncFrostRect(rect) {
+  if (rect && rect.mw > 0 && rect.mh > 0) frostRect = rect;
+  if (!barFrosted || barBlurLive || !frostDataUrl || !frostRect) return;
+  const zoom = (cfg.size || 100) / 100 || 1;
+  const root = document.documentElement.style;
+  root.setProperty("--frost-w", `${(frostRect.mw / zoom).toFixed(2)}px`);
+  root.setProperty("--frost-h", `${(frostRect.mh / zoom).toFixed(2)}px`);
+  root.setProperty("--frost-x", `${(-frostRect.rx / zoom).toFixed(2)}px`);
+  root.setProperty("--frost-y", `${(-frostRect.ry / zoom).toFixed(2)}px`);
+}
+
+function loadImg(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = src;
+  });
+}
+
+async function buildBlurredWallpaper(raw, mw, mh, blurPx) {
+  const img = await loadImg(raw.url);
+  const iw = img.naturalWidth || mw;
+  const ih = img.naturalHeight || mh;
+  const scale = Math.min(0.35, 720 / Math.max(mw, 1));
+  const cw = Math.max(160, Math.round(mw * scale));
+  const ch = Math.max(90, Math.round(mh * scale));
+
+  const src = document.createElement("canvas");
+  src.width = cw;
+  src.height = ch;
+  const sctx = src.getContext("2d");
+  sctx.fillStyle = "#101216";
+  sctx.fillRect(0, 0, cw, ch);
+  if (raw.style === 2) {
+    sctx.drawImage(img, 0, 0, cw, ch);
+  } else if (raw.style === 6) {
+    const k = Math.min(cw / iw, ch / ih);
+    const dw = iw * k;
+    const dh = ih * k;
+    sctx.drawImage(img, (cw - dw) / 2, (ch - dh) / 2, dw, dh);
+  } else if (raw.style === 0 && !raw.tile) {
+    const dw = iw * scale;
+    const dh = ih * scale;
+    sctx.drawImage(img, (cw - dw) / 2, (ch - dh) / 2, dw, dh);
+  } else {
+    // Fill (10) / Span (22) / padrao: cobre todo o monitor mantendo proporcao (cover)
+    const k = Math.max(cw / iw, ch / ih);
+    const dw = iw * k;
+    const dh = ih * k;
+    sctx.drawImage(img, (cw - dw) / 2, (ch - dh) / 2, dw, dh);
+  }
+
+  const blur = Math.max(1, blurPx * scale);
+  const pad = Math.ceil(blur * 2.5);
+  const padded = document.createElement("canvas");
+  padded.width = cw + pad * 2;
+  padded.height = ch + pad * 2;
+  const pctx = padded.getContext("2d");
+  // Estica levemente nas bordas para o blur nao puxar preto/transparente nos cantos da tela
+  pctx.drawImage(src, 0, 0, cw, ch, 0, 0, padded.width, padded.height);
+  pctx.drawImage(src, pad, pad);
+
+  const out = document.createElement("canvas");
+  out.width = cw;
+  out.height = ch;
+  const octx = out.getContext("2d");
+  octx.filter = `blur(${blur.toFixed(1)}px) saturate(1.32)`;
+  octx.drawImage(padded, -pad, -pad);
+  return out.toDataURL("image/jpeg", 0.86);
+}
+
+async function ensureFrostWallpaper(forceReload = false) {
+  if (!barFrosted || barBlurLive) {
+    clearFrostWallpaper();
+    return;
+  }
+  const gen = ++frostGen;
+  if (!frostRect) {
+    const r = await invoke("get_dock_screen_rect").catch(() => null);
+    if (gen !== frostGen) return;
+    if (r && r.mw > 0 && r.mh > 0) frostRect = r;
+  }
+  if (!frostRaw || forceReload) {
+    const data = await invoke("get_wallpaper_backdrop").catch(() => null);
+    if (gen !== frostGen) return;
+    if (!data?.url) {
+      document.body.classList.remove("wp-frost");
+      return;
+    }
+    frostRaw = data;
+  }
+  const mw = frostRect?.mw || window.screen.width || 1920;
+  const mh = frostRect?.mh || window.screen.height || 1080;
+  const blurPx = Math.max(6, Math.min(36, Number(curAppearance.frostBlur ?? 20)));
+  const key = `${frostRaw.mtime}:${blurPx}:${Math.round(mw)}x${Math.round(mh)}`;
+  if (key !== frostBuiltKey || !frostDataUrl) {
+    try {
+      const url = await buildBlurredWallpaper(frostRaw, mw, mh, blurPx);
+      if (gen !== frostGen) return;
+      frostDataUrl = url;
+      frostBuiltKey = key;
+    } catch {
+      return;
+    }
+  }
+  document.documentElement.style.setProperty("--frost-wp", `url("${frostDataUrl}")`);
+  syncFrostRect();
+  applyFrostedClasses();
+}
+
+function isLightHex(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || "");
+  if (!m) return false;
+  const n = parseInt(m[1], 16);
+  return 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 170;
+}
+
 function applyFrostedClasses() {
   const b = document.body.classList;
+  const useWp = barFrosted && !barBlurLive && !!frostDataUrl;
+  const gCol = curAppearance.bgColor || (barGlass ? "#ffffff" : "#0b0b0c");
+  const gOp = curAppearance.bgOpacity ?? (barGlass ? 22 : 34);
+  const lightGlass = (barGlass || barFrosted) && isLightHex(gCol);
+  b.toggle("bar-glass", barGlass);
   b.toggle("bar-frosted", barFrosted);
+  b.toggle("bar-light-glass", lightGlass);
+  b.toggle("bar-light-ink", lightGlass && gOp >= 30 && !curAppearance.textColor && !curAppearance.iconColor);
   b.toggle("dwm-blur", barFrosted && barBlurLive);
-  b.toggle("css-glass", barFrosted && !barBlurLive);
+  b.toggle("wp-frost", useWp);
+  b.toggle("css-glass", barFrosted && !barBlurLive && !useWp);
 }
 
 /** Opcoes personalizadas de um widget especifico (appearance.widgets[id]). */
@@ -442,6 +590,11 @@ function applyWidgetCustomization(a) {
       el.style.removeProperty("--w-radius");
       el.removeAttribute("data-custom-radius");
     }
+    // Escala, margens e deslocamento vertical individuais (0% custo em repouso).
+    el.style.zoom = w.scale != null && w.scale !== 100 ? String(w.scale / 100) : "";
+    el.style.marginLeft = w.ml ? `${w.ml}px` : "";
+    el.style.marginRight = w.mr ? `${w.mr}px` : "";
+    el.style.translate = w.oy ? `0 ${w.oy}px` : "";
     // Largura / estilo genericos.
     el.classList.toggle("w-compact", w.width === "compact" || w.style === "compact");
     el.classList.toggle("w-wide", w.width === "wide");
@@ -511,6 +664,16 @@ function applyWidgetCustomization(a) {
   if (wd.color) $("disk").style.setProperty("--disk", wd.color);
   else $("disk").style.removeProperty("--disk");
 
+  const wbat = map["g-bat"] || {};
+  $("g-bat").classList.toggle("hide-bolt", wbat.showBolt === false);
+  if (wbat.boltColor) $("g-bat").style.setProperty("--bat-bolt", wbat.boltColor);
+  else $("g-bat").style.removeProperty("--bat-bolt");
+
+  const wdev = map.devices || {};
+  $("devices").classList.toggle("hide-bolt", wdev.showBolt === false);
+  if (wdev.boltColor) $("devices").style.setProperty("--dev-bolt", wdev.boltColor);
+  else $("devices").style.removeProperty("--dev-bolt");
+
   const wnot = map.notif || {};
   $("notif").classList.toggle("badge-count", wnot.badgeStyle === "count");
 
@@ -556,6 +719,21 @@ function applyAppearance() {
   set("--warn", a.warnColor || null);
   set("--bad", a.badColor || null);
   set("--font", FONTS[a.font] || null);
+  // Ajustes finos de tamanho, distancia e posicao (puro CSS, 0% CPU extra).
+  set("--pill-h", a.barHeight != null ? `${a.barHeight}px` : null);
+  set("--bar-px", a.barPadX != null ? `${a.barPadX}px` : null);
+  set("--app-gap", a.appGap != null ? `${a.appGap}px` : null);
+  set("--widget-gap", a.widgetGap != null ? `${a.widgetGap}px` : null);
+  set("--group-gap", a.groupGap != null ? `${a.groupGap}px` : null);
+  set("--bar-ox", a.barOffsetX ? `${a.barOffsetX}px` : null);
+  set("--icon-px", a.iconPx != null ? `${a.iconPx}px` : null);
+  set("--tile-w", a.tileW != null ? `${a.tileW}px` : null);
+  set("--icon-oy", a.iconOffsetY ? `${a.iconOffsetY}px` : null);
+  set("--logo-px", a.logoPx != null ? `${a.logoPx}px` : null);
+  set("--start-gap", a.startGap != null ? `${a.startGap}px` : null);
+  for (const al of ["start", "end", "spread"]) {
+    document.body.classList.toggle(`bar-content-${al}`, a.barContentAlign === al);
+  }
   // Relogio (aba Widgets) e animacoes (aba Aparencia).
   const prevSec = clockOpts.seconds;
   const prevWeather = clockOpts.weather;
@@ -575,7 +753,10 @@ function applyAppearance() {
   if (!prevWeather && clockOpts.weather && lastWeatherC == null) updateWeather();
   renderWeatherTemp();
   if (lastStats) renderStats(lastStats);
-  if (extras) renderAudio(extras.audio);
+  if (extras) {
+    renderAudio(extras.audio);
+    if (extras.devices) renderDevices(extras.devices);
+  }
   renderNotesBadge();
   renderTimerPill();
 
@@ -606,9 +787,13 @@ function applyAppearance() {
   const color = a.bgColor || "#0b0b0c";
   let bg = null;
   let image = null;
+  const glass = a.bgType === "glass";
+  const frosted = a.bgType === "frosted";
   if (a.bgType === "transparent") bg = "transparent";
-  // Vidro fosco: o Windows borra o que esta atras; aqui so a cor por cima (translucida).
-  else if (a.bgType === "frosted") bg = hexToRgba(a.bgColor || "#0b0b0c", (a.bgOpacity ?? 35) / 100);
+  // Vidro: semi-transparente limpo (igual ao card, podendo ser clarinho ou fume, 0% blur).
+  else if (glass) bg = hexToRgba(a.bgColor || "#ffffff", (a.bgOpacity ?? 22) / 100);
+  // Vidro fosco: blur real (Acrylic do Windows ou papel de parede pre-desfocado) + cor por cima.
+  else if (frosted) bg = hexToRgba(a.bgColor || "#0b0b0c", (a.bgOpacity ?? 34) / 100);
   else if (a.bgType === "gradient")
     bg = `linear-gradient(${a.bgAngle ?? 90}deg, ${hexToRgba(color, opacity)}, ${hexToRgba(a.bgColor2 || "#1b2a4a", opacity)})`;
   else if (a.bgType === "image") {
@@ -622,19 +807,28 @@ function applyAppearance() {
   set("--bar-image", image);
   set("--bg-blur", image ? `${a.imageBlur ?? 0}px` : null);
   set("--bg-bright", image ? String(1 - (a.imageDim ?? 30) / 100) : null);
+  set("--frost-tint", frosted ? bg : null);
+  set("--frost-alpha", frosted ? String(Math.max(0.1, Math.min(1, (a.frostOpacity ?? 88) / 100))) : null);
   // Linha fina na borda da barra: some no fundo transparente.
   bar.style.borderColor = a.bgType === "transparent" ? "transparent" : "";
 
-  const frosted = a.bgType === "frosted";
+  barGlass = glass;
   if (frosted !== barFrosted) {
     barFrosted = frosted;
+    if (!frosted) clearFrostWallpaper();
     invoke("set_bar_effect", { frosted })
       .then((live) => {
         barBlurLive = frosted && !!live;
+        if (barFrosted && !barBlurLive) ensureFrostWallpaper();
+        else clearFrostWallpaper();
         applyFrostedClasses();
         reportBounds(true);
       })
       .catch(() => {});
+  } else if (barFrosted && !barBlurLive) {
+    ensureFrostWallpaper();
+  } else if (!barFrosted) {
+    clearFrostWallpaper();
   }
   applyFrostedClasses();
   queueFit();
@@ -853,29 +1047,77 @@ window.addEventListener(
 );
 
 // ---------------------------------------------------------------------------
-// Ampliacao: os icones perto do cursor crescem (como no Dock do macOS)
+// Ampliacao estilo macOS Dock: onda cossenoidal suave, elevacao leve e abertura
+// lateral entre vizinhos (sem sobrepor icones, 0% CPU quando parada ou desligada).
 // ---------------------------------------------------------------------------
 
-const MAG_MAX = 0.3; // +30% no icone sob o cursor
-const MAG_RANGE = 110; // px ate onde o efeito chega
+const MAG_RANGE = 148; // px ate onde a onda chega
+let magRaf = 0;
+let magX = null;
 
-function resetMagnify() {
+function magItems() {
+  const list = [];
+  if (cfg.start_button && !startEl.classList.contains("setting-hidden")) {
+    const logo = startEl.querySelector(".startlogo");
+    if (logo) list.push([startEl, logo, true]);
+  }
   for (const el of els.values()) {
     const icon = el.querySelector(".icon, .fallback");
-    if (icon) icon.style.transform = "";
+    if (icon) list.push([el, icon, false]);
+  }
+  return list;
+}
+
+function resetMagnify() {
+  if (magRaf) {
+    cancelAnimationFrame(magRaf);
+    magRaf = 0;
+  }
+  magX = null;
+  bar.classList.add("mag-exit");
+  for (const [el, icon] of magItems()) {
+    icon.style.transform = "";
+    el.style.zIndex = "";
+  }
+}
+
+function paintMagnify() {
+  magRaf = 0;
+  if (!cfg.magnification || drag?.active || magX == null) return;
+  bar.classList.remove("mag-exit");
+  const strength = Math.max(0.15, Math.min(0.65, Number(curAppearance.magStrength ?? 38) / 100));
+  const dir = cfg.position === "top" ? 1 : -1;
+  const items = magItems();
+  const centers = items.map(([el]) => {
+    const r = el.getBoundingClientRect();
+    return r.left + r.width / 2;
+  });
+  // 100% GPU transform (zero reflow / zero ResizeObserver): onda cossenoidal + elevacao +
+  // afastamento lateral dos vizinhos com seno (0 sob o cursor, maximo nos vizinhos imediatos).
+  for (let i = 0; i < items.length; i++) {
+    const [el, icon, isStart] = items[i];
+    const dx = centers[i] - magX;
+    const d = Math.abs(dx);
+    if (d >= MAG_RANGE) {
+      if (icon.style.transform) icon.style.transform = "";
+      if (el.style.zIndex) el.style.zIndex = "";
+      continue;
+    }
+    const ratio = d / MAG_RANGE;
+    const wave = Math.pow((1 + Math.cos(Math.PI * ratio)) / 2, 1.15);
+    const maxBoost = isStart ? strength * 0.65 : strength;
+    const scale = 1 + maxBoost * wave;
+    const lift = dir * (isStart ? 2.2 : 4.2) * wave;
+    const push = isStart ? 0 : Math.sign(dx) * Math.sin(Math.PI * ratio) * Math.min(11, maxBoost * 18) * (1 - ratio * 0.35);
+    icon.style.transform = `translate3d(${push.toFixed(2)}px, ${lift.toFixed(2)}px, 0) scale(${scale.toFixed(3)})`;
+    el.style.zIndex = wave > 0.65 ? "2" : wave > 0.25 ? "1" : "";
   }
 }
 
 bar.addEventListener("mousemove", (e) => {
   if (!cfg.magnification || drag?.active) return;
-  for (const el of els.values()) {
-    const icon = el.querySelector(".icon, .fallback");
-    if (!icon) continue;
-    const r = el.getBoundingClientRect();
-    const d = Math.abs(e.clientX - (r.left + r.width / 2));
-    const s = 1 + MAG_MAX * Math.max(0, 1 - d / MAG_RANGE);
-    icon.style.transform = s > 1.001 ? `scale(${s.toFixed(3)})` : "";
-  }
+  magX = e.clientX;
+  if (!magRaf) magRaf = requestAnimationFrame(paintMagnify);
 });
 bar.addEventListener("mouseleave", resetMagnify);
 
@@ -1305,7 +1547,8 @@ function renderStats(s) {
     setText(bat.querySelector(".bat-pct"), `${p}%`);
     bat.title = tr(s.battery.charging ? "Bateria: {p}% (carregando)" : "Bateria: {p}%", { p });
     bat.classList.toggle("charging", !!s.battery.charging);
-    setText(bat.querySelector(".gauge-ico"), s.battery.charging ? "\uE945" : "\uE7F8");
+    const showBolt = wCfg("g-bat").showBolt !== false;
+    setText(bat.querySelector(".gauge-ico"), s.battery.charging && showBolt ? "\uE945" : "\uE7F8");
   } else {
     bat.hidden = true;
   }
@@ -1507,7 +1750,8 @@ function renderDevices(list) {
     el.innerHTML =
       '<svg class="ring" viewBox="0 0 36 36"><circle class="ring-bg" cx="18" cy="18" r="15.5" /><circle class="ring-fg" cx="18" cy="18" r="15.5" /></svg>' +
       '<i class="fi gauge-ico" aria-hidden="true"></i><span class="gauge-val"></span>';
-    el.querySelector(".gauge-ico").textContent = d.charging ? "\uE945" : DEVICE_GLYPH[d.kind] || DEVICE_GLYPH.other;
+    const devBolt = wCfg("devices").showBolt !== false;
+    el.querySelector(".gauge-ico").textContent = d.charging && devBolt ? "\uE945" : DEVICE_GLYPH[d.kind] || DEVICE_GLYPH.other;
     el.querySelector(".gauge-val").textContent = d.percent != null ? d.percent : "–";
     const fg = el.querySelector(".ring-fg");
     fg.style.strokeDasharray = `${(pct / 100) * c} ${c}`;
@@ -1744,6 +1988,7 @@ $("g-bat").addEventListener("click", () => openRadioPanel("battery", $("g-bat"))
 $("clock").addEventListener("click", () => openRadioPanel("clock", $("clock")));
 $("clock").addEventListener("contextmenu", (e) => {
   if (e.shiftKey) return;
+  if (!wCfg("clock").rightClickCopy) return;
   e.preventDefault();
   e.stopPropagation();
   const now = new Date();
@@ -2093,19 +2338,30 @@ async function start() {
   await listen("update-available", (e) => showUpdate(e.payload));
   await listen("windows-transparency", (e) => {
     barBlurLive = barFrosted && !!e.payload;
+    if (barFrosted && !barBlurLive) ensureFrostWallpaper();
+    else clearFrostWallpaper();
     applyFrostedClasses();
     reportBounds(true);
+  });
+  await listen("wallpaper-changed", () => {
+    if (barFrosted && !barBlurLive) ensureFrostWallpaper(true);
+  });
+  await window.__TAURI__.webviewWindow.getCurrentWebviewWindow().listen("dock-rect", (e) => {
+    if (e.payload) {
+      syncFrostRect(e.payload);
+      if (barFrosted && !barBlurLive && !frostDataUrl) ensureFrostWallpaper();
+    }
   });
   // Tela cheia (por monitor) ou "ocultar automaticamente": a barra sai da tela (true) ou volta (false).
   await window.__TAURI__.webviewWindow.getCurrentWebviewWindow().listen("bar-hidden", (e) => {
     if (e.payload) {
-      if (barFrosted) invoke("set_bar_effect", { frosted: false }).catch(() => {});
+      if (barFrosted && barBlurLive) invoke("set_bar_effect", { frosted: false }).catch(() => {});
       bar.classList.add("slid-out");
     } else {
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
           bar.classList.remove("slid-out");
-          if (barFrosted) {
+          if (barFrosted && barBlurLive) {
             invoke("set_bar_effect", { frosted: true })
               .then((live) => {
                 barBlurLive = !!live;

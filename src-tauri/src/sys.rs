@@ -302,6 +302,109 @@ pub fn windows_transparency_enabled() -> bool {
     }
 }
 
+/// Le um valor REG_SZ de HKCU via `RegGetValueW` (sem dependencias externas).
+fn reg_hkcu_string(subkey: &str, value: &str) -> Option<String> {
+    #[link(name = "advapi32")]
+    extern "system" {
+        fn RegGetValueW(
+            hkey: isize,
+            subkey: *const u16,
+            value: *const u16,
+            flags: u32,
+            out_type: *mut u32,
+            data: *mut c_void,
+            data_len: *mut u32,
+        ) -> i32;
+    }
+    const HKEY_CURRENT_USER: isize = 0x8000_0001u32 as i32 as isize;
+    const RRF_RT_REG_SZ: u32 = 0x0000_0002;
+    let sk = wide(subkey);
+    let val = wide(value);
+    let mut buf = [0u16; 520];
+    let mut len: u32 = (buf.len() * 2) as u32;
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            sk.as_ptr(),
+            val.as_ptr(),
+            RRF_RT_REG_SZ,
+            std::ptr::null_mut(),
+            buf.as_mut_ptr() as *mut c_void,
+            &mut len,
+        )
+    };
+    if status != 0 || len < 2 {
+        return None;
+    }
+    let chars = ((len as usize) / 2).min(buf.len());
+    let end = buf[..chars].iter().position(|&c| c == 0).unwrap_or(chars);
+    let s = String::from_utf16_lossy(&buf[..end]).trim().to_string();
+    (!s.is_empty()).then_some(s)
+}
+
+/// Caminho e timestamp de modificacao do papel de parede ativo do Windows.
+/// Usado SOMENTE quando o usuario escolhe "Vidro fosco" com "Efeitos de transparencia" do
+/// Windows desligados (0 chamadas em qualquer outro modo).
+pub fn wallpaper_file() -> Option<(std::path::PathBuf, u64)> {
+    let candidates = [
+        std::env::var_os("APPDATA")
+            .map(|a| std::path::PathBuf::from(a).join(r"Microsoft\Windows\Themes\TranscodedWallpaper")),
+        reg_hkcu_string(r"Control Panel\Desktop", "WallPaper").map(std::path::PathBuf::from),
+    ];
+    for path in candidates.into_iter().flatten() {
+        if let Ok(meta) = std::fs::metadata(&path) {
+            if meta.is_file() && meta.len() > 0 {
+                let mtime = meta
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0);
+                return Some((path, mtime));
+            }
+        }
+    }
+    None
+}
+
+/// Timestamp rapido do papel de parede ativo (apenas `metadata`, ~0,01 ms).
+pub fn wallpaper_mtime() -> u64 {
+    wallpaper_file().map_or(0, |(_, m)| m)
+}
+
+/// Estilo de ajuste do papel de parede no Windows (`WallpaperStyle`, `TileWallpaper`).
+/// 10 = Fill (cover), 6 = Fit (contain), 2 = Stretch, 0 = Center, 22 = Span.
+pub fn wallpaper_style() -> (u32, bool) {
+    let style = reg_hkcu_string(r"Control Panel\Desktop", "WallpaperStyle")
+        .and_then(|s| s.parse::<u32>().ok())
+        .unwrap_or(10);
+    let tile = reg_hkcu_string(r"Control Panel\Desktop", "TileWallpaper")
+        .is_some_and(|s| s == "1");
+    (style, tile)
+}
+
+/// Le o papel de parede atual do Windows como Data URL (para gerar o vidro fosco real
+/// pré-borrado na GPU quando a transparencia nativa do Windows esta desligada).
+pub fn wallpaper_data_url() -> Option<(String, u32, bool, u64)> {
+    let (path, mtime) = wallpaper_file()?;
+    let bytes = std::fs::read(&path).ok()?;
+    if bytes.is_empty() || bytes.len() > 20 * 1024 * 1024 {
+        return None;
+    }
+    let mime = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        "image/png"
+    } else if bytes.starts_with(b"BM") {
+        "image/bmp"
+    } else if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        "image/webp"
+    } else {
+        "image/jpeg"
+    };
+    let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+    let (style, tile) = wallpaper_style();
+    Some((format!("data:{mime};base64,{b64}"), style, tile, mtime))
+}
+
 /// Vidro fosco real (Acrylic) que continua borrando mesmo com a janela sem foco
 /// (`focusable: false`, como a barra do dock). So liga o Acrylic do DWM quando os
 /// "Efeitos de transparencia" do Windows estao ativos; se estiverem desligados, mantem

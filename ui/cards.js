@@ -269,12 +269,33 @@ const mixerCard = {
   glyph: "\uE9E9",
   title: "Som",
   mount(body, foot) {
+    // Volume geral como primeiro slider do card (sincronizado ao vivo com cx.audio).
+    this.masterTitle = el("div", "section", esc(tr("Volume geral")));
+    const sendMaster = throttled((v) => invoke("set_volume", { value: v }));
+    this.master = slider("\uE767", (v) => {
+      if (cx?.audio) cx.audio = { ...cx.audio, volume: v, out_muted: false };
+      sendMaster(v);
+      this.paintMaster();
+    });
+    this.master.row.classList.add("c-mix-master");
+    this.master.ico.title = tr("Silenciar");
+    this.master.ico.addEventListener("click", async () => {
+      if (cx?.audio?.out_muted != null) {
+        cx.audio = { ...cx.audio, out_muted: !cx.audio.out_muted };
+        this.paintMaster();
+      }
+      const muted = await invoke("audio_toggle", { target: "out" }).catch(() => null);
+      if (muted != null && cx?.audio) {
+        cx.audio = { ...cx.audio, out_muted: muted };
+        this.paintMaster();
+      }
+    });
     this.outTitle = el("div", "section", esc(tr("Saída")));
     this.outs = el("div", "c-outs");
     this.appTitle = el("div", "section", esc(tr("Apps")));
     this.apps = el("div", "c-mix");
     this.empty = el("div", "c-mix-empty", esc(tr("Nenhum app tocando som agora.")));
-    body.append(this.outTitle, this.outs, this.appTitle, this.apps, this.empty);
+    body.append(this.masterTitle, this.master.row, this.outTitle, this.outs, this.appTitle, this.apps, this.empty);
     // Volta para o card de volume (vira um icone no cabecalho, como os outros atalhos).
     const back = el("button", "link", fi("\uE767") + esc(tr("Volume geral")));
     back.addEventListener("click", () => switchCard("volume"));
@@ -284,7 +305,20 @@ const mixerCard = {
     this.rows = new Map();
     this.sig = "";
     this.last = 0;
+    this.paintMaster();
     this.load();
+  },
+  paintMaster() {
+    if (!this.master) return;
+    const a = cx?.audio || {};
+    const none = a.out_muted == null;
+    const muted = a.out_muted === true;
+    const v = none ? null : (a.volume ?? 0);
+    this.master.set(v);
+    this.master.ico.disabled = none;
+    this.master.ico.innerHTML = fi(muted ? "\uE74F" : (v ?? 0) < 34 ? "\uE993" : (v ?? 0) < 67 ? "\uE994" : "\uE767");
+    this.master.ico.title = tr(muted ? "Ativar" : "Silenciar");
+    this.master.row.classList.toggle("muted", muted);
   },
   async load() {
     this.last = Date.now();
@@ -294,6 +328,7 @@ const mixerCard = {
     this.paintApps(m.apps || []);
   },
   update() {
+    this.paintMaster();
     // Os dados do mixer nao vem nos eventos: rele a cada 2 s com o card aberto.
     if (Date.now() - this.last > 2000) this.load();
   },
@@ -380,7 +415,13 @@ const micCard = levelCard({
 /** Opcoes do card de musica (Widgets > Midia), na aparencia. */
 function mediaOpts() {
   const a = (typeof cardColors !== "undefined" && cardColors) || {};
-  return { art: a.mediaArt !== false, progress: a.mediaProgress !== false, volume: a.mediaVolume !== false, tint: a.mediaTint !== false };
+  return {
+    art: a.mediaArt !== false,
+    progress: a.mediaProgress !== false,
+    volume: a.mediaVolume !== false,
+    tint: a.mediaTint !== false,
+    vibrant: a.mediaTintMode === "vibrant",
+  };
 }
 
 const mediaCard = {
@@ -575,7 +616,7 @@ function tintFromArt(art) {
   const panel = $("panel");
   const clear = () => {
     panel.removeAttribute("style");
-    panel.classList.remove("tinted");
+    panel.classList.remove("tinted", "tinted-light");
   };
   if (!art || !mediaOpts().tint) return clear();
   const img = new Image();
@@ -594,10 +635,14 @@ function tintFromArt(art) {
       return clear();
     }
     // Media ponderada pela saturacao: a cor "da capa", nao o cinza do fundo dela.
+    // Tambem mede luminosidade media e fracao de pixels claros (para capas brancas com desenho preto).
     let r = 0;
     let g = 0;
     let b = 0;
     let w = 0;
+    let sumL = 0;
+    let lightPx = 0;
+    let cnt = 0;
     for (let i = 0; i < d.length; i += 4) {
       const [pr, pg, pb] = [d[i], d[i + 1], d[i + 2]];
       const max = Math.max(pr, pg, pb);
@@ -608,15 +653,85 @@ function tintFromArt(art) {
       g += pg * k;
       b += pb * k;
       w += k;
+      const lum = (0.299 * pr + 0.587 * pg + 0.114 * pb) / 255;
+      sumL += lum;
+      if (lum > 0.7) lightPx++;
+      cnt++;
     }
     let [h, s] = rgbToHsl(r / w, g / w, b / w);
+    const avgL = cnt ? sumL / cnt : 0.35;
+    const lightFrac = cnt ? lightPx / cnt : 0;
     // Capa quase sem cor (preto e branco): tons neutros, sem puxar para um matiz qualquer.
     if (s < 0.1) s = 0;
     const sat = (max) => Math.min(s, max);
     const theme = document.documentElement.classList;
+    const isClear = theme.contains("theme-clear-glass");
+    const isFrosted = theme.contains("theme-glass");
+    const isSoft = theme.contains("theme-glass-soft");
+    const translucent = isClear || isFrosted;
+    const defOp = isClear ? 62 : isSoft ? 86 : 55;
+    const configuredAlpha = translucent
+      ? Math.max(0.15, Math.min(0.95, Number(cardColors?.cardGlassOpacity ?? defOp) / 100))
+      : 1;
+    const vibrant = mediaOpts().vibrant;
+    let isLightCard = false;
     let vars;
-    if (theme.contains("theme-light")) {
+    if (vibrant) {
+      // Modo Vibrante (opcional, desligado por padrao): mantem a transparencia configurada,
+      // realca a cor da capa e inverte texto/botoes/barras para alto contraste quando o fundo e claro.
+      const a = configuredAlpha;
+      const isWhiteCover = s < 0.14 && (avgL > 0.48 || lightFrac > 0.34);
+      if (isWhiteCover) {
+        isLightCard = true;
+        const wl = Math.min(0.96, Math.max(0.9, avgL + 0.24));
+        vars = {
+          bg: hsla(0, 0, wl, a),
+          row: "rgba(0,0,0,.09)",
+          "row-hover": "rgba(0,0,0,.16)",
+          ctrl: "rgba(0,0,0,.22)",
+          text: "#111116",
+          muted: "rgba(17,17,22,.64)",
+          line: "rgba(0,0,0,.12)",
+          border: "rgba(255,255,255,.5)",
+          accent: "#111116",
+          "on-accent": "#fff",
+        };
+      } else if (s >= 0.14) {
+        const vs = Math.min(0.95, Math.max(s * 1.45, 0.65));
+        const vl = avgL > 0.66 ? Math.min(0.82, avgL + 0.04) : Math.max(0.28, Math.min(0.46, avgL * 0.98));
+        // Amarelo/ciano/verde-claro percebem mais brilho visual que azul/roxo na mesma luminosidade HSL.
+        const brightHue = h >= 42 && h <= 185;
+        isLightCard = vl > (brightHue ? 0.5 : 0.6);
+        vars = {
+          bg: hsla(h, vs, vl, a),
+          row: hsla(h, Math.min(0.95, vs * 0.92), isLightCard ? Math.max(0.18, vl - 0.12) : Math.min(0.62, vl + 0.11), a),
+          "row-hover": hsla(h, Math.min(0.95, vs * 0.92), isLightCard ? Math.max(0.14, vl - 0.18) : Math.min(0.68, vl + 0.17), a),
+          ctrl: isLightCard ? "rgba(0,0,0,.22)" : "rgba(255,255,255,.22)",
+          text: isLightCard ? "#111116" : "#fff",
+          muted: isLightCard ? "rgba(17,17,22,.66)" : "rgba(255,255,255,.78)",
+          line: isLightCard ? "rgba(0,0,0,.12)" : "rgba(255,255,255,.16)",
+          border: isLightCard ? "rgba(255,255,255,.42)" : "rgba(255,255,255,.22)",
+          accent: isLightCard ? "#111116" : hsl(h, Math.min(0.98, vs + 0.06), 0.82),
+          "on-accent": isLightCard ? "#fff" : hsl(h, vs, 0.18),
+        };
+      } else {
+        const dl = Math.max(0.08, Math.min(0.22, avgL * 0.4));
+        vars = {
+          bg: hsla(0, 0, dl, a),
+          row: hsla(0, 0, dl + 0.09, a),
+          "row-hover": hsla(0, 0, dl + 0.15, a),
+          ctrl: "rgba(255,255,255,.2)",
+          text: "#fff",
+          muted: "rgba(255,255,255,.68)",
+          line: "rgba(255,255,255,.12)",
+          border: "rgba(255,255,255,.16)",
+          accent: "#f4f4f6",
+          "on-accent": "#111116",
+        };
+      }
+    } else if (theme.contains("theme-light")) {
       // Claro: fundo claro no tom da capa, texto escuro.
+      isLightCard = true;
       const bg = hsl(h, sat(0.45), 0.92);
       vars = {
         bg,
@@ -630,8 +745,8 @@ function tintFromArt(art) {
         "on-accent": "#fff",
       };
     } else {
-      // Escuro e vidro fosco (translucido, para o vidro aparecer por tras).
-      const a = theme.contains("theme-glass") ? 0.55 : 1;
+      // Escuro, Vidro e Vidro fosco (mantendo a transparencia configurada).
+      const a = configuredAlpha;
       const bg = hsla(h, sat(0.55), 0.17, a);
       vars = {
         bg,
@@ -646,6 +761,7 @@ function tintFromArt(art) {
       };
     }
     panel.classList.add("tinted");
+    panel.classList.toggle("tinted-light", isLightCard);
     panel.style.cssText = Object.entries(vars)
       .map(([k, v]) => `--${k}:${v}`)
       .join(";");
@@ -2254,7 +2370,7 @@ function evalMathExpr(raw) {
 const LAUNCHER_CMDS = [
   { id: "settings", glyph: "\uE713", title: "Configurações do taskdock", sub: "Abrir painel de personalização", kw: "config settings opcoes painel", run: () => { hide(); invoke("open_settings", { section: "geral" }); } },
   { id: "widgets", glyph: "\uE74C", title: "Personalizar Widgets", sub: "Ativar, esconder ou editar widgets", kw: "widgets barra modulos", run: () => { hide(); invoke("open_settings", { section: "widgets" }); } },
-  { id: "perfis", glyph: "\uE74E", title: "Perfis & CFG", sub: "Predefinições prontas, exportar e importar", kw: "cfg perfil preset backup transparente", run: () => { hide(); invoke("open_settings", { section: "perfis" }); } },
+  { id: "perfis", glyph: "\uE74E", title: "Presets", sub: "Presets prontos, exportar e importar CFG", kw: "cfg perfil preset backup transparente", run: () => { hide(); invoke("open_settings", { section: "perfis" }); } },
   { id: "clipboard", glyph: "\uF0E3", title: "Área de transferência (Win+V)", sub: "Histórico de textos, prints e snippets", kw: "clipboard copiar colar historico win+v", run: () => switchCard("clipboard") },
   { id: "awake", glyph: "\uE793", title: "Manter acordado (Cafeína)", sub: "Impedir descanso de tela e suspensão", kw: "awake cafeina tela acordado energia", run: () => { hide(); invoke("awake_toggle").catch(() => {}); } },
   { id: "picker", glyph: "\uEF3C", title: "Conta-gotas (Copiar cor #HEX)", sub: "Capturar a cor de qualquer pixel da tela", kw: "cor color picker hex conta gotas", run: () => { hide(); invoke("pick_color").catch(() => {}); } },

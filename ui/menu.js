@@ -34,31 +34,51 @@ function applyMenuTheme() {
   const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
   const pref = a.cardTheme || "system";
   const t = pref === "system" ? (lightQuery.matches ? "light" : "dark") : pref;
-  const glass = t === "glass";
+  const clearGlass = t === "clear-glass";
+  const frosted = t === "glass";
+  const translucent = frosted || clearGlass;
 
   document.documentElement.classList.toggle("theme-light", t === "light");
-  document.documentElement.classList.toggle("theme-glass", glass);
+  document.documentElement.classList.toggle("theme-clear-glass", clearGlass);
+  document.documentElement.classList.toggle("theme-glass", frosted);
   document.documentElement.classList.toggle("no-anim", a.animations === false);
 
   set("--accent", a.accent || null);
   set("--font", (a.font && FONTS[a.font]) || null);
-  set("--bg", a.cardBg ? (glass ? mix(a.cardBg, 58) : a.cardBg) : null);
-  set("--text", a.cardText || null);
-  set("--muted", a.cardText ? mix(a.cardText, 58) : null);
-  set("--ico", a.cardText ? mix(a.cardText, 82) : null);
-  set("--hover", a.cardRow ? mix(a.cardRow, glass ? 65 : 90) : null);
-  set("--chip", a.cardRow || null);
+  let bgVal = null;
+  if (translucent && (a.cardGlassColor || a.cardGlassOpacity != null)) {
+    const col = a.cardGlassColor || a.cardBg || (clearGlass ? "#121317" : "#18191e");
+    const defOp = clearGlass ? 62 : glassBlurLive ? 56 : 86;
+    const op = Math.max(15, Math.min(95, Number(a.cardGlassOpacity ?? defOp)));
+    bgVal = mix(col, op);
+  } else if (a.cardBg) {
+    bgVal = translucent ? mix(a.cardBg, clearGlass ? 62 : 58) : a.cardBg;
+  }
+  set("--bg", bgVal);
+  const isLightHex = (hex) => {
+    const m = /^#?([0-9a-f]{6})$/i.exec(hex || "");
+    if (!m) return false;
+    const n = parseInt(m[1], 16);
+    return 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 165;
+  };
+  const lightGlass = translucent && a.cardGlassColor && isLightHex(a.cardGlassColor) && (a.cardGlassOpacity ?? 62) >= 52;
+  const txt = a.cardText || (lightGlass ? "#16171c" : null);
+  set("--text", txt);
+  set("--muted", txt ? mix(txt, 58) : null);
+  set("--ico", txt ? mix(txt, 82) : null);
+  set("--hover", a.cardRow ? mix(a.cardRow, translucent ? 65 : 90) : lightGlass ? "rgba(0,0,0,0.08)" : null);
+  set("--chip", a.cardRow || (lightGlass ? "rgba(0,0,0,0.08)" : null));
 
-  if (glass !== glassOn) {
-    glassOn = glass;
-    invoke("set_bar_effect", { frosted: glass })
+  if (frosted !== glassOn) {
+    glassOn = frosted;
+    invoke("set_bar_effect", { frosted })
       .then((live) => {
-        glassBlurLive = glass && !!live;
-        document.documentElement.classList.toggle("theme-glass-soft", glass && !glassBlurLive);
+        glassBlurLive = frosted && !!live;
+        document.documentElement.classList.toggle("theme-glass-soft", frosted && !glassBlurLive);
       })
       .catch(() => {});
   }
-  document.documentElement.classList.toggle("theme-glass-soft", glass && !glassBlurLive);
+  document.documentElement.classList.toggle("theme-glass-soft", frosted && !glassBlurLive);
 }
 applyMenuTheme();
 lightQuery.addEventListener("change", applyMenuTheme);

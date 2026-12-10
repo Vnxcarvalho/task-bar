@@ -446,6 +446,7 @@ function resetWidget(id) {
     patch.mediaProgress = null;
     patch.mediaVolume = null;
     patch.mediaTint = null;
+    patch.mediaTintMode = null;
   }
   if (id === "clock") {
     patch.clockSeconds = null;
@@ -462,7 +463,7 @@ function widgetHasCustom(id, a, off) {
   if (id === "g-mem" && a.ramColor) return true;
   if (id === "disk" && a.diskColor) return true;
   if (id === "g-bat" && (a.batColor || a.batStyle)) return true;
-  if (id === "media" && (a.mediaArt === false || a.mediaProgress === false || a.mediaVolume === false || a.mediaTint === false)) return true;
+  if (id === "media" && (a.mediaArt === false || a.mediaProgress === false || a.mediaVolume === false || a.mediaTint === false || a.mediaTintMode === "vibrant")) return true;
   if (id === "clock" && (a.clockSeconds || a.clockDate === false || a.clockWeather === false)) return true;
   return false;
 }
@@ -617,6 +618,19 @@ function widgetRows(id, a, off, defaultGlyph) {
       opt("mediaVolume", "Volume do app", "Barrinha que muda o volume só do app que está tocando."),
       opt("mediaTint", "Cores da capa", "O card fica no tom da capa. Desligado: usa as cores do tema."),
     );
+    if (a.mediaTint !== false) {
+      spec.push(
+        apRow(
+          "Intensidade das cores",
+          "Suave: tom discreto padrão. Vibrante: realça as cores reais da capa (branco mais branco, roxo mais roxo, etc.) mantendo a transparência configurada.",
+          apSeg(
+            [["normal", "Suave"], ["vibrant", "Vibrante"]],
+            a.mediaTintMode === "vibrant" ? "vibrant" : "normal",
+            (v) => saveAppearance({ mediaTintMode: v === "normal" ? null : v }, { now: true }),
+          ),
+        ).row,
+      );
+    }
   } else if (id === "bright") {
     spec.push(
       wSeg("style", "slider", [["slider", "Slider"], ["compact", "Compacto"]], "Estilo na barra", "Slider completo ou apenas ícone + porcentagem (clique abre o card)."),
@@ -661,8 +675,14 @@ function widgetRows(id, a, off, defaultGlyph) {
       ).row,
       colorRow(a, "batColor", "Cor da bateria", "Cor da carga normal.", "#7ee2a0"),
       apRow("Alerta bateria baixa", "Fica vermelho abaixo desta porcentagem.", apSlider(5, 35, w.low ?? 15, "%", (v, done) => saveWidget(id, { low: v === 15 ? null : v }, { now: done, live: !done }))).row,
+      wSw("showBolt", true, "Ícone de raio ao carregar", "Mostra o símbolo de raio quando a bateria está carregando."),
+      wColorRow(id, w, "boltColor", "Cor do raio", "Cor personalizada para o ícone de raio enquanto carrega.", "#ffffff"),
     );
   } else if (id === "devices") {
+    spec.push(
+      wSw("showBolt", true, "Ícone de raio ao carregar", "Mostra o símbolo de raio nos periféricos enquanto carregam."),
+      wColorRow(id, w, "boltColor", "Cor do raio", "Cor personalizada para o ícone de raio nos periféricos.", "#7ee2a0"),
+    );
     spec.push(wSeg("style", "ring", [["ring", "Anel"], ["compact", "Compacto"]], "Estilo na barra", null));
   } else if (id === "wifi") {
     spec.push(
@@ -705,6 +725,7 @@ function widgetRows(id, a, off, defaultGlyph) {
       apRow("Clima", "Temperatura e ícone do tempo no relógio.", sw(a.clockWeather !== false, (on) => saveAppearance({ clockWeather: on ? null : false }, { now: true }))).row,
       wSeg("tempUnit", "c", [["c", "°C"], ["f", "°F"]], "Unidade de temperatura", null),
       wSeg("firstDay", 0, [[0, "Domingo"], [1, "Segunda"]], "Início da semana no calendário", null),
+      wSw("rightClickCopy", false, "Botão direito: copiar data e hora", "Copia a data e a hora atuais ao clicar com o botão direito no relógio (desativado por padrão)."),
       $("clock-coords"),
     );
   } else if (id === "timer") {
@@ -802,6 +823,56 @@ function widgetRows(id, a, off, defaultGlyph) {
     if (ICON_WIDGETS.has(id)) {
       rows.push(iconPickerRow(id, w, defaultGlyph));
     }
+
+    // --- 3. Tamanho e posicao individual do widget ---
+    rows.push(wGroup("Tamanho e posição"));
+    const curZone = widgetCurrentZone(id);
+    const posCtrl = document.createElement("div");
+    posCtrl.className = "color-ctrl";
+    const mkMv = (glyph, title, dir) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "btn";
+      b.title = tr(title);
+      b.innerHTML = `<i class="fi" aria-hidden="true">${glyph}</i>`;
+      b.addEventListener("click", () => {
+        moveWidgetInBar(id, dir);
+        renderWidgets();
+      });
+      return b;
+    };
+    posCtrl.append(
+      mkMv("&#xE76B;", "Mover para a esquerda", -1),
+      apSeg(
+        [["left", "Esq."], ["tiles", "Centro"], ["right", "Dir."]],
+        curZone,
+        (z) => {
+          moveWidgetInBar(id, z);
+          renderWidgets();
+        },
+      ),
+      mkMv("&#xE76C;", "Mover para a direita", 1),
+    );
+    rows.push(apRow("Posição na barra", "Mude a zona ou empurre este widget para a esquerda/direita na barra.", posCtrl).row);
+    const wSl = (field, label, desc, min, max, defVal, unit) => {
+      const val = w[field] ?? defVal;
+      const ctrl = sliderWithReset(
+        min,
+        max,
+        val,
+        unit,
+        w[field] != null && w[field] !== defVal,
+        (v, done) => saveWidget(id, { [field]: v === defVal ? null : v }, { now: done, live: !done }),
+        () => saveWidget(id, { [field]: null }, { now: true }),
+      );
+      return apRow(label, desc, ctrl).row;
+    };
+    rows.push(
+      wSl("scale", "Escala", "Tamanho individual só deste widget.", 70, 140, 100, "%"),
+      wSl("ml", "Espaço à esquerda", "Distância extra antes deste widget.", 0, 48, 0, "px"),
+      wSl("mr", "Espaço à direita", "Distância extra depois deste widget.", 0, 48, 0, "px"),
+      wSl("oy", "Posição vertical", "Ajuste fino para cima (-) ou para baixo (+).", -8, 8, 0, "px"),
+    );
   }
 
   if (widgetHasCustom(id, a, off)) {
@@ -837,9 +908,9 @@ function renderWidgetsAll(a, off) {
   rIconBg.dataset.adv = "1";
   const rCardTheme = apRow(
     "Tema dos cards",
-    "Os cards que abrem ao clicar nos widgets e os painéis de Wi-Fi e Bluetooth. Sistema: claro ou escuro conforme o Windows. Vidro fosco: o que está atrás fica borrado.",
+    "Os cards que abrem ao clicar nos widgets e os painéis de Wi-Fi e Bluetooth. Sistema: segue o Windows. Vidro: cristalino translúcido. Vidro fosco: embaçado/acetinado.",
     apSeg(
-      [["system", "Sistema"], ["dark", "Escuro"], ["light", "Claro"], ["glass", "Vidro fosco"]],
+      [["system", "Sistema"], ["dark", "Escuro"], ["light", "Claro"], ["clear-glass", "Vidro"], ["glass", "Vidro fosco"]],
       a.cardTheme || "system",
       (v) => saveAppearance({ cardTheme: v === "system" ? null : v }, { now: true }),
     ),
@@ -849,9 +920,267 @@ function renderWidgetsAll(a, off) {
   how.dataset.adv = "1";
   how.appendChild(labelBlock("Como abrir os cards e personalizar", "Clique no widget para abrir o card dele. Volume, microfone, brilho e App em foco: botão direito. Shift + botão direito em qualquer widget abre as opções dele aqui.").label);
   box.append(rBorders, rIconBg, rCardTheme);
+  if (a.cardTheme === "clear-glass" || a.cardTheme === "glass") {
+    const isClear = a.cardTheme === "clear-glass";
+    const defCol = isClear ? "#121317" : "#18191e";
+    const defOp = isClear ? 62 : winTransparency ? 52 : 86;
+    const colorCtrl = document.createElement("div");
+    colorCtrl.className = "color-ctrl";
+    const qLight = document.createElement("button");
+    qLight.type = "button";
+    qLight.className = "btn";
+    qLight.textContent = tr("Clarinho");
+    qLight.addEventListener("click", () => saveAppearance({ cardGlassColor: "#eef2f8", cardGlassOpacity: isClear ? 34 : 58 }, { now: true }));
+    const qDark = document.createElement("button");
+    qDark.type = "button";
+    qDark.className = "btn";
+    qDark.textContent = tr("Fumê");
+    qDark.addEventListener("click", () => saveAppearance({ cardGlassColor: "#121317", cardGlassOpacity: isClear ? 62 : 84 }, { now: true }));
+    colorCtrl.append(
+      qLight,
+      qDark,
+      apColor(a.cardGlassColor || defCol, (v, done) => saveAppearance({ cardGlassColor: v }, { now: done, live: !done })),
+    );
+    box.append(
+      apRow("Cor do vidro dos cards", "Mude a tonalidade do vidro dos cards e menus (ex.: clarinho ou fumê).", colorCtrl).row,
+      apRow(
+        isClear ? "Transparência dos cards" : "Opacidade do fosco dos cards",
+        "Quanto menor, mais transparente fica o card.",
+        apSlider(15, 95, a.cardGlassOpacity ?? defOp, "%", (v, done) => saveAppearance({ cardGlassOpacity: v }, { now: done, live: !done })),
+      ).row,
+    );
+  }
   if (a.cardTheme === "glass" && !winTransparency) box.append(transparencyWarnRow());
   box.append(how);
 }
+
+/** Slider com botao de voltar ao padrao ao lado quando alterado. */
+function sliderWithReset(min, max, value, unit, isCustom, onChange, onReset) {
+  const ctrl = document.createElement("div");
+  ctrl.className = "color-ctrl";
+  ctrl.appendChild(apSlider(min, max, value, unit, onChange));
+  if (isCustom) {
+    const rb = document.createElement("button");
+    rb.type = "button";
+    rb.className = "color-reset";
+    rb.title = tr("Voltar ao padrão");
+    rb.innerHTML = '<i class="fi" aria-hidden="true">&#xE7A7;</i>';
+    rb.addEventListener("click", onReset);
+    ctrl.appendChild(rb);
+  }
+  return ctrl;
+}
+
+const DEFAULT_BAR_ZONES = {
+  left: ["start", "focus", "procs", "audio"],
+  tiles: [],
+  right: [
+    "media", "bright", "g-cpu", "g-mem", "disk", "g-bat", "devices",
+    "timer", "notes", "tools", "clip", "locks", "btn-quick",
+    "wifi", "bluetooth", "hotspot", "tray", "notif", "power", "clock",
+    "btn-desktop", "desk-edge",
+  ],
+};
+
+function getBarLayout() {
+  let l = null;
+  try {
+    const v = JSON.parse(localStorage.getItem("barLayout"));
+    if (v && Array.isArray(v.left) && Array.isArray(v.tiles) && Array.isArray(v.right)) {
+      l = { left: [...v.left], tiles: [...v.tiles], right: [...v.right] };
+    }
+  } catch {}
+  if (!l) {
+    l = { left: [...DEFAULT_BAR_ZONES.left], tiles: [...DEFAULT_BAR_ZONES.tiles], right: [...DEFAULT_BAR_ZONES.right] };
+  }
+  // Garante que todos os widgets conhecidos existem em alguma zona.
+  const present = new Set([...l.left, ...l.tiles, ...l.right]);
+  for (const [z, list] of Object.entries(DEFAULT_BAR_ZONES)) {
+    for (const wid of list) {
+      if (!present.has(wid)) {
+        l[z].push(wid);
+        present.add(wid);
+      }
+    }
+  }
+  return l;
+}
+
+function widgetCurrentZone(id) {
+  const l = getBarLayout();
+  for (const z of ["left", "tiles", "right"]) {
+    if (l[z].includes(id)) return z;
+  }
+  return "right";
+}
+
+function moveWidgetInBar(id, target) {
+  const l = getBarLayout();
+  const zonesOrder = ["left", "tiles", "right"];
+  let curZ = zonesOrder.find((z) => l[z].includes(id)) || "right";
+  let idx = l[curZ].indexOf(id);
+  if (idx < 0) {
+    l[curZ].push(id);
+    idx = l[curZ].length - 1;
+  }
+  if (typeof target === "string") {
+    if (target === curZ) return;
+    l[curZ].splice(idx, 1);
+    l[target].push(id);
+  } else {
+    const hidden = new Set(hiddenWidgets());
+    const step = target < 0 ? -1 : 1;
+    const list = l[curZ];
+    let pos = idx + step;
+    while (pos >= 0 && pos < list.length && hidden.has(list[pos])) pos += step;
+    if (pos >= 0 && pos < list.length) {
+      list.splice(idx, 1);
+      list.splice(pos, 0, id);
+    } else {
+      const nextZi = zonesOrder.indexOf(curZ) + step;
+      if (nextZi >= 0 && nextZi < zonesOrder.length) {
+        list.splice(idx, 1);
+        const nz = zonesOrder[nextZi];
+        if (step > 0) l[nz].unshift(id);
+        else l[nz].push(id);
+      }
+    }
+  }
+  localStorage.setItem("barLayout", JSON.stringify(l));
+  emit("layout-changed", { from: "settings", layout: l });
+}
+
+/** Aba Barra: ajustes finos de altura, distancias independentes e alinhamento do conteudo. */
+function renderDockFine(a) {
+  const box = $("ap-dock-fine");
+  if (!box) return;
+  box.innerHTML = "";
+  const fineRow = (key, label, desc, min, max, defVal, unit, adv = false) => {
+    const ctrl = sliderWithReset(
+      min,
+      max,
+      a[key] ?? defVal,
+      unit,
+      a[key] != null && a[key] !== defVal,
+      (v, done) => saveAppearance({ [key]: v === defVal ? null : v }, { now: done, live: !done }),
+      () => saveAppearance({ [key]: null }, { now: true }),
+    );
+    const r = apRow(label, desc, ctrl).row;
+    if (adv) r.dataset.adv = "1";
+    return r;
+  };
+  const sp = cfg.spacing ?? 4;
+  const pxDef = (cfg.padding ?? 5) + 2;
+  box.append(
+    fineRow("barHeight", "Altura da barra", "Altura exata dos ícones e widgets sem alterar a fonte.", 32, 68, 46, "px"),
+    fineRow("barPadX", "Margem lateral", "Folga nas pontas esquerda e direita da barra.", 0, 32, pxDef, "px"),
+    fineRow("appGap", "Distância entre apps", "Espaço exclusivo entre os ícones dos apps.", 0, 28, sp, "px"),
+    fineRow("widgetGap", "Distância entre widgets", "Espaço exclusivo entre os widgets.", 0, 28, sp, "px", true),
+    fineRow("groupGap", "Espaço entre grupos", "Separação entre esquerda, apps e direita.", 0, 48, sp, "px", true),
+  );
+  const alignRow = apRow(
+    "Disposição na barra",
+    "Como esquerda, apps e direita se distribuem na barra (em largura total).",
+    apSeg(
+      [["center", "Centro"], ["start", "Esquerda"], ["end", "Direita"], ["spread", "Pontas"]],
+      a.barContentAlign || "center",
+      (v) => saveAppearance({ barContentAlign: v === "center" ? null : v }, { now: true }),
+    ),
+  ).row;
+  alignRow.classList.toggle("disabled", cfg.full_width === false);
+  box.append(
+    alignRow,
+    fineRow("barOffsetX", "Deslocamento horizontal", "Empurra os itens para a esquerda (-) ou direita (+).", -200, 200, 0, "px", true),
+  );
+  const fineKeys = ["barHeight", "barPadX", "appGap", "widgetGap", "groupGap", "barContentAlign", "barOffsetX"];
+  if (fineKeys.some((k) => a[k] != null)) {
+    const r = document.createElement("div");
+    r.className = "row";
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "btn";
+    b.textContent = tr("Restaurar tamanhos da barra");
+    b.addEventListener("click", () => saveAppearance(Object.fromEntries(fineKeys.map((k) => [k, null])), { now: true }));
+    r.appendChild(b);
+    box.appendChild(r);
+  }
+}
+
+/** Aba Apps: tamanho exato dos icones, largura dos botoes e ajuste da logo Iniciar. */
+function renderAppFine(a) {
+  const box = $("ap-app-fine");
+  if (!box) return;
+  box.innerHTML = "";
+  const defIco = cfg.icon_size === "small" ? 24 : cfg.icon_size === "medium" ? 28 : 32;
+  const defTile = cfg.icon_size === "small" ? 40 : cfg.icon_size === "medium" ? 44 : 48;
+  const fineRow = (key, label, desc, min, max, defVal, unit, adv = false) => {
+    const ctrl = sliderWithReset(
+      min,
+      max,
+      a[key] ?? defVal,
+      unit,
+      a[key] != null && a[key] !== defVal,
+      (v, done) => saveAppearance({ [key]: v === defVal ? null : v }, { now: done, live: !done }),
+      () => saveAppearance({ [key]: null }, { now: true }),
+    );
+    const r = apRow(label, desc, ctrl).row;
+    if (adv) r.dataset.adv = "1";
+    return r;
+  };
+  box.append(
+    fineRow("iconPx", "Tamanho exato do ícone", "Ajusta o tamanho dos ícones dos apps pixel por pixel.", 16, 52, defIco, "px"),
+    fineRow("tileW", "Largura / espaço por app", "Controla a largura de cada botão de app na barra.", 28, 72, defTile, "px"),
+    fineRow("magStrength", "Intensidade da ampliação", "Quanto os ícones crescem na onda ao passar o mouse (com Ampliação ligada).", 15, 65, 38, "%"),
+    fineRow("iconOffsetY", "Posição vertical dos ícones", "Sobe (-) ou desce (+) os ícones em relação ao indicador.", -8, 8, 0, "px", true),
+    fineRow("logoPx", "Tamanho da logo (Iniciar)", "Tamanho exato do ícone do botão Iniciar.", 20, 64, 46, "px", true),
+    fineRow("startGap", "Distância do botão Iniciar", "Espaço extra entre o botão Iniciar e o próximo item.", 0, 32, 2, "px", true),
+  );
+  const startZone = widgetCurrentZone("start");
+  const stPos = document.createElement("div");
+  stPos.className = "color-ctrl";
+  const mkS = (glyph, title, dir) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "btn";
+    b.title = tr(title);
+    b.innerHTML = `<i class="fi" aria-hidden="true">${glyph}</i>`;
+    b.addEventListener("click", () => {
+      moveWidgetInBar("start", dir);
+      renderAppFine(appearance());
+    });
+    return b;
+  };
+  stPos.append(
+    mkS("&#xE76B;", "Mover para a esquerda", -1),
+    apSeg([["left", "Esq."], ["tiles", "Centro"], ["right", "Dir."]], startZone, (z) => {
+      moveWidgetInBar("start", z);
+      renderAppFine(appearance());
+    }),
+    mkS("&#xE76C;", "Mover para a direita", 1),
+  );
+  const stRow = apRow("Posição do botão Iniciar", "Mova o botão Iniciar para qualquer zona ou lado.", stPos).row;
+  stRow.dataset.adv = "1";
+  box.appendChild(stRow);
+
+  const keys = ["iconPx", "tileW", "magStrength", "iconOffsetY", "logoPx", "startGap"];
+  if (keys.some((k) => a[k] != null)) {
+    const r = document.createElement("div");
+    r.className = "row";
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "btn";
+    b.textContent = tr("Restaurar tamanhos dos ícones");
+    b.addEventListener("click", () => saveAppearance(Object.fromEntries(keys.map((k) => [k, null])), { now: true }));
+    r.appendChild(b);
+    box.appendChild(r);
+  }
+}
+
+updaters.push(() => {
+  const a = appearance();
+  renderDockFine(a);
+  renderAppFine(a);
+});
 
 /** Aba Apps: bordas dos apps e do botao Iniciar. */
 function renderAppBorders(a, off) {
@@ -1025,7 +1354,8 @@ const THEMES = [
   { name: "Floresta", a: { accent: "#30d158", pillColor: "#15241b", bgType: "gradient", bgColor: "#07110b", bgColor2: "#0e2416", bgAngle: 90 }, preview: ["#07110b", "#15241b", "#30d158"] },
   { name: "Aurora", a: { accent: "#bf5af2", pillStyle: "glass", bgType: "gradient", bgColor: "#2a0f3d", bgColor2: "#0b3a4a", bgAngle: 90 }, preview: ["#2a0f3d", "#0b3a4a", "#bf5af2"] },
   { name: "Pôr do sol", a: { accent: "#ff9f0a", pillStyle: "glass", bgType: "gradient", bgColor: "#3d1010", bgColor2: "#4a2a08", bgAngle: 90 }, preview: ["#3d1010", "#4a2a08", "#ff9f0a"] },
-  { name: "Vidro fosco", a: { accent: "#f4f4f6", pillStyle: "glass", bgType: "frosted", bgColor: "#000000", bgOpacity: 25 }, preview: ["#2a2a2e", "#3a3a3e", "#f4f4f6"] },
+  { name: "Vidro", a: { accent: "#0a84ff", pillStyle: "flat", bgType: "glass", bgColor: "#f4f6fc", bgOpacity: 36 }, preview: ["#dce3f0", "#eef3fa", "#0a84ff"] },
+  { name: "Vidro fosco", a: { accent: "#0a84ff", pillStyle: "glass", bgType: "frosted", bgColor: "#f4f6fc", bgOpacity: 38, frostOpacity: 92, frostBlur: 24 }, preview: ["#e4e8f2", "#f5f7fc", "#0a84ff"] },
   { name: "Minimalista", a: { accent: "#f4f4f6", pillStyle: "flat", bgType: "transparent" }, preview: ["#00000000", "#00000000", "#f4f4f6"] },
 ];
 
@@ -1300,7 +1630,7 @@ function transparencyWarnRow() {
   b.addEventListener("click", () => invoke("shell_action", { action: "colors_settings" }).catch(() => {}));
   return apRow(
     "Efeitos de transparência desligados no Windows",
-    "O Windows só borra o fundo com essa opção ligada (usando vidro translúcido leve enquanto estiver desligada).",
+    "A barra já usa desfoque real do papel de parede; ative no Windows se quiser também borrar janelas passando atrás em tempo real.",
     b,
   ).row;
 }
@@ -1315,7 +1645,7 @@ function renderAppearance() {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "theme";
-    const own = ["imageBlur", "imageDim", "noBorder", "borders", "logo", "logoStyle", "iconBg", "cardTheme", "batStyle", "font", "animations", "clockSeconds", "clockDate", "clockWeather", "mediaArt", "mediaProgress", "mediaVolume", "mediaTint", "widgets"]; // nao fazem parte do tema
+    const own = ["imageBlur", "imageDim", "frostBlur", "frostOpacity", "cardGlassColor", "cardGlassOpacity", "barHeight", "barPadX", "appGap", "widgetGap", "groupGap", "barContentAlign", "barOffsetX", "iconPx", "tileW", "magStrength", "iconOffsetY", "logoPx", "startGap", "noBorder", "borders", "logo", "logoStyle", "iconBg", "cardTheme", "batStyle", "font", "animations", "clockSeconds", "clockDate", "clockWeather", "mediaArt", "mediaProgress", "mediaVolume", "mediaTint", "mediaTintMode", "widgets"]; // nao fazem parte do tema
     const same = JSON.stringify(t.a) === JSON.stringify(Object.fromEntries(Object.entries(a).filter(([k]) => !own.includes(k))));
     b.classList.toggle("active", same);
     const [bg, pill, acc] = t.preview;
@@ -1325,6 +1655,7 @@ function renderAppearance() {
     dock.className = "theme-dock";
     const kind = t.a.bgType || "solid";
     if (kind === "gradient") dock.style.background = `linear-gradient(90deg, ${t.a.bgColor}, ${t.a.bgColor2})`;
+    else if (kind === "glass") dock.classList.add("glass");
     else if (kind === "frosted") dock.classList.add("frosted");
     else if (kind === "transparent") dock.classList.add("clear");
     else dock.style.background = bg;
@@ -1474,6 +1805,8 @@ function renderAppearance() {
     st.append(apRow("Cor dos widgets", "Cor de fundo dos cartões dos widgets e apps.", apColor(a.pillColor || "#161617", (v, done) => saveAppearance({ pillColor: v }, { now: done, live: !done }))).row);
   }
   renderColors(a);
+  renderDockFine(a);
+  renderAppFine(a);
   renderWidgets();
 
   // Fundo da barra
@@ -1483,9 +1816,9 @@ function renderAppearance() {
   bgEl.append(
     apRow(
       "Tipo",
-      "Cor sólida, gradiente de duas cores, vidro fosco (o que está atrás fica borrado, como no Windows 11), transparente (só os widgets) ou uma imagem sua.",
+      "Cor sólida, gradiente, Vidro (translúcido nítido com reflexo), Vidro fosco (fundo embaçado de verdade), transparente ou uma imagem sua.",
       apSeg(
-        [["solid", "Cor"], ["gradient", "Gradiente"], ["frosted", "Vidro fosco"], ["transparent", "Transparente"], ["image", "Imagem"]],
+        [["solid", "Cor"], ["gradient", "Gradiente"], ["glass", "Vidro"], ["frosted", "Vidro fosco"], ["transparent", "Transparente"], ["image", "Imagem"]],
         type,
         (v) => saveAppearance({ bgType: v === "solid" ? null : v }, { now: true }),
       ),
@@ -1507,10 +1840,60 @@ function renderAppearance() {
   if (type === "solid" || type === "gradient") {
     bgEl.append(apRow("Opacidade", "Abaixo de 100% a barra fica translúcida e mostra o que está atrás.", apSlider(10, 100, a.bgOpacity ?? 100, "%", (v, done) => saveAppearance({ bgOpacity: v === 100 ? null : v }, { now: done, live: !done }))).row);
   }
+  if (type === "glass" || type === "frosted") {
+    const isGlass = type === "glass";
+    const colorCtrl = document.createElement("div");
+    colorCtrl.className = "color-ctrl";
+    const qLight = document.createElement("button");
+    qLight.type = "button";
+    qLight.className = "btn";
+    qLight.textContent = tr("Clarinho");
+    qLight.addEventListener("click", () => saveAppearance({ bgColor: "#f4f6fc", bgOpacity: isGlass ? 36 : 38 }, { now: true }));
+    const qDark = document.createElement("button");
+    qDark.type = "button";
+    qDark.className = "btn";
+    qDark.textContent = tr("Fumê");
+    qDark.addEventListener("click", () => saveAppearance({ bgColor: "#121318", bgOpacity: isGlass ? 54 : 34 }, { now: true }));
+    colorCtrl.append(
+      qLight,
+      qDark,
+      apColor(a.bgColor || (isGlass ? "#ffffff" : "#0b0b0c"), (v, done) => saveAppearance({ bgColor: v }, { now: done, live: !done })),
+    );
+    bgEl.append(
+      apRow(
+        "Cor do vidro",
+        isGlass
+          ? "Escolha transparente clarinho, fumê (igual aos cards) ou qualquer cor."
+          : "Cor por cima do vidro fosco (clarinho, fumê ou qualquer tonalidade).",
+        colorCtrl,
+      ).row,
+    );
+    bgEl.append(
+      apRow(
+        "Transparência / Opacidade",
+        "Quanto menor, mais transparente fica o vidro (0% é totalmente transparente).",
+        apSlider(0, 90, a.bgOpacity ?? (isGlass ? 22 : 34), "%", (v, done) => saveAppearance({ bgOpacity: v }, { now: done, live: !done })),
+      ).row,
+    );
+  }
   if (type === "frosted") {
-    if (!winTransparency) bgEl.append(transparencyWarnRow());
-    bgEl.append(apRow("Cor do vidro", "Cor por cima do vidro fosco.", apColor(a.bgColor || "#0b0b0c", (v, done) => saveAppearance({ bgColor: v }, { now: done, live: !done }))).row);
-    bgEl.append(apRow("Intensidade da cor", "Quanto da cor aparece por cima do vidro: 0% é só o vidro.", apSlider(0, 90, a.bgOpacity ?? 35, "%", (v, done) => saveAppearance({ bgOpacity: v }, { now: done, live: !done }))).row);
+    if (!winTransparency) {
+      bgEl.append(
+        apRow(
+          "Opacidade do fosco",
+          "Quanto do embaçado aparece na barra (abaixo de 100% mistura o fosco com transparência pura).",
+          apSlider(10, 100, a.frostOpacity ?? 88, "%", (v, done) => saveAppearance({ frostOpacity: v }, { now: done, live: !done })),
+        ).row,
+      );
+      bgEl.append(
+        apRow(
+          "Desfoque (fosco)",
+          "Intensidade do embaçado do vidro fosco.",
+          apSlider(4, 36, a.frostBlur ?? 20, "px", (v, done) => saveAppearance({ frostBlur: v }, { now: done, live: !done })),
+        ).row,
+      );
+      bgEl.append(transparencyWarnRow());
+    }
   }
   if (type === "image") {
     const has = !!localStorage.getItem(APPEARANCE_IMAGE_KEY);
@@ -1781,14 +2164,14 @@ const WIDGET_APPEARANCE_KEYS = [
 const CFG_PRESETS = [
   {
     id: "transparente",
-    name: "Transparente (Meu Setup)",
-    badge: "Meu Setup",
+    name: "Transparente",
+    badge: "Destaque",
     featured: true,
-    desc: "Barra 100% transparente sem bordas, cards em vidro fosco, CPU/RAM em texto, mídia no centro, Pomodoro, Notas e Win+V.",
-    preview: { bg: "linear-gradient(135deg, #25411c 0%, #3d6328 50%, #1d3216 100%)", barClass: "full clear", dots: ["#38bdf8", "#a855f7", "#f4f4f6", "#30d158", "#ff2d55"] },
+    desc: "Barra 100% transparente sem bordas, destaque neutro prata, cards em vidro fosco fumê, música vibrante, relógio, Pomodoro, Notas e Win+V.",
+    preview: { bg: "linear-gradient(135deg, #25411c 0%, #3d6328 50%, #1d3216 100%)", barClass: "full clear", dots: ["#b5b5b5", "#b8b8b8", "#f4f4f6", "#8c8c8c", "#b7b7b7"] },
     pkg: {
       taskdockCfg: 2,
-      name: "Transparente (Meu Setup)",
+      name: "Transparente",
       config: {
         size: 100, spacing: 4, padding: 5, radius: 14, edge_distance: 0, full_width: true, bar_align: "center",
         names_on_hover: false, window_previews: true, group_windows: true, start_button: true,
@@ -1798,20 +2181,24 @@ const CFG_PRESETS = [
         position: "bottom", reserve_space: true,
       },
       appearance: {
-        bgType: "transparent", pillStyle: "flat", borders: false, iconBg: false, cardTheme: "glass", logo: "windows-xp",
+        bgType: "transparent", pillStyle: "flat", borders: false, iconBg: false,
+        cardTheme: "glass", cardGlassColor: "#545454", cardGlassOpacity: 50,
+        accent: "#b7b7b7", cpuColor: "#b5b5b5", ramColor: "#b8b8b8",
+        batStyle: "icon", batColor: "#8c8c8c",
+        logo: "windows-xp", logoStyle: "medium",
+        mediaVolume: false, mediaTintMode: "vibrant",
         widgets: {
-          "g-cpu": { style: "text" },
-          "g-mem": { style: "text", unit: "gb" },
-          audio: { outIcon: "headphones" },
+          audio: { outIcon: "headphones", scrollStep: 5, clickAction: "mixer" },
           wifi: { showSpeed: false, unit: "bits", speedStyle: "compact", style: "simple" },
           notes: { showBadge: false },
+          "btn-quick": { tiles: ["wifi", "bt", "hotspot", "out", "mic", "night", "dnd", "awake", "lock"] },
         },
       },
-      hiddenWidgets: ["focus", "procs", "bright", "disk", "wifi", "bluetooth", "hotspot", "tools", "power", "clock", "btn-desktop", "desk-edge", "locks"],
+      hiddenWidgets: ["focus", "procs", "bright", "disk", "wifi", "bluetooth", "hotspot", "btn-desktop", "devices", "power", "locks", "tools"],
       barLayout: {
-        left: ["start", "g-cpu", "g-mem"],
-        tiles: ["media"],
-        right: ["timer", "notes", "clip", "tray", "audio", "notif", "btn-quick"],
+        left: ["start", "g-cpu", "g-mem", "media"],
+        tiles: ["tray"],
+        right: ["g-bat", "audio", "clock", "notif", "timer", "notes", "clip", "btn-quick"],
       },
     },
   },
@@ -1833,7 +2220,7 @@ const CFG_PRESETS = [
         position: "bottom", reserve_space: true,
       },
       appearance: {
-        accent: "#0a84ff", bgType: "frosted", bgColor: "#0c0f16", bgOpacity: 32, pillStyle: "glass", cardTheme: "glass", iconBg: true,
+        accent: "#0a84ff", bgType: "frosted", bgColor: "#0c0f16", bgOpacity: 32, frostOpacity: 90, frostBlur: 20, pillStyle: "glass", cardTheme: "glass", iconBg: true,
         widgets: { wifi: { showSpeed: false, style: "simple" } },
       },
       hiddenWidgets: ["focus", "procs", "bright", "g-cpu", "g-mem", "disk", "bluetooth", "hotspot", "timer", "notes", "tools", "power", "locks"],
@@ -1948,13 +2335,13 @@ const CFG_PRESETS = [
     id: "macos",
     name: "macOS Dock Flutuante",
     badge: "Dock",
-    desc: "Dock flutuante em vidro fosco com ampliação de ícones ao passar o mouse e efeito saltar.",
-    preview: { bg: "linear-gradient(135deg, #5f6fae 0%, #9c86b4 48%, #eab17f 100%)", barClass: "float frosted", dots: ["#0a84ff", "#30d158", "#ff9f0a", "#ff453a", "#bf5af2"] },
+    desc: "Dock flutuante estilo macOS em vidro fosco clarinho com cantos suaves, ampliação de ícones e efeito saltar.",
+    preview: { bg: "linear-gradient(135deg, #d64b7c 0%, #7d59c1 48%, #3478e6 100%)", barClass: "float frosted mac", dots: ["#0a84ff", "#30d158", "#ff9f0a", "#ff453a", "#bf5af2"] },
     pkg: {
       taskdockCfg: 2,
       name: "macOS Dock Flutuante",
       config: {
-        size: 105, spacing: 6, padding: 6, radius: 18, edge_distance: 10, full_width: false, bar_align: "center",
+        size: 105, spacing: 6, padding: 5, radius: 12, edge_distance: 8, full_width: false, bar_align: "center",
         names_on_hover: true, window_previews: true, group_windows: true, start_button: true,
         app_cards: false, app_badges: true, icon_size: "large", indicator: "dot", hover_effect: "bounce",
         magnification: true, auto_hide: false, hide_in_fullscreen: true, middle_click_action: "new_window",
@@ -1962,7 +2349,9 @@ const CFG_PRESETS = [
         position: "bottom", reserve_space: true,
       },
       appearance: {
-        accent: "#0a84ff", bgType: "frosted", bgColor: "#141418", bgOpacity: 38, pillStyle: "flat", borders: false, iconBg: false, cardTheme: "glass",
+        accent: "#0a84ff", bgType: "frosted", bgColor: "#f4f6fc", bgOpacity: 38, frostOpacity: 92, frostBlur: 24,
+        dotColor: "#1c1f26", pillStyle: "flat", borders: false, iconBg: false, cardTheme: "glass",
+        cardGlassColor: "#eef2fa", cardGlassOpacity: 76,
         widgets: { wifi: { showSpeed: false, style: "simple" } },
       },
       hiddenWidgets: ["focus", "procs", "media", "bright", "g-cpu", "g-mem", "disk", "bluetooth", "hotspot", "timer", "notes", "tools", "power", "btn-desktop", "desk-edge", "locks"],
