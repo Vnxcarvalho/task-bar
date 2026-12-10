@@ -51,6 +51,7 @@
         overflow: hidden;
         text-overflow: ellipsis;
       }
+      .pin,
       .close {
         width: 20px;
         height: 20px;
@@ -61,15 +62,28 @@
         display: grid;
         place-items: center;
         opacity: 0;
+        cursor: pointer;
+        flex: none;
       }
-      .cell:hover .close {
+      .cell:hover .pin,
+      .cell:hover .close,
+      .pin.on {
         opacity: 1;
+      }
+      .pin:hover {
+        background: rgba(255, 255, 255, 0.14);
+        color: #fff;
+      }
+      .pin.on {
+        background: rgba(255, 45, 117, 0.24);
+        color: #ff6b9e;
       }
       .close:hover {
         background: #ff2d55;
         color: #fff;
       }
-      /* Glifo ChromeClose da Segoe Fluent Icons (o X das janelas do Windows 11) */
+      /* Glifos da Segoe Fluent Icons */
+      .pin .fi,
       .close .fi {
         font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets";
         font-style: normal;

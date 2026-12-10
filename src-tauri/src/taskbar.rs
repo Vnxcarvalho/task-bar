@@ -27,10 +27,10 @@ use windows::Win32::System::Threading::{
 };
 use windows::Win32::UI::Shell::{
     DefSubclassProc, SHAppBarMessage, SetWindowSubclass, ABE_BOTTOM, ABE_TOP, ABM_GETSTATE, ABM_NEW,
-    ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS, ABM_SETSTATE, ABS_AUTOHIDE, APPBARDATA,
+    ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS, ABM_SETSTATE, ABN_POSCHANGED, ABS_AUTOHIDE, APPBARDATA,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowExW, GetShellWindow, GetWindowThreadProcessId, IsWindowVisible,
+    FindWindowExW, GetShellWindow, GetWindowRect, GetWindowThreadProcessId, IsWindowVisible,
     RegisterWindowMessageW, ShowWindow, SW_HIDE, SW_SHOW, WM_ENDSESSION,
 };
 
@@ -39,9 +39,13 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// Este processo escondeu a barra e ainda nao restaurou?
 static ENGAGED: AtomicBool = AtomicBool::new(false);
 static WATCHDOG_STARTED: AtomicBool = AtomicBool::new(false);
-/// Faixas registradas: (hwnd da barra, ultima reserva). Uma por monitor com barra.
+/// Faixas registradas: (hwnd da barra, ultima reserva, retangulo final aceito pelo Windows).
 type ReserveKey = (i32, i32, i32, i32, i32, bool);
-static BARS: Mutex<Vec<(isize, Option<ReserveKey>)>> = Mutex::new(Vec::new());
+static BARS: Mutex<Vec<(isize, Option<ReserveKey>, Option<RECT>)>> = Mutex::new(Vec::new());
+/// Callback message para AppBar (ABN_POSCHANGED).
+static APPBAR_MSG: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+/// O Windows mudou a area de trabalho / outra AppBar (barra nativa movida/redimensionada).
+static APPBAR_DIRTY: AtomicBool = AtomicBool::new(false);
 /// Esconder a barra nativa de vez (true) ou so deixa-la em "ocultar automaticamente"
 /// (false: ela aparece ao encostar o mouse na borda).
 static HIDE_NATIVE: AtomicBool = AtomicBool::new(true);
@@ -237,23 +241,128 @@ pub fn enforce() {
 }
 
 // ---------------------------------------------------------------------------
+// Coexistencia com a barra nativa do Windows (1 ou varios monitores)
+// ---------------------------------------------------------------------------
+
+/// Retangulos fisicos de todas as barras de tarefas do Windows atualmente visiveis
+/// (principal e secundarias), quando a barra nativa NAO esta em auto-ocultar.
+pub fn native_taskbar_rects() -> Vec<RECT> {
+    if appbar_state() & ABS_AUTOHIDE != 0 {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for h in taskbar_hwnd().into_iter().chain(secondary_taskbars()) {
+        unsafe {
+            if !IsWindowVisible(h).as_bool() {
+                continue;
+            }
+            let mut r = RECT::default();
+            if GetWindowRect(h, &mut r).is_ok() && r.right > r.left && r.bottom > r.top {
+                out.push(r);
+            }
+        }
+    }
+    out
+}
+
+/// Area disponivel do monitor `mon`. Quando `exclude_native` e true (usando o taskdock junto
+/// com a barra do Windows), desconta a barra nativa daquele monitor (principal ou secundario)
+/// sem depender do `rcWork` (que ja inclui a nossa propria AppBar e causaria deslocamento).
+pub fn available_monitor_rect(mon: RECT, exclude_native: bool) -> RECT {
+    let mut area = mon;
+    if !exclude_native {
+        return area;
+    }
+    let mw = (mon.right - mon.left).max(1);
+    let mh = (mon.bottom - mon.top).max(1);
+    for tb in native_taskbar_rects() {
+        let cx = (tb.left + tb.right) / 2;
+        let cy = (tb.top + tb.bottom) / 2;
+        if cx < mon.left || cx >= mon.right || cy < mon.top || cy >= mon.bottom {
+            continue;
+        }
+        let tw = tb.right - tb.left;
+        let th = tb.bottom - tb.top;
+        if tw >= th {
+            // Barra horizontal (embaixo ou em cima)
+            if cy >= mon.top + mh / 2 {
+                area.bottom = area.bottom.min(tb.top);
+            } else {
+                area.top = area.top.max(tb.bottom);
+            }
+        } else {
+            // Barra vertical (esquerda ou direita)
+            if cx < mon.left + mw / 2 {
+                area.left = area.left.max(tb.right);
+            } else {
+                area.right = area.right.min(tb.left);
+            }
+        }
+    }
+    if area.right <= area.left || area.bottom <= area.top {
+        mon
+    } else {
+        area
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Faixa reservada (AppBar) para o dock
 // ---------------------------------------------------------------------------
 
-/// Reserva `strip` pixels na base (ou no topo, `top`) do monitor
-/// (`area` = retangulo fisico do monitor).
-pub fn reserve(hwnd: isize, area: RECT, strip: i32, top: bool) {
+fn appbar_callback_msg() -> u32 {
+    let cur = APPBAR_MSG.load(Ordering::Relaxed);
+    if cur != 0 {
+        return cur;
+    }
+    let msg = unsafe { RegisterWindowMessageW(w!("taskdock_appbar")) };
+    APPBAR_MSG.store(msg, Ordering::Relaxed);
+    msg
+}
+
+/// Consome o aviso de que o Windows mudou alguma AppBar / barra nativa (ABN_POSCHANGED).
+pub fn take_appbar_dirty() -> bool {
+    APPBAR_DIRTY.swap(false, Ordering::SeqCst)
+}
+
+/// Forca recalculo de todas as faixas reservadas na proxima chamada a `reserve`.
+pub fn invalidate_reserves() {
+    let mut bars = BARS.lock().unwrap();
+    for (_, last, _) in bars.iter_mut() {
+        *last = None;
+    }
+}
+
+/// Reserva `strip` pixels na base (ou no topo, `top`) da area `area` do monitor.
+/// Devolve o retangulo final onde a barra deve ficar (evitando sobrepor a barra nativa ou
+/// outras AppBars, inclusive em monitores secundarios).
+pub fn reserve(hwnd: isize, area: RECT, strip: i32, top: bool) -> RECT {
+    let fallback = if top {
+        RECT {
+            left: area.left,
+            top: area.top,
+            right: area.right,
+            bottom: area.top + strip,
+        }
+    } else {
+        RECT {
+            left: area.left,
+            top: area.bottom - strip,
+            right: area.right,
+            bottom: area.bottom,
+        }
+    };
     let key = (area.left, area.top, area.right, area.bottom, strip, top);
     let is_new = {
         let mut bars = BARS.lock().unwrap();
-        match bars.iter_mut().find(|(h, _)| *h == hwnd) {
-            Some((_, last)) if *last == Some(key) => return, // nada mudou
-            Some((_, last)) => {
+        match bars.iter_mut().find(|(h, _, _)| *h == hwnd) {
+            Some((_, last, Some(rc))) if *last == Some(key) => return *rc, // nada mudou
+            Some((_, last, _)) => {
                 *last = Some(key);
                 false
             }
             None => {
-                bars.push((hwnd, Some(key)));
+                bars.push((hwnd, Some(key), None));
                 true
             }
         }
@@ -261,42 +370,44 @@ pub fn reserve(hwnd: isize, area: RECT, strip: i32, top: bool) {
 
     let mut abd = appbar_data();
     abd.hWnd = HWND(hwnd as *mut c_void);
-    abd.uCallbackMessage = unsafe { RegisterWindowMessageW(w!("taskdock_appbar")) };
+    abd.uCallbackMessage = appbar_callback_msg();
     abd.uEdge = if top { ABE_TOP } else { ABE_BOTTOM };
-    unsafe {
+    let final_rc = unsafe {
         if is_new {
             SHAppBarMessage(ABM_NEW, &mut abd);
         }
-        abd.rc = if top {
-            RECT {
-                left: area.left,
-                top: area.top,
-                right: area.right,
-                bottom: area.top + strip,
-            }
-        } else {
-            RECT {
-                left: area.left,
-                top: area.bottom - strip,
-                right: area.right,
-                bottom: area.bottom,
-            }
-        };
+        abd.rc = fallback;
         SHAppBarMessage(ABM_QUERYPOS, &mut abd);
+        // Garante que nao sobreponha a barra nativa (ex.: Shell_SecondaryTrayWnd no Win11
+        // nem sempre e descontada pelo ABM_QUERYPOS em monitores secundarios).
+        abd.rc.left = abd.rc.left.max(area.left);
+        abd.rc.right = abd.rc.right.min(area.right);
         if top {
+            abd.rc.top = abd.rc.top.max(area.top);
             abd.rc.bottom = abd.rc.top + strip;
         } else {
+            abd.rc.bottom = abd.rc.bottom.min(area.bottom);
             abd.rc.top = abd.rc.bottom - strip;
         }
         SHAppBarMessage(ABM_SETPOS, &mut abd);
+        if abd.rc.right > abd.rc.left && abd.rc.bottom > abd.rc.top {
+            abd.rc
+        } else {
+            fallback
+        }
+    };
+
+    if let Some((_, _, saved)) = BARS.lock().unwrap().iter_mut().find(|(h, _, _)| *h == hwnd) {
+        *saved = Some(final_rc);
     }
+    final_rc
 }
 
 pub fn unreserve(hwnd: isize) {
     let registered = {
         let mut bars = BARS.lock().unwrap();
         let before = bars.len();
-        bars.retain(|(h, _)| *h != hwnd);
+        bars.retain(|(h, _, _)| *h != hwnd);
         bars.len() != before
     };
     if registered {
@@ -321,15 +432,12 @@ pub fn spawn_watchdog() {
     let Ok(exe) = std::env::current_exe() else {
         return;
     };
-    // `cmd /C start /B` deixa o vigia orfao (o pai, cmd, termina na hora). Assim ele nao
-    // entra na "arvore de processos" do taskdock e sobrevive ao "Finalizar tarefa".
-    let _ = Command::new("cmd")
-        .creation_flags(CREATE_NO_WINDOW)
-        .raw_arg(format!(
-            "/C start \"\" /B \"{}\" --watchdog {}",
-            exe.display(),
-            std::process::id()
-        ))
+    // Sobe o vigia diretamente em grupo proprio e destacado (sem precisar chamar `cmd.exe`).
+    const DETACHED_PROCESS: u32 = 0x0000_0008;
+    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+    let _ = Command::new(&exe)
+        .args(["--watchdog", &std::process::id().to_string()])
+        .creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW)
         .spawn();
 }
 
@@ -355,11 +463,16 @@ unsafe extern "system" fn session_proc(
     if msg == WM_ENDSESSION && wparam.0 != 0 {
         release_if_engaged(&crate::config::config_dir());
     }
+    let cb = APPBAR_MSG.load(Ordering::Relaxed);
+    if cb != 0 && msg == cb && wparam.0 as u32 == ABN_POSCHANGED {
+        APPBAR_DIRTY.store(true, Ordering::SeqCst);
+    }
     DefSubclassProc(hwnd, msg, wparam, lparam)
 }
 
-/// Observa o fim da sessao do Windows na janela do dock (chamar na thread principal).
+/// Observa o fim da sessao do Windows e mudancas de AppBar na janela do dock (thread principal).
 pub fn watch_session_end(hwnd: isize) {
+    let _ = appbar_callback_msg();
     unsafe {
         let _ = SetWindowSubclass(HWND(hwnd as *mut c_void), Some(session_proc), 1, 0);
     }

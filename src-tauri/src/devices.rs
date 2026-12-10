@@ -38,6 +38,21 @@ pub struct DeviceBattery {
 }
 
 static DEVICES: Mutex<Vec<DeviceBattery>> = Mutex::new(Vec::new());
+static GATE: std::sync::LazyLock<(Mutex<bool>, std::sync::Condvar)> =
+    std::sync::LazyLock::new(|| (Mutex::new(false), std::sync::Condvar::new()));
+
+/// Liga/desliga a leitura de baterias USB/Bluetooth. Quando desligado, a thread dorme em
+/// `Condvar` no kernel (0 acordadas/minuto, 0% CPU e 0 handles HID); ao ligar, acorda na hora.
+pub fn set_enabled(on: bool) {
+    let (lock, cv) = &*GATE;
+    let mut g = lock.lock().unwrap();
+    if *g != on {
+        *g = on;
+        if on {
+            cv.notify_one();
+        }
+    }
+}
 
 /// Por quanto tempo um aparelho Logitech que parou de responder (o mouse dorme
 /// depois de alguns minutos parado) continua na lista com a ultima leitura.
@@ -49,13 +64,23 @@ pub fn devices() -> Vec<DeviceBattery> {
     DEVICES.lock().unwrap().clone()
 }
 
-/// Comeca a ler as baterias em segundo plano.
+/// Comeca a ler as baterias em segundo plano (dorme no kernel sem abrir HID nem Bluetooth enquanto desativado).
 pub fn start() {
     std::thread::spawn(|| {
-        let mut api = HidApi::new().ok();
+        let mut api: Option<HidApi> = None;
         // nome -> (ultima leitura, quando)
         let mut last_seen: HashMap<String, (DeviceBattery, Instant)> = HashMap::new();
         loop {
+            {
+                let (lock, cv) = &*GATE;
+                let mut g = lock.lock().unwrap();
+                while !*g {
+                    g = cv.wait(g).unwrap();
+                }
+            }
+            if api.is_none() {
+                api = HidApi::new().ok();
+            }
             let mut list = Vec::new();
             if let Some(api) = api.as_mut() {
                 let _ = api.refresh_devices();

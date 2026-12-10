@@ -4,6 +4,66 @@
     <meta charset="utf-8" />
     <title>taskdock menu</title>
     <style>
+      :root {
+        --bg: #1b1b1d;
+        --border: rgba(255, 255, 255, 0.1);
+        --text: #f4f4f6;
+        --muted: rgba(244, 244, 246, 0.56);
+        --ico: rgba(244, 244, 246, 0.82);
+        --hover: rgba(255, 255, 255, 0.08);
+        --active: rgba(255, 255, 255, 0.12);
+        --sep: rgba(255, 255, 255, 0.1);
+        --chip: rgba(255, 255, 255, 0.07);
+        --accent: #ff2d55;
+      }
+      html.theme-light {
+        --bg: #f6f6f8;
+        --border: rgba(0, 0, 0, 0.12);
+        --text: #1b1b1f;
+        --muted: rgba(27, 27, 31, 0.56);
+        --ico: rgba(27, 27, 31, 0.78);
+        --hover: rgba(0, 0, 0, 0.06);
+        --active: rgba(0, 0, 0, 0.11);
+        --sep: rgba(0, 0, 0, 0.09);
+        --chip: rgba(0, 0, 0, 0.06);
+      }
+      html.theme-clear-glass {
+        --bg: rgba(18, 19, 23, 0.62);
+        --border: rgba(255, 255, 255, 0.16);
+        --hover: rgba(255, 255, 255, 0.12);
+        --active: rgba(255, 255, 255, 0.18);
+        --sep: rgba(255, 255, 255, 0.12);
+        --chip: rgba(255, 255, 255, 0.1);
+      }
+      html.theme-clear-glass .panel {
+        border-radius: 10px;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+      }
+      html.theme-glass {
+        --bg: rgba(24, 24, 27, 0.56);
+        --border: rgba(255, 255, 255, 0.16);
+        --hover: rgba(255, 255, 255, 0.11);
+        --active: rgba(255, 255, 255, 0.18);
+        --sep: rgba(255, 255, 255, 0.12);
+        --chip: rgba(255, 255, 255, 0.1);
+      }
+      html.theme-glass .panel {
+        border-radius: 8px;
+      }
+      html.theme-glass-soft {
+        --bg: rgba(26, 27, 33, 0.88);
+        --border: rgba(255, 255, 255, 0.19);
+      }
+      html.theme-glass-soft .panel {
+        border-radius: 10px;
+        background-image: linear-gradient(
+          145deg,
+          rgba(255, 255, 255, 0.09) 0%,
+          rgba(255, 255, 255, 0.02) 55%,
+          rgba(0, 0, 0, 0.12) 100%
+        );
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      }
       * {
         box-sizing: border-box;
         margin: 0;
@@ -16,17 +76,71 @@
         overflow: hidden;
         user-select: none;
         cursor: default;
-        font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
-        color: #f4f4f6;
+        font-family: var(--font, "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif);
+        color: var(--text);
       }
       .panel {
-        width: 264px;
+        width: 268px;
         padding: 6px;
-        background: #1b1b1d;
-        border: 1px solid rgba(255, 255, 255, 0.1);
+        background: var(--bg);
+        border: 1px solid var(--border);
         border-radius: 10px;
         display: flex;
         flex-direction: column;
+      }
+      .app-head {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 5px 8px 7px;
+      }
+      .app-ico {
+        width: 24px;
+        height: 24px;
+        border-radius: 6px;
+        flex: none;
+        display: grid;
+        place-items: center;
+        background: var(--chip);
+        overflow: hidden;
+        font-size: 12px;
+        font-weight: 700;
+      }
+      .app-ico img {
+        width: 20px;
+        height: 20px;
+        object-fit: contain;
+      }
+      .app-meta {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+      }
+      .app-name {
+        font-size: 12.5px;
+        font-weight: 700;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .app-sub {
+        font-size: 10.5px;
+        color: var(--muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-variant-numeric: tabular-nums;
+      }
+      .app-pill {
+        flex: none;
+        font-size: 10px;
+        font-weight: 700;
+        padding: 2px 6px;
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--accent) 18%, transparent);
+        color: var(--accent);
       }
       .item {
         height: 28px;
@@ -39,10 +153,16 @@
         font-weight: 600;
       }
       .item:hover {
-        background: rgba(255, 255, 255, 0.08);
+        background: var(--hover);
       }
       .item:active {
-        background: rgba(255, 255, 255, 0.12);
+        background: var(--active);
+      }
+      .item.checked {
+        color: var(--accent);
+      }
+      .item.checked .fi {
+        color: var(--accent);
       }
       /* Glifos da Segoe Fluent Icons (fonte de icones do Windows 11) */
       .fi {
@@ -54,7 +174,16 @@
         font-size: 15px;
         line-height: 1;
         text-align: center;
-        color: rgba(244, 244, 246, 0.8);
+        color: var(--ico);
+      }
+      .item.warn {
+        color: #ff9f0a;
+      }
+      .item.warn .fi {
+        color: inherit;
+      }
+      .item.warn:hover {
+        background: rgba(255, 159, 10, 0.12);
       }
       .item.danger .fi {
         color: inherit;
@@ -63,7 +192,7 @@
         color: #ff453a;
       }
       .item.danger:hover {
-        background: rgba(255, 69, 58, 0.12);
+        background: rgba(255, 69, 58, 0.14);
       }
       .item .txt {
         flex: 1;
@@ -72,11 +201,22 @@
         overflow: hidden;
         text-overflow: ellipsis;
       }
+      .item .tag {
+        flex: none;
+        font-size: 10px;
+        font-weight: 700;
+        color: var(--muted);
+      }
+      .item .check {
+        font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets";
+        font-size: 11px;
+        color: var(--accent);
+      }
       /* Seta do "Desligar ou sair": gira quando o submenu abre. */
       .item .chev {
         font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets";
         font-size: 10px;
-        color: rgba(244, 244, 246, 0.6);
+        color: var(--muted);
         transition: transform 0.15s;
       }
       .item.open .chev {
@@ -105,14 +245,25 @@
       .sep {
         height: 1px;
         margin: 4px 4px;
-        background: rgba(255, 255, 255, 0.1);
+        background: var(--sep);
+      }
+      .no-anim * {
+        transition: none !important;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      .panel.off {
+        opacity: 0;
       }
     </style>
   </head>
   <body>
-    <div class="panel" id="panel">
+    <!-- Modo 1: Clique direito na barra (opcoes gerais + Win+X) -->
+    <div class="panel" id="panel-dock">
       <div class="item" data-action="widgets"><i class="fi" aria-hidden="true">&#xF0E2;</i><span class="txt">Widgets...</span></div>
       <div class="item" data-action="settings"><i class="fi" aria-hidden="true">&#xE713;</i><span class="txt">Configurações</span></div>
+      <div class="item" data-action="profiles"><i class="fi" aria-hidden="true">&#xE74E;</i><span class="txt">Presets...</span></div>
       <div class="sep"></div>
       <div class="item" data-action="installed_apps" data-new="menu-winx@0.3.7"><i class="fi" aria-hidden="true">&#xE71D;</i><span class="txt">Aplicativos instalados</span></div>
       <div class="item" data-action="power_options" data-new="menu-winx@0.3.7"><i class="fi" aria-hidden="true">&#xE945;</i><span class="txt">Opções de energia</span></div>
@@ -143,6 +294,10 @@
       <div class="sep"></div>
       <div class="item danger" data-action="quit"><i class="fi" aria-hidden="true">&#xE711;</i><span class="txt">Fechar</span></div>
     </div>
+
+    <!-- Modo 2: Clique direito num icone de app (montado dinamicamente pelo menu.js) -->
+    <div class="panel" id="panel-app" hidden></div>
+
     <script src="i18n.js"></script>
     <script src="news.js"></script>
     <script src="menu.js"></script>

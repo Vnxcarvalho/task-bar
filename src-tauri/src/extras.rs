@@ -34,9 +34,12 @@ use windows::Win32::System::Diagnostics::ToolHelp::{
 };
 use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX};
 use windows::Win32::Foundation::FILETIME;
-use windows::Win32::System::Threading::{GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+use windows::Win32::System::Threading::{
+    GetProcessTimes, OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
+    PROCESS_QUERY_LIMITED_INFORMATION,
+};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    keybd_event, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_LWIN,
+    keybd_event, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_LSHIFT, VK_LWIN, VK_OEM_PERIOD, VK_TAB,
 };
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{SHOW_WINDOW_CMD, SW_SHOWNORMAL};
@@ -582,13 +585,27 @@ pub fn usage_by_exe() -> Vec<(String, u64, u64)> {
                     } else {
                         0
                     };
+                    // Reaproveita o mesmo handle aberto para ler o caminho do exe (corta
+                    // metade das chamadas OpenProcess/CloseHandle a cada 3 s).
+                    let exe = if got {
+                        let mut buf = [0u16; 1024];
+                        let mut len = buf.len() as u32;
+                        QueryFullProcessImageNameW(
+                            h,
+                            PROCESS_NAME_WIN32,
+                            windows::core::PWSTR(buf.as_mut_ptr()),
+                            &mut len,
+                        )
+                        .ok()
+                        .map(|_| String::from_utf16_lossy(&buf[..len as usize]))
+                    } else {
+                        None
+                    };
                     let _ = CloseHandle(h);
-                    if got {
-                        if let Some(exe) = crate::sys::process_exe(pid) {
-                            let entry = map.entry(exe.to_lowercase()).or_insert((exe, 0, 0));
-                            entry.1 += c.PrivateUsage as u64;
-                            entry.2 += cpu;
-                        }
+                    if let Some(exe) = exe {
+                        let entry = map.entry(exe.to_lowercase()).or_insert((exe, 0, 0));
+                        entry.1 += c.PrivateUsage as u64;
+                        entry.2 += cpu;
                     }
                 }
             }
@@ -649,6 +666,18 @@ fn win_combo(key: u8) {
     }
 }
 
+/// Win + Shift + tecla (ex.: Win+Shift+S para captura de tela).
+fn win_shift_combo(key: u8) {
+    unsafe {
+        keybd_event(VK_LWIN.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
+        keybd_event(VK_LSHIFT.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
+        keybd_event(key, 0, KEYBD_EVENT_FLAGS(0), 0);
+        keybd_event(key, 0, KEYEVENTF_KEYUP, 0);
+        keybd_event(VK_LSHIFT.0 as u8, 0, KEYEVENTF_KEYUP, 0);
+        keybd_event(VK_LWIN.0 as u8, 0, KEYEVENTF_KEYUP, 0);
+    }
+}
+
 fn press(key: u8) {
     unsafe {
         keybd_event(key, 0, KEYBD_EVENT_FLAGS(0), 0);
@@ -671,20 +700,79 @@ pub fn tray_flyout_open() -> bool {
     tray_flyout().is_some()
 }
 
+/// Posiciona o painel de icones ocultos do Windows exatamente acima (ou abaixo, se `top`)
+/// da barra `dock`, centralizado em `center` e preso dentro do monitor da barra clicada.
+fn position_tray_flyout(h: windows::Win32::Foundation::HWND, center: i32, dock: isize, top: bool) -> bool {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetWindowRect, SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOSIZE,
+    };
+    const GAP: i32 = 8;
+    unsafe {
+        let mut r = Default::default();
+        if GetWindowRect(h, &mut r).is_err() {
+            return false;
+        }
+        let (w, ht) = (r.right - r.left, r.bottom - r.top);
+        if w < 20 || ht < 20 {
+            return false;
+        }
+        let anchor = if dock != 0 { HWND(dock as *mut _) } else { h };
+        let mut mi = MONITORINFO {
+            cbSize: size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        if !GetMonitorInfoW(MonitorFromWindow(anchor, MONITOR_DEFAULTTONEAREST), &mut mi).as_bool() {
+            return false;
+        }
+        let mon = mi.rcMonitor;
+        let mut dock_rc = mi.rcWork;
+        let has_dock = dock != 0 && GetWindowRect(HWND(dock as *mut _), &mut dock_rc).is_ok();
+        let x_raw = if dock != 0 { center - w / 2 } else { r.left };
+        let x = x_raw
+            .min(mon.right - w - GAP)
+            .max(mon.left + GAP);
+        let y_raw = if has_dock {
+            if top {
+                dock_rc.bottom + GAP
+            } else {
+                dock_rc.top - GAP - ht
+            }
+        } else if top {
+            mi.rcWork.top + GAP
+        } else {
+            mi.rcWork.bottom - GAP - ht
+        };
+        let y = y_raw
+            .min(mon.bottom - ht - GAP)
+            .max(mon.top + GAP);
+        if (r.left - x).abs() > 2 || (r.top - y).abs() > 2 {
+            let _ = SetWindowPos(
+                h,
+                Some(HWND_TOPMOST),
+                x,
+                y,
+                0,
+                0,
+                SWP_NOSIZE | SWP_NOACTIVATE,
+            );
+        }
+        true
+    }
+}
+
 /// Icones ocultos (area de notificacao) do proprio Windows. Win+B foca a setinha "Mostrar
 /// icones ocultos" da barra nativa, mesmo escondida, e Enter abre o painel. O Windows o abre
-/// no canto da barra dele; aqui ele vai para logo acima do dock, centralizado no botao
-/// (`center`, em pixels de tela) e no monitor da barra `dock`, sem sair da tela.
-/// Se ja estiver aberto, fecha (Esc): o botao abre e fecha. Devolve se ficou aberto.
-pub fn toggle_tray_flyout(center: i32, dock: isize) -> bool {
+/// no monitor principal; aqui ele vai para logo acima/abaixo do dock clicado, centralizado no
+/// botao (`center`, px fisicos) no monitor certo, segurando a posicao durante a animacao de
+/// abertura para o Explorer nao puxar de volta para o monitor 1!
+pub fn toggle_tray_flyout(center: i32, dock: isize, top: bool) -> bool {
     use std::time::{Duration, Instant};
     use windows::core::w;
-    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
-    use windows::Win32::UI::WindowsAndMessaging::{
-        FindWindowW, GetForegroundWindow, GetWindowRect, SetWindowPos, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
-    };
-    use windows::Win32::Foundation::HWND;
-    const GAP: i32 = 8;
+    use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, GetForegroundWindow};
     if tray_flyout().is_some() {
         press(0x1B); // Esc
         return false;
@@ -701,28 +789,23 @@ pub fn toggle_tray_flyout(center: i32, dock: isize) -> bool {
     }
     std::thread::sleep(Duration::from_millis(15));
     press(0x0D); // Enter
-    // Assim que aparecer, sobe (antes de terminar a animacao de abrir).
+    // Assim que aparecer com tamanho real, posiciona no monitor clicado e garante por ~360 ms
+    // que o Explorer (WinUI XAML Island) nao puxe a janela de volta para o monitor principal.
     let t0 = Instant::now();
     while t0.elapsed() < Duration::from_millis(1500) {
         let Some(h) = tray_flyout() else {
             std::thread::sleep(Duration::from_millis(5));
             continue;
         };
-        unsafe {
-            let mut r = Default::default();
-            let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
-            // Monitor da barra onde o botao foi clicado (ou o do proprio painel).
-            let anchor = if dock != 0 { HWND(dock as *mut _) } else { h };
-            if GetWindowRect(h, &mut r).is_ok()
-                && GetMonitorInfoW(MonitorFromWindow(anchor, MONITOR_DEFAULTTONEAREST), &mut mi).as_bool()
-            {
-                let (w, ht) = (r.right - r.left, r.bottom - r.top);
-                let work = mi.rcWork;
-                let x = if dock != 0 { center - w / 2 } else { r.left };
-                let x = x.min(work.right - w).max(work.left);
-                let y = work.bottom - GAP - ht;
-                let _ = SetWindowPos(h, None, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-            }
+        if !position_tray_flyout(h, center, dock, top) {
+            std::thread::sleep(Duration::from_millis(10));
+            continue;
+        }
+        let hold = Instant::now();
+        while hold.elapsed() < Duration::from_millis(360) {
+            std::thread::sleep(Duration::from_millis(25));
+            let Some(cur) = tray_flyout() else { break };
+            position_tray_flyout(cur, center, dock, top);
         }
         return true;
     }
@@ -763,14 +846,30 @@ pub fn shell_action(action: &str) {
         "terminal" => terminal(false),
         "terminal_admin" => terminal(true),
         "win_settings" => open("ms-settings:", None),
+        "colors_settings" => open("ms-settings:colors", None),
         "explorer" => open("explorer.exe", None),
         "search" => win_combo(b'S'),
         "run" => win_combo(b'R'),
         "sign_out" => run_hidden("shutdown.exe", &["/l"]),
         "lock" => run_hidden("rundll32.exe", &["user32.dll,LockWorkStation"]),
         "sleep" => run_hidden("rundll32.exe", &["powrprof.dll,SetSuspendState", "0,1,0"]),
+        "hibernate" => run_hidden("shutdown.exe", &["/h"]),
         "shutdown" => run_hidden("shutdown.exe", &["/s", "/t", "0"]),
         "restart" => run_hidden("shutdown.exe", &["/r", "/t", "0"]),
+        "screenshot" => win_shift_combo(b'S'),
+        "clipboard" => win_combo(b'V'),
+        "emoji" => win_combo(VK_OEM_PERIOD.0 as u8),
+        "task_view" => win_combo(VK_TAB.0 as u8),
+        "calculator" => open("calc.exe", None),
+        "snipping" => open("ms-screenclip:", None),
         _ => {}
+    }
+}
+
+/// Abre uma URL HTTP/HTTPS no navegador padrao.
+pub fn open_url(url: &str) {
+    let trimmed = url.trim();
+    if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
+        open(trimmed, None);
     }
 }

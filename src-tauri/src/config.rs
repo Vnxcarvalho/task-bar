@@ -54,6 +54,26 @@ fn default_language() -> String {
     "pt".into()
 }
 
+fn default_middle_click() -> String {
+    "new_window".into()
+}
+
+fn default_none() -> String {
+    "none".into()
+}
+
+fn default_hover_effect() -> String {
+    "lift".into()
+}
+
+fn default_bar_align() -> String {
+    "center".into()
+}
+
+fn default_auto_hide_delay() -> u32 {
+    700
+}
+
 /// Todas as opcoes do app. Campos novos sempre com `#[serde(default)]`, para que um
 /// config.json antigo continue valendo.
 #[derive(Serialize, Deserialize, Clone)]
@@ -81,6 +101,9 @@ pub struct Config {
     /// Barra na largura toda do monitor (desligado: so do tamanho do conteudo, centralizada).
     #[serde(default = "default_true")]
     pub full_width: bool,
+    /// Alinhamento dos itens na barra: "left", "center" ou "right".
+    #[serde(default = "default_bar_align")]
+    pub bar_align: String,
     /// Nome do app ao passar o mouse.
     #[serde(default = "default_true")]
     pub names_on_hover: bool,
@@ -99,6 +122,14 @@ pub struct Config {
     /// Win+Alt+V/M/N/C/Q abre o card do som, musica, notificacoes, calendario e ajustes.
     #[serde(default = "default_true")]
     pub card_hotkeys: bool,
+    /// Win+V abre o historico da area de transferencia proprio do taskdock.
+    #[serde(default = "default_true")]
+    pub clipboard_hotkey: bool,
+    /// Atalhos extras de produtividade: Win+Alt+Space (Launcher), T (Sempre no topo),
+    /// L (Mover monitor), D (Nao perturbe), K (Finalizar app), G (Mutar mic),
+    /// H (Mostrar/ocultar dock), S (Configuracoes), Left/Right/P (Midia) e Ctrl+Shift+V (Colar texto puro).
+    #[serde(default = "default_true")]
+    pub extra_hotkeys: bool,
     /// "Cartao" (fundo arredondado) atras de cada app.
     #[serde(default = "default_true")]
     pub app_cards: bool,
@@ -111,12 +142,18 @@ pub struct Config {
     /// Indicador de app aberto: "dot", "large" ou "line".
     #[serde(default = "default_indicator")]
     pub indicator: String,
+    /// Efeito ao passar o mouse nos icones dos apps: "lift", "bounce" ou "none".
+    #[serde(default = "default_hover_effect")]
+    pub hover_effect: String,
     /// Ampliar os icones perto do cursor.
     #[serde(default)]
     pub magnification: bool,
     /// Esconde a barra quando o mouse sai dela; volta ao encostar na borda da tela.
     #[serde(default)]
     pub auto_hide: bool,
+    /// Atraso para esconder automaticamente, em ms (200-3000).
+    #[serde(default = "default_auto_hide_delay")]
+    pub auto_hide_delay: u32,
     /// Trava a ordem dos itens (sem arrastar).
     #[serde(default)]
     pub lock_dock: bool,
@@ -134,6 +171,18 @@ pub struct Config {
     /// Abrir junto com o Windows (o valor real vem do registro).
     #[serde(default)]
     pub launch_at_startup: bool,
+    /// Acao do botao do meio num app: "new_window", "close", "kill" ou "none".
+    #[serde(default = "default_middle_click")]
+    pub middle_click_action: String,
+    /// Acao ao dar duplo clique no fundo da barra: "none", "desktop", "lock", "taskmgr", "settings".
+    #[serde(default = "default_none")]
+    pub bar_dblclick_action: String,
+    /// Acao ao rolar o mouse no fundo da barra: "none", "volume", "cycle_apps".
+    #[serde(default = "default_none")]
+    pub bar_scroll_action: String,
+    /// Mostrar atalhos rapidos do sistema no clique direito de um app.
+    #[serde(default = "default_true")]
+    pub app_menu_system: bool,
 
     // ----- Tela -----
     /// "bottom" ou "top".
@@ -142,6 +191,10 @@ pub struct Config {
     /// Esconde a barra de tarefas do Windows e usa o dock no lugar dela.
     #[serde(default = "default_true")]
     pub replace_taskbar: bool,
+    /// Reserva espaco na area de trabalho (AppBar) mesmo usando a barra do Windows junto,
+    /// evitando que janelas maximizadas (ex.: WhatsApp) fiquem atras do dock.
+    #[serde(default = "default_true")]
+    pub reserve_space: bool,
     /// Com a substituicao ligada: "hidden" (barra nativa some de vez) ou "autohide"
     /// (ela aparece ao encostar o mouse na borda).
     #[serde(default = "default_taskbar_mode")]
@@ -152,6 +205,14 @@ pub struct Config {
     /// Uma barra em cada monitor (a escolha de `display` fica guardada para quando desligar).
     #[serde(default)]
     pub all_displays: bool,
+    /// Em varios monitores: cada barra mostra apenas os apps abertos naquele monitor.
+    #[serde(default)]
+    pub monitor_apps_only: bool,
+
+    // ----- Janela de configuracoes -----
+    /// Ultima posicao e tamanho [x, y, w, h] da janela de configuracoes (px fisicos).
+    #[serde(default)]
+    pub settings_bounds: Option<[i32; 4]>,
 
     // ----- Clima -----
     /// Coordenadas para o clima. Sem elas, usa a localizacao do Windows (se liberada).
@@ -176,11 +237,18 @@ impl Config {
         self.padding = self.padding.min(12);
         self.radius = self.radius.min(24);
         self.edge_distance = self.edge_distance.min(40);
+        self.auto_hide_delay = self.auto_hide_delay.clamp(200, 3000);
         if !matches!(self.icon_size.as_str(), "small" | "medium" | "large") {
             self.icon_size = default_icon_size();
         }
         if !matches!(self.indicator.as_str(), "dot" | "large" | "line") {
             self.indicator = default_indicator();
+        }
+        if !matches!(self.hover_effect.as_str(), "lift" | "bounce" | "none") {
+            self.hover_effect = default_hover_effect();
+        }
+        if !matches!(self.bar_align.as_str(), "left" | "center" | "right") {
+            self.bar_align = default_bar_align();
         }
         if !matches!(self.position.as_str(), "bottom" | "top") {
             self.position = default_position();
@@ -190,6 +258,15 @@ impl Config {
         }
         if !matches!(self.language.as_str(), "pt" | "en") {
             self.language = default_language();
+        }
+        if !matches!(self.middle_click_action.as_str(), "new_window" | "close" | "kill" | "none") {
+            self.middle_click_action = default_middle_click();
+        }
+        if !matches!(self.bar_dblclick_action.as_str(), "none" | "desktop" | "lock" | "taskmgr" | "settings") {
+            self.bar_dblclick_action = default_none();
+        }
+        if !matches!(self.bar_scroll_action.as_str(), "none" | "volume" | "cycle_apps") {
+            self.bar_scroll_action = default_none();
         }
     }
 }
