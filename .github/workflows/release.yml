@@ -56,7 +56,11 @@ jobs:
             echo
             echo "## Como instalar"
             echo
-            echo "- **\`taskdock_${VERSION}_x64_en-US.msi\`** ou **\`taskdock_${VERSION}_x64-setup.exe\`** (recomendado): instaladores para Windows."
+            if [[ "$VERSION" == *-* ]]; then
+              echo "- **\`taskdock_${VERSION}_x64-setup.exe\`** (recomendado): instalador para Windows."
+            else
+              echo "- **\`taskdock_${VERSION}_x64_en-US.msi\`** ou **\`taskdock_${VERSION}_x64-setup.exe\`** (recomendado): instaladores para Windows."
+            fi
             echo "- **\`taskdock_${VERSION}_x64_portable.exe\`**: roda sem instalar."
             echo
             echo "Quem já tem o taskdock instalado recebe o aviso de atualização na própria barra."
@@ -91,6 +95,7 @@ jobs:
         with:
           tagName: ${{ env.TAG }}
           releaseName: taskdock ${{ env.VERSION }}
+          args: ${{ contains(env.TAG, '-') && '--bundles nsis' || '--bundles nsis,msi' }}
           # Vai para o latest.json: e o texto que o app mostra no aviso de atualizacao.
           releaseBody: ${{ env.NOTES }}
           releaseDraft: false
