@@ -90,7 +90,8 @@
       "icons/icon.ico"
     ],
     "targets": [
-      "nsis"
+      "nsis",
+      "msi"
     ],
     "publisher": "Vnxcarvalho",
     "category": "Utility",

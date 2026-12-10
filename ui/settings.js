@@ -447,6 +447,8 @@ function resetWidget(id) {
     patch.mediaVolume = null;
     patch.mediaTint = null;
     patch.mediaTintMode = null;
+    patch.mediaCustomOpacity = null;
+    patch.mediaOpacity = null;
   }
   if (id === "clock") {
     patch.clockSeconds = null;
@@ -463,7 +465,7 @@ function widgetHasCustom(id, a, off) {
   if (id === "g-mem" && a.ramColor) return true;
   if (id === "disk" && a.diskColor) return true;
   if (id === "g-bat" && (a.batColor || a.batStyle)) return true;
-  if (id === "media" && (a.mediaArt === false || a.mediaProgress === false || a.mediaVolume === false || a.mediaTint === false || a.mediaTintMode === "vibrant")) return true;
+  if (id === "media" && (a.mediaArt === false || a.mediaProgress === false || a.mediaVolume === false || a.mediaTint === false || a.mediaTintMode === "vibrant" || a.mediaCustomOpacity)) return true;
   if (id === "clock" && (a.clockSeconds || a.clockDate === false || a.clockWeather === false)) return true;
   return false;
 }
@@ -628,6 +630,22 @@ function widgetRows(id, a, off, defaultGlyph) {
             a.mediaTintMode === "vibrant" ? "vibrant" : "normal",
             (v) => saveAppearance({ mediaTintMode: v === "normal" ? null : v }, { now: true }),
           ),
+        ).row,
+      );
+    }
+    spec.push(
+      apRow(
+        "Transparência própria do card de música",
+        "Ativa uma porcentagem de opacidade/transparência diferente só para o card de música, independente dos outros cards.",
+        sw(!!a.mediaCustomOpacity, (on) => saveAppearance({ mediaCustomOpacity: on || null }, { now: true })),
+      ).row,
+    );
+    if (a.mediaCustomOpacity) {
+      spec.push(
+        apRow(
+          "Opacidade do card de música",
+          "Quanto menor, mais transparente fica o card de música.",
+          apSlider(15, 100, a.mediaOpacity ?? 70, "%", (v, done) => saveAppearance({ mediaOpacity: v }, { now: done, live: !done })),
         ).row,
       );
     }
@@ -1645,7 +1663,7 @@ function renderAppearance() {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "theme";
-    const own = ["imageBlur", "imageDim", "frostBlur", "frostOpacity", "cardGlassColor", "cardGlassOpacity", "barHeight", "barPadX", "appGap", "widgetGap", "groupGap", "barContentAlign", "barOffsetX", "iconPx", "tileW", "magStrength", "iconOffsetY", "logoPx", "startGap", "noBorder", "borders", "logo", "logoStyle", "iconBg", "cardTheme", "batStyle", "font", "animations", "clockSeconds", "clockDate", "clockWeather", "mediaArt", "mediaProgress", "mediaVolume", "mediaTint", "mediaTintMode", "widgets"]; // nao fazem parte do tema
+    const own = ["imageBlur", "imageDim", "frostBlur", "frostOpacity", "pillGlassOpacity", "cardGlassColor", "cardGlassOpacity", "barHeight", "barPadX", "appGap", "widgetGap", "groupGap", "barContentAlign", "barOffsetX", "iconPx", "tileW", "magStrength", "iconOffsetY", "logoPx", "startGap", "noBorder", "borders", "logo", "logoStyle", "iconBg", "cardTheme", "batStyle", "font", "animations", "clockSeconds", "clockDate", "clockWeather", "mediaArt", "mediaProgress", "mediaVolume", "mediaTint", "mediaTintMode", "mediaCustomOpacity", "mediaOpacity", "widgets"]; // nao fazem parte do tema
     const same = JSON.stringify(t.a) === JSON.stringify(Object.fromEntries(Object.entries(a).filter(([k]) => !own.includes(k))));
     b.classList.toggle("active", same);
     const [bg, pill, acc] = t.preview;
@@ -1804,6 +1822,15 @@ function renderAppearance() {
   if (!a.pillStyle || a.pillStyle === "solid") {
     st.append(apRow("Cor dos widgets", "Cor de fundo dos cartões dos widgets e apps.", apColor(a.pillColor || "#161617", (v, done) => saveAppearance({ pillColor: v }, { now: done, live: !done }))).row);
   }
+  if (a.pillStyle === "glass") {
+    st.append(
+      apRow(
+        "Transparência dos widgets (vidro)",
+        "Opacidade do vidro dos cartões de widgets e apps na barra.",
+        apSlider(2, 60, a.pillGlassOpacity ?? 7, "%", (v, done) => saveAppearance({ pillGlassOpacity: v === 7 ? null : v }, { now: done, live: !done })),
+      ).row,
+    );
+  }
   renderColors(a);
   renderDockFine(a);
   renderAppFine(a);
@@ -1870,9 +1897,9 @@ function renderAppearance() {
     );
     bgEl.append(
       apRow(
-        "Transparência / Opacidade",
-        "Quanto menor, mais transparente fica o vidro (0% é totalmente transparente).",
-        apSlider(0, 90, a.bgOpacity ?? (isGlass ? 22 : 34), "%", (v, done) => saveAppearance({ bgOpacity: v }, { now: done, live: !done })),
+        "Transparência do vidro da barra",
+        "Ajusta só o vidro da própria barra de tarefas, independente dos cards (0% é totalmente transparente).",
+        apSlider(0, 95, a.bgOpacity ?? (isGlass ? 22 : 34), "%", (v, done) => saveAppearance({ bgOpacity: v }, { now: done, live: !done })),
       ).row,
     );
   }

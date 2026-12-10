@@ -56,7 +56,7 @@ jobs:
             echo
             echo "## Como instalar"
             echo
-            echo "- **\`taskdock_${VERSION}_x64-setup.exe\`** (recomendado): instala para o seu usuário, sem pedir administrador."
+            echo "- **\`taskdock_${VERSION}_x64_en-US.msi\`** ou **\`taskdock_${VERSION}_x64-setup.exe\`** (recomendado): instaladores para Windows."
             echo "- **\`taskdock_${VERSION}_x64_portable.exe\`**: roda sem instalar."
             echo
             echo "Quem já tem o taskdock instalado recebe o aviso de atualização na própria barra."

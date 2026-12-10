@@ -421,6 +421,8 @@ function mediaOpts() {
     volume: a.mediaVolume !== false,
     tint: a.mediaTint !== false,
     vibrant: a.mediaTintMode === "vibrant",
+    customOpacity: !!a.mediaCustomOpacity,
+    opacity: Math.max(15, Math.min(100, Number(a.mediaOpacity ?? 70))),
   };
 }
 
@@ -670,10 +672,13 @@ function tintFromArt(art) {
     const isSoft = theme.contains("theme-glass-soft");
     const translucent = isClear || isFrosted;
     const defOp = isClear ? 62 : isSoft ? 86 : 55;
-    const configuredAlpha = translucent
-      ? Math.max(0.15, Math.min(0.95, Number(cardColors?.cardGlassOpacity ?? defOp) / 100))
-      : 1;
-    const vibrant = mediaOpts().vibrant;
+    const opts = mediaOpts();
+    const configuredAlpha = opts.customOpacity
+      ? opts.opacity / 100
+      : translucent
+        ? Math.max(0.15, Math.min(0.95, Number(cardColors?.cardGlassOpacity ?? defOp) / 100))
+        : 1;
+    const vibrant = opts.vibrant;
     let isLightCard = false;
     let vars;
     if (vibrant) {
@@ -730,13 +735,14 @@ function tintFromArt(art) {
         };
       }
     } else if (theme.contains("theme-light")) {
-      // Claro: fundo claro no tom da capa, texto escuro.
+      // Claro: fundo claro no tom da capa, texto escuro (respeitando transparencia propria se ativa).
       isLightCard = true;
-      const bg = hsl(h, sat(0.45), 0.92);
+      const a = configuredAlpha;
+      const bg = hsla(h, sat(0.45), 0.92, a);
       vars = {
         bg,
-        row: hsl(h, sat(0.4), 0.85),
-        "row-hover": hsl(h, sat(0.4), 0.8),
+        row: hsla(h, sat(0.4), 0.85, a),
+        "row-hover": hsla(h, sat(0.4), 0.8, a),
         text: "#17171a",
         muted: "rgba(0,0,0,.56)",
         line: "rgba(0,0,0,.08)",

@@ -132,14 +132,24 @@ const CARD_FONTS = {
   georgia: 'Georgia, "Times New Roman", serif',
   comic: '"Comic Sans MS", "Segoe Print", cursive',
 };
+function currentCardMode() {
+  return cardTheme === "system" ? (lightQuery.matches ? "light" : "dark") : cardTheme;
+}
+
 function applyCardColors(mode) {
   const a = cardColors || {};
   const root = document.documentElement.style;
   const set = (k, v) => (v ? root.setProperty(k, v) : root.removeProperty(k));
   const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
   const translucent = mode === "glass" || mode === "clear-glass";
+  const mediaCustom = kind === "media" && !!a.mediaCustomOpacity;
+  const mediaOp = Math.max(15, Math.min(100, Number(a.mediaOpacity ?? 70)));
   let bgVal = null;
-  if (translucent && (a.cardGlassColor || a.cardGlassOpacity != null)) {
+  if (mediaCustom) {
+    const defBase = mode === "light" ? "#f6f6f8" : mode === "clear-glass" ? "#121317" : "#1b1b1d";
+    const col = (translucent && a.cardGlassColor) || a.cardBg || defBase;
+    bgVal = mediaOp >= 100 ? col : mix(col, mediaOp);
+  } else if (translucent && (a.cardGlassColor || a.cardGlassOpacity != null)) {
     const col = a.cardGlassColor || a.cardBg || (mode === "clear-glass" ? "#121317" : "#18191e");
     const defOp = mode === "clear-glass" ? 62 : glassBlurLive ? 52 : 86;
     const op = Math.max(15, Math.min(95, Number(a.cardGlassOpacity ?? defOp)));
@@ -149,7 +159,8 @@ function applyCardColors(mode) {
   }
   set("--bg", bgVal);
   // Se o usuario escolheu um vidro bem claro nos cards com alta opacidade, mantem texto legivel.
-  const lightGlass = translucent && a.cardGlassColor && isLight(a.cardGlassColor) && (a.cardGlassOpacity ?? 62) >= 52;
+  const effOp = mediaCustom ? mediaOp : (a.cardGlassOpacity ?? 62);
+  const lightGlass = translucent && a.cardGlassColor && isLight(a.cardGlassColor) && effOp >= 52;
   const autoText = lightGlass ? "#16171c" : null;
   const txt = a.cardText || autoText;
   set("--text", txt);
@@ -576,6 +587,7 @@ function renderBluetooth(body, foot) {
 // ---------------------------------------------------------------------------
 
 function render() {
+  applyCardColors(currentCardMode());
   header();
   const body = $("body");
   const foot = $("foot");

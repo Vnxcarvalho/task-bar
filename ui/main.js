@@ -731,6 +731,7 @@ function applyAppearance() {
   set("--icon-oy", a.iconOffsetY ? `${a.iconOffsetY}px` : null);
   set("--logo-px", a.logoPx != null ? `${a.logoPx}px` : null);
   set("--start-gap", a.startGap != null ? `${a.startGap}px` : null);
+  set("--pill-glass-op", a.pillGlassOpacity != null ? String(a.pillGlassOpacity / 100) : null);
   for (const al of ["start", "end", "spread"]) {
     document.body.classList.toggle(`bar-content-${al}`, a.barContentAlign === al);
   }

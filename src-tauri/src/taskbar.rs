@@ -432,15 +432,12 @@ pub fn spawn_watchdog() {
     let Ok(exe) = std::env::current_exe() else {
         return;
     };
-    // `cmd /C start /B` deixa o vigia orfao (o pai, cmd, termina na hora). Assim ele nao
-    // entra na "arvore de processos" do taskdock e sobrevive ao "Finalizar tarefa".
-    let _ = Command::new("cmd")
-        .creation_flags(CREATE_NO_WINDOW)
-        .raw_arg(format!(
-            "/C start \"\" /B \"{}\" --watchdog {}",
-            exe.display(),
-            std::process::id()
-        ))
+    // Sobe o vigia diretamente em grupo proprio e destacado (sem precisar chamar `cmd.exe`).
+    const DETACHED_PROCESS: u32 = 0x0000_0008;
+    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+    let _ = Command::new(&exe)
+        .args(["--watchdog", &std::process::id().to_string()])
+        .creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW)
         .spawn();
 }
 

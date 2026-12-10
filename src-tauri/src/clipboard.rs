@@ -29,8 +29,8 @@ use windows::Win32::System::Memory::{
     GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    keybd_event, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_CONTROL, VK_LSHIFT, VK_LWIN, VK_MENU,
-    VK_RSHIFT, VK_RWIN, VK_SHIFT,
+    SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP,
+    VIRTUAL_KEY, VK_CONTROL, VK_LSHIFT, VK_LWIN, VK_MENU, VK_RSHIFT, VK_RWIN, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, RegisterClassW,
@@ -644,20 +644,36 @@ pub fn copy_to_clipboard(id: u64) -> bool {
     false
 }
 
-/// Envia Ctrl+V para a janela ativa (usado apos restaurar o foco da janela anterior).
+/// Envia Ctrl+V para a janela ativa usando `SendInput` (API moderna do Windows).
 pub fn send_ctrl_v() {
-    unsafe {
+    let key = |vk: VIRTUAL_KEY, up: bool| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: vk,
+                wScan: 0,
+                dwFlags: if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) },
+                time: 0,
+                dwExtraInfo: 0,
+            },
+        },
+    };
+    let vk_v = VIRTUAL_KEY(b'V' as u16);
+    let inputs = [
         // Garante que Win/Alt/Shift nao estejam "presos" antes de colar.
-        keybd_event(VK_LWIN.0 as u8, 0, KEYEVENTF_KEYUP, 0);
-        keybd_event(VK_RWIN.0 as u8, 0, KEYEVENTF_KEYUP, 0);
-        keybd_event(VK_MENU.0 as u8, 0, KEYEVENTF_KEYUP, 0);
-        keybd_event(VK_LSHIFT.0 as u8, 0, KEYEVENTF_KEYUP, 0);
-        keybd_event(VK_RSHIFT.0 as u8, 0, KEYEVENTF_KEYUP, 0);
-        keybd_event(VK_SHIFT.0 as u8, 0, KEYEVENTF_KEYUP, 0);
-        keybd_event(VK_CONTROL.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
-        keybd_event(b'V', 0, KEYBD_EVENT_FLAGS(0), 0);
-        keybd_event(b'V', 0, KEYEVENTF_KEYUP, 0);
-        keybd_event(VK_CONTROL.0 as u8, 0, KEYEVENTF_KEYUP, 0);
+        key(VK_LWIN, true),
+        key(VK_RWIN, true),
+        key(VK_MENU, true),
+        key(VK_LSHIFT, true),
+        key(VK_RSHIFT, true),
+        key(VK_SHIFT, true),
+        key(VK_CONTROL, false),
+        key(vk_v, false),
+        key(vk_v, true),
+        key(VK_CONTROL, true),
+    ];
+    unsafe {
+        let _ = SendInput(&inputs, size_of::<INPUT>() as i32);
     }
 }
 
