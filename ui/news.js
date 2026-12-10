@@ -9,6 +9,19 @@
 // O que ja foi visto fica no localStorage, compartilhado por todas as janelas do app.
 
 const NEWS = new Set([
+  "presets@0.3.12", // Aba Presets: estilos prontos em 1 clique
+  "cfg@0.3.12", // Presets > Exportar e importar CFG compartilhavel
+  "profiles@0.3.12", // Presets > Perfis locais e backup automatico
+  "shortcuts@0.3.12", // Geral > Win+V proprio e atalhos de produtividade / Busca rapida
+  "tela@0.3.12", // Geral > Reservar espaco e Apenas apps deste monitor
+  "behavior@0.3.12", // Geral > Atraso auto-ocultar, botao do meio, duplo clique, roda e menu de apps
+  "dock-fine@0.3.12", // Barra > Ajustes finos de tamanho, espacamento, alinhamento e posicao
+  "dock-glass@0.3.12", // Barra > Fundo Vidro e Vidro fosco com cor e transparencia proprias
+  "apps@0.3.12", // Apps > Efeito ao passar o mouse e ajustes finos de icones e ampliacao
+  "widgets@0.3.12", // Widgets > Tema Vidro/Vidro fosco dos cards e personalizacao completa
+  "new-widgets@0.3.12", // Widgets novos e renovados (Armazenamento, Timer, Notas, Ferramentas, Win+V, Locks, Energia, Bandeja, Rede, Midia)
+  "appearance@0.3.12", // Aparencia > Novos temas Vidro / Vidro fosco e transparencia dos widgets
+  "menu-presets@0.3.12", // Menu direito da barra > atalho Presets...
   "settings@0.3.11", // Configuracoes reorganizadas: aba Apps
   "widgetopts@0.3.11", // Widgets > Relogio e clima, Bateria, Cards
   "colors@0.3.11", // Aparencia > Cores

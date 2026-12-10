@@ -24,24 +24,24 @@ const SECTIONS = {
     { type: "monitors", key: "display", label: "Monitor", info: "Em qual monitor a barra fica. \"Todos\" mostra uma barra em cada monitor." },
     { type: "toggle", key: "replace_taskbar", label: "Substituir a barra do Windows", info: "Esconde a barra de tarefas do Windows e reserva o espaço para o taskdock." },
     { type: "seg", key: "taskbar_mode", label: "Barra de tarefas do Windows", options: [["hidden", "Oculta"], ["autohide", "Auto-ocultar"]], info: "Oculta: some de vez. Auto-ocultar: aparece ao encostar o mouse na borda da tela.", enabledBy: "replace_taskbar", adv: true },
-    { type: "toggle", key: "reserve_space", label: "Reservar espaço na tela", info: "Mantém apps maximizados (ex.: WhatsApp) sem ficarem cobertos pela barra, mesmo quando a barra do Windows também estiver ativa.", disabledBy: "auto_hide" },
-    { type: "toggle", key: "monitor_apps_only", label: "Apenas apps deste monitor", info: "Em vários monitores, cada barra mostra os apps fixados e apenas as janelas abertas naquele monitor.", enabledBy: "all_displays", adv: true },
+    { type: "toggle", key: "reserve_space", label: "Reservar espaço na tela", isNew: "tela@0.3.12", info: "Mantém apps maximizados (ex.: WhatsApp) sem ficarem cobertos pela barra, mesmo quando a barra do Windows também estiver ativa.", disabledBy: "auto_hide" },
+    { type: "toggle", key: "monitor_apps_only", label: "Apenas apps deste monitor", isNew: "tela@0.3.12", info: "Em vários monitores, cada barra mostra os apps fixados e apenas as janelas abertas naquele monitor.", enabledBy: "all_displays", adv: true },
     { type: "button", label: "Voltar para a barra do Windows", text: "Fechar dock", info: "Fecha o taskdock e devolve a barra de tarefas do Windows.", action: () => invoke("app_quit") },
   ],
   "sec-comportamento": [
     { type: "toggle", key: "hide_in_fullscreen", label: "Modo jogo", info: "Esconde a barra apenas no monitor onde há um jogo, vídeo ou app em tela cheia." },
     { type: "toggle", key: "auto_hide", label: "Ocultar automaticamente", info: "A barra some quando o mouse sai dela e volta ao encostar o mouse na borda da tela." },
-    { type: "slider", key: "auto_hide_delay", label: "Atraso ao auto-ocultar", min: 200, max: 3000, step: 100, unit: "ms", info: "Tempo de espera após o mouse sair da barra antes de esconder.", enabledBy: "auto_hide", adv: true },
-    { type: "seg", key: "middle_click_action", label: "Botão do meio nos apps", options: [["new_window", "Nova janela"], ["close", "Fechar"], ["kill", "Finalizar"], ["none", "Nada"]], info: "Ação ao clicar com a rodinha do mouse sobre um app na barra.", adv: true },
-    { type: "seg", key: "bar_dblclick_action", label: "Duplo clique na barra", options: [["none", "Nada"], ["desktop", "Área de trab."], ["taskmgr", "Ger. Tarefas"], ["lock", "Bloquear"]], info: "Ação ao dar duplo clique num espaço vazio da barra.", adv: true },
-    { type: "seg", key: "bar_scroll_action", label: "Roda do mouse na barra", options: [["none", "Nada"], ["volume", "Volume"], ["cycle_apps", "Alternar apps"]], info: "Ação ao rolar a rodinha do mouse sobre o fundo da barra.", adv: true },
-    { type: "toggle", key: "app_menu_system", label: "Atalhos do sistema no menu de apps", info: "Mostra Gerenciador de Tarefas, Explorador, Executar, Desligar e Área de trabalho no menu do botão direito dos apps.", adv: true },
+    { type: "slider", key: "auto_hide_delay", label: "Atraso ao auto-ocultar", isNew: "behavior@0.3.12", min: 200, max: 3000, step: 100, unit: "ms", info: "Tempo de espera após o mouse sair da barra antes de esconder.", enabledBy: "auto_hide", adv: true },
+    { type: "seg", key: "middle_click_action", label: "Botão do meio nos apps", isNew: "behavior@0.3.12", options: [["new_window", "Nova janela"], ["close", "Fechar"], ["kill", "Finalizar"], ["none", "Nada"]], info: "Ação ao clicar com a rodinha do mouse sobre um app na barra.", adv: true },
+    { type: "seg", key: "bar_dblclick_action", label: "Duplo clique na barra", isNew: "behavior@0.3.12", options: [["none", "Nada"], ["desktop", "Área de trab."], ["taskmgr", "Ger. Tarefas"], ["lock", "Bloquear"]], info: "Ação ao dar duplo clique num espaço vazio da barra.", adv: true },
+    { type: "seg", key: "bar_scroll_action", label: "Roda do mouse na barra", isNew: "behavior@0.3.12", options: [["none", "Nada"], ["volume", "Volume"], ["cycle_apps", "Alternar apps"]], info: "Ação ao rolar a rodinha do mouse sobre o fundo da barra.", adv: true },
+    { type: "toggle", key: "app_menu_system", label: "Atalhos do sistema no menu de apps", isNew: "behavior@0.3.12", info: "Mostra Gerenciador de Tarefas, Explorador, Executar, Desligar e Área de trabalho no menu do botão direito dos apps.", adv: true },
     { type: "toggle", key: "lock_dock", label: "Travar a barra", info: "Impede mudar os itens de lugar arrastando." },
     { type: "button", label: "Ordem dos itens", text: "Restaurar", info: "Volta widgets e apps para a posição original.", action: resetLayout, adv: true },
   ],
   "sec-atalhos": [
-    { type: "toggle", key: "clipboard_hotkey", label: "Área de transferência própria (Win+V)", info: "Substitui o Win+V do Windows pelo histórico próprio do taskdock (textos, prints, busca, snippets e cores)." },
-    { type: "toggle", key: "extra_hotkeys", label: "Atalhos de produtividade e Busca rápida", info: "Win+Alt+Espaço (Busca rápida e calculadora), T (Sempre no topo), L (Mover monitor), D (Não perturbe), K (Finalizar app), G (Microfone), H/S (Barra/Config), ←/→/P (Mídia) e Ctrl+Shift+V (Colar texto puro)." },
+    { type: "toggle", key: "clipboard_hotkey", label: "Área de transferência própria (Win+V)", isNew: "shortcuts@0.3.12", info: "Substitui o Win+V do Windows pelo histórico próprio do taskdock (textos, prints, busca, snippets e cores)." },
+    { type: "toggle", key: "extra_hotkeys", label: "Atalhos de produtividade e Busca rápida", isNew: "shortcuts@0.3.12", info: "Win+Alt+Espaço (Busca rápida e calculadora), T (Sempre no topo), L (Mover monitor), D (Não perturbe), K (Finalizar app), G (Microfone), H/S (Barra/Config), ←/→/P (Mídia) e Ctrl+Shift+V (Colar texto puro)." },
     { type: "toggle", key: "win_hotkeys", label: "Atalhos dos apps", info: "Win+1…Win+0 abre o 1º…10º app da barra; Win+T alterna entre os apps abertos.", adv: true },
     { type: "toggle", key: "card_hotkeys", label: "Atalhos dos cards", info: "Win+Alt + uma letra abre o card de um widget (lista abaixo). De novo fecha.", adv: true },
   ],
@@ -53,7 +53,7 @@ const SECTIONS = {
     { type: "slider", key: "radius", label: "Raio dos cantos", min: 0, max: 24, unit: "px", info: "Arredondamento dos cantos dos apps e widgets." },
     { type: "slider", key: "edge_distance", label: "Distância da borda", min: 0, max: 40, unit: "px", info: "Folga entre a barra e a borda da tela (barra flutuante)." },
     { type: "toggle", key: "full_width", label: "Largura total", info: "Ligado: a barra ocupa a largura toda da tela. Desligado: só o tamanho do conteúdo." },
-    { type: "seg", key: "bar_align", label: "Alinhamento da barra", options: [["left", "Esquerda"], ["center", "Centro"], ["right", "Direita"]], info: "Posição horizontal quando a largura total está desligada.", disabledBy: "full_width", adv: true },
+    { type: "seg", key: "bar_align", label: "Alinhamento da barra", isNew: "dock-fine@0.3.12", options: [["left", "Esquerda"], ["center", "Centro"], ["right", "Direita"]], info: "Posição horizontal quando a largura total está desligada.", disabledBy: "full_width", adv: true },
   ],
   // ----- Apps -----
   "sec-start": [
@@ -63,7 +63,7 @@ const SECTIONS = {
     { type: "seg", key: "icon_size", label: "Tamanho dos ícones", options: [["small", "Pequeno"], ["medium", "Médio"], ["large", "Grande"]], info: "Tamanho dos ícones dos apps." },
     { type: "toggle", key: "app_cards", label: "Cartões dos apps", info: "Fundo arredondado atrás de cada app." },
     { type: "seg", key: "indicator", label: "Indicador de aberto", options: [["dot", "Ponto"], ["large", "Grande"], ["line", "Linha"]], info: "Marca embaixo dos apps abertos (a cor fica em Aparência > Cores).", adv: true },
-    { type: "seg", key: "hover_effect", label: "Efeito ao passar o mouse", options: [["lift", "Elevar"], ["bounce", "Saltar"], ["none", "Nenhum"]], info: "Animação dos ícones dos apps ao passar o cursor.", adv: true },
+    { type: "seg", key: "hover_effect", label: "Efeito ao passar o mouse", isNew: "apps@0.3.12", options: [["lift", "Elevar"], ["bounce", "Saltar"], ["none", "Nenhum"]], info: "Animação dos ícones dos apps ao passar o cursor.", adv: true },
     { type: "toggle", key: "app_badges", label: "Contador de janelas", info: "Bolinha no canto do app com o número de janelas abertas.", adv: true },
     { type: "toggle", key: "magnification", label: "Ampliação", info: "Os ícones perto do cursor crescem, como no Dock do macOS." },
   ],
@@ -1241,6 +1241,11 @@ function renderWidgetCats() {
   }
 }
 
+const NEW_WIDGETS_0312 = new Set([
+  "disk", "timer", "notes", "tools", "clip", "locks", "power", "tray", "wifi", "media",
+]);
+let newsAtOpen = null;
+
 function renderWidgets() {
   const a = appearance();
   const off = bordersOff(a);
@@ -1278,6 +1283,12 @@ function renderWidgets() {
     const label = document.createElement("span");
     label.className = "wtile-name";
     label.textContent = tr(name);
+    if (NEW_WIDGETS_0312.has(id)) {
+      label.dataset.new = "new-widgets@0.3.12";
+      if (newsAtOpen ? newsAtOpen.has("new-widgets@0.3.12") : isNew("new-widgets@0.3.12")) {
+        label.appendChild(newsDot());
+      }
+    }
     if (widgetHasCustom(id, a, off)) {
       const badge = document.createElement("span");
       badge.className = "wsec-badge";
@@ -2877,6 +2888,7 @@ async function reload() {
 
 function openSection(name) {
   // A janela acabou de abrir: pontinhos de acordo com o que ja foi visto.
+  newsAtOpen = new Set([...NEWS].filter(isNew));
   paintNews(document.querySelector(".content"));
   paintTabNews();
   if (typeof name === "string" && name.startsWith("widget:")) {
