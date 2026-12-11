@@ -2,25 +2,11 @@
 <html lang="pt-BR">
   <head>
     <meta charset="utf-8" />
-    <title>Configurações do taskdock</title>
+    <title>Configurações do Dockia</title>
     <link rel="stylesheet" href="settings.css" />
   </head>
   <body>
     <aside class="side">
-      <!-- Gradientes dos icones do menu (display:none quebraria os url(#...)). -->
-      <svg class="ico-defs" aria-hidden="true">
-        <defs>
-          <linearGradient id="g-red" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff9a9e" /><stop offset="1" stop-color="#e3203f" /></linearGradient>
-          <linearGradient id="g-red-l" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff1f1" /><stop offset="1" stop-color="#ffb1b8" /></linearGradient>
-          <linearGradient id="g-amber" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe08a" /><stop offset="1" stop-color="#ff7a1a" /></linearGradient>
-          <linearGradient id="g-violet" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e9c2ff" /><stop offset="1" stop-color="#8f3dff" /></linearGradient>
-          <linearGradient id="g-pink" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffc2e4" /><stop offset="1" stop-color="#ff4fa3" /></linearGradient>
-          <linearGradient id="g-steel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0f0f4" /><stop offset="1" stop-color="#6e6e78" /></linearGradient>
-          <linearGradient id="g-blue" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a6ecff" /><stop offset="1" stop-color="#1677ff" /></linearGradient>
-          <linearGradient id="g-green" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a8f5c2" /><stop offset="1" stop-color="#22c55e" /></linearGradient>
-          <linearGradient id="g-gloss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".75" /><stop offset="1" stop-color="#fff" stop-opacity="0" /></linearGradient>
-        </defs>
-      </svg>
       <div class="side-search">
         <i class="fi" aria-hidden="true">&#xE721;</i>
         <input type="search" id="search-input" placeholder="Buscar opção..." autocomplete="off" />
@@ -32,70 +18,21 @@
       </div>
       <nav class="tabs">
         <button class="tab" data-tab="geral">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-            <g fill="url(#g-steel)">
-              <rect x="10.3" y="1.5" width="3.4" height="5" rx="1.1" />
-              <rect x="10.3" y="1.5" width="3.4" height="5" rx="1.1" transform="rotate(45 12 12)" />
-              <rect x="10.3" y="1.5" width="3.4" height="5" rx="1.1" transform="rotate(90 12 12)" />
-              <rect x="10.3" y="1.5" width="3.4" height="5" rx="1.1" transform="rotate(135 12 12)" />
-              <rect x="10.3" y="1.5" width="3.4" height="5" rx="1.1" transform="rotate(180 12 12)" />
-              <rect x="10.3" y="1.5" width="3.4" height="5" rx="1.1" transform="rotate(225 12 12)" />
-              <rect x="10.3" y="1.5" width="3.4" height="5" rx="1.1" transform="rotate(270 12 12)" />
-              <rect x="10.3" y="1.5" width="3.4" height="5" rx="1.1" transform="rotate(315 12 12)" />
-              <circle cx="12" cy="12" r="7.2" />
-            </g>
-            <circle cx="12" cy="12" r="3.6" fill="url(#g-red)" />
-            <ellipse cx="11" cy="10.9" rx="1.5" ry="1" fill="#fff" opacity=".55" />
-          </svg>Geral</button>
+          <span class="ico-box"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" /><path d="M12 3.5v1.8M12 18.7v1.8M3.5 12h1.8M18.7 12h1.8M6 6l1.3 1.3M16.7 16.7 18 18M6 18l1.3-1.3M16.7 7.3 18 6" /></svg></span>Geral</button>
         <button class="tab" data-tab="dock">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-            <rect x="2" y="13" width="20" height="8.5" rx="3.2" fill="url(#g-red)" />
-            <rect x="3.2" y="13.6" width="17.6" height="3" rx="1.5" fill="url(#g-gloss)" />
-            <rect x="4.6" y="7.5" width="4.4" height="4.4" rx="1.3" fill="url(#g-red-l)" />
-            <rect x="9.8" y="3.6" width="4.4" height="8.3" rx="1.3" fill="url(#g-red)" />
-            <rect x="15" y="6" width="4.4" height="5.9" rx="1.3" fill="url(#g-red-l)" />
-          </svg>Barra</button>
+          <span class="ico-box"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3" /><path d="M3.5 14.5h17" /></svg></span>Barra</button>
         <button class="tab" data-tab="apps">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-            <rect x="2.5" y="2.5" width="8.6" height="8.6" rx="2.6" fill="url(#g-blue)" />
-            <rect x="12.9" y="2.5" width="8.6" height="8.6" rx="2.6" fill="url(#g-amber)" />
-            <rect x="2.5" y="12.9" width="8.6" height="8.6" rx="2.6" fill="url(#g-red)" />
-            <rect x="12.9" y="12.9" width="8.6" height="8.6" rx="2.6" fill="url(#g-violet)" />
-            <rect x="3.4" y="3.2" width="6.8" height="3" rx="1.5" fill="url(#g-gloss)" />
-            <rect x="13.8" y="3.2" width="6.8" height="3" rx="1.5" fill="url(#g-gloss)" />
-          </svg>Apps</button>
+          <span class="ico-box"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6" /><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6" /></svg></span>Apps</button>
         <button class="tab" data-tab="widgets">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-            <rect x="2.5" y="2.5" width="8.6" height="8.6" rx="2.4" fill="url(#g-violet)" />
-            <rect x="12.9" y="2.5" width="8.6" height="8.6" rx="2.4" fill="url(#g-pink)" />
-            <rect x="2.5" y="12.9" width="8.6" height="8.6" rx="2.4" fill="url(#g-pink)" />
-            <circle cx="17.2" cy="17.2" r="4.5" fill="url(#g-violet)" />
-            <rect x="3.4" y="3.2" width="6.8" height="3" rx="1.5" fill="url(#g-gloss)" />
-            <rect x="13.8" y="3.2" width="6.8" height="3" rx="1.5" fill="url(#g-gloss)" />
-          </svg>Widgets</button>
+          <span class="ico-box"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6" /><rect x="4" y="13.5" width="16" height="6.5" rx="1.6" /></svg></span>Widgets</button>
         <button class="tab" data-tab="aparencia">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 2.5a9.5 9.5 0 0 0 0 19c1.3 0 2-.8 2-1.8 0-.5-.2-.9-.5-1.3-.3-.3-.5-.7-.5-1.2 0-1 .8-1.8 1.8-1.8h2.1a4.7 4.7 0 0 0 4.6-4.7c0-4.5-4.3-8.2-9.5-8.2z" fill="url(#g-amber)" />
-            <path d="M12 3.6c-3.6 0-6.6 2.2-7.8 5.3 2.4-1.9 6.6-2.6 10.6-1.3 2.3.7 4.4 1.9 5.6 3.1-.4-4-4-7.1-8.4-7.1z" fill="url(#g-gloss)" />
-            <circle cx="7" cy="12.2" r="1.7" fill="#ff3b5c" />
-            <circle cx="8.6" cy="7.6" r="1.7" fill="#34d27b" />
-            <circle cx="13.2" cy="6.4" r="1.7" fill="#3a8bff" />
-            <circle cx="17.2" cy="9" r="1.7" fill="#b45cff" />
-          </svg>Aparência</button>
+          <span class="ico-box"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2" /><path d="M12 3.8a8.2 8.2 0 0 0 0 16.4z" fill="currentColor" /></svg></span>Aparência</button>
         <button class="tab" data-tab="perfis">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-            <rect x="3" y="3" width="18" height="18" rx="4" fill="url(#g-green)" />
-            <rect x="4.5" y="4" width="15" height="5" rx="2" fill="url(#g-gloss)" />
-            <path d="M8 12.5h8M8 16h5" stroke="#06290f" stroke-width="2" stroke-linecap="round" />
-            <circle cx="16.5" cy="16" r="1.4" fill="#06290f" />
-          </svg>Presets</button>
+          <span class="ico-box"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 7h10M9.5 12h10M9.5 17h10" /><circle cx="5.2" cy="7" r=".6" fill="currentColor" /><circle cx="5.2" cy="12" r=".6" fill="currentColor" /><circle cx="5.2" cy="17" r=".6" fill="currentColor" /></svg></span>Presets</button>
+        <button class="tab" data-tab="contas">
+          <span class="ico-box"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.3" r="3.6" /><path d="M5 20c.6-3.6 3.4-5.8 7-5.8s6.4 2.2 7 5.8" /></svg></span>Contas</button>
         <button class="tab" data-tab="sobre">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="12" cy="12" r="9.5" fill="url(#g-blue)" />
-            <ellipse cx="12" cy="7.2" rx="6.6" ry="3.8" fill="url(#g-gloss)" />
-            <circle cx="12" cy="7.6" r="1.5" fill="#fff" />
-            <rect x="10.7" y="10.3" width="2.6" height="7.4" rx="1.3" fill="#fff" />
-          </svg>Sobre<span class="tab-dot" id="tab-dot" hidden></span></button>
+          <span class="ico-box"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2" /><path d="M12 11v5.2" /><circle cx="12" cy="7.9" r=".5" fill="currentColor" /></svg></span>Sobre<span class="tab-dot" id="tab-dot" hidden></span></button>
       </nav>
     </aside>
 
@@ -135,7 +72,7 @@
         <div class="card" id="sec-start"></div>
         <div class="card spaced">
           <div class="row logo-row">
-            <span class="label"><span class="title" data-new="logo@0.3.10">Logo</span><span class="sub">Escolha uma, envie a sua (+) ou deixe automática (acompanha a cor de destaque).</span></span>
+            <span class="label"><span class="title" data-new="dockia@0.3.13">Logo</span><span class="sub">A do Dockia, uma do Windows ou envie a sua (+).</span></span>
             <div class="swatches" id="ap-logos"></div>
           </div>
           <div class="row accent-row" id="ap-logo-style" data-adv="1"></div>
@@ -282,10 +219,30 @@
         </div>
       </main>
 
+      <main class="page integ-closed" id="page-contas">
+        <h2 data-new="dockia-account@0.3.13">Conta Dockia</h2>
+        <div class="card acct-card" id="dk-account"></div>
+
+        <h2 data-new="acct-cfg@0.3.13">Perfis desta conta</h2>
+        <div class="card" id="cl-profiles"></div>
+        <p class="hint foot">Os perfis ficam salvos na sua conta Dockia: entre com o mesmo e-mail em outro dispositivo e eles aparecem lá, com o perfil da estrela aplicado sozinho.</p>
+
+        <h2 class="integ-head" data-new="checklist@0.3.13">
+          <button type="button" class="integ-toggle" id="integ-toggle" aria-expanded="false" aria-controls="cl-account">
+            <i class="fi integ-chev" aria-hidden="true">&#xE76C;</i><span>Integrações</span>
+          </button>
+        </h2>
+        <div class="card acct-card integ-body" id="cl-account"></div>
+
+        <h2 class="integ-body">Avisos do Checklist PR</h2>
+        <div class="card integ-body" id="sec-checklist"></div>
+        <p class="hint foot integ-body">Entre com a mesma conta Google que você usa no Checklist PR. Você só recebe avisos dos itens em que é autor ou foi marcado como revisor.</p>
+      </main>
+
       <main class="page" id="page-sobre">
         <div class="about">
           <img class="about-icon" src="app-icon.png" alt="" draggable="false" />
-          <span class="about-name">taskdock</span>
+          <span class="about-name">Dockia</span>
           <span class="about-ver" id="upd-current"></span>
           <span class="about-copy">© 2026 Vnxcarvalho · Todos os direitos reservados</span>
         </div>
@@ -293,7 +250,7 @@
         <h2>Atualizações</h2>
         <div class="card">
           <div class="row">
-            <span class="label"><span class="title">Procurar atualizações</span><span class="sub">O taskdock procura sozinho ao abrir e a cada 6 horas. Ao instalar, ele fecha, atualiza e abre de novo.</span></span>
+            <span class="label"><span class="title">Procurar atualizações</span><span class="sub">O Dockia procura sozinho ao abrir e a cada 6 horas. Ao instalar, ele fecha, atualiza e abre de novo.</span></span>
             <button class="btn" id="btn-check">Procurar</button>
           </div>
           <div class="row col" id="upd-box" hidden>

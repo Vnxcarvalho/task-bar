@@ -1,11 +1,16 @@
 //! Bateria dos aparelhos conectados (widget "Dispositivos").
 //!
-//! Duas fontes:
+//! Fontes:
 //! - Logitech (receptor Unifying/Bolt/LIGHTSPEED ou cabo): o Windows nao sabe a bateria
 //!   desses aparelhos, entao perguntamos direto ao aparelho pelo protocolo HID++ 2.0
 //!   da Logitech (o mesmo que o G HUB/Options+ e o Solaar usam).
+//! - HID padrao (qualquer marca, cabo ou receptor 2,4 GHz): aparelhos que descrevem a
+//!   bateria no proprio descritor HID ("Battery Strength" ou "Battery System").
+//! - Receptores 2,4 GHz da MCHOSE (headsets V9/S9/G9): canal proprio da marca.
 //! - Bluetooth: o proprio Windows guarda a bateria numa propriedade do aparelho
 //!   (a mesma que aparece em Configuracoes > Bluetooth).
+//!
+//! O mesmo aparelho vindo de duas fontes aparece uma vez so (pelo nome).
 //!
 //! A leitura roda numa thread propria a cada 60 s e o resultado fica em `DEVICES`.
 
@@ -70,10 +75,15 @@ pub fn start() {
         let mut api: Option<HidApi> = None;
         // nome -> (ultima leitura, quando)
         let mut last_seen: HashMap<String, (DeviceBattery, Instant)> = HashMap::new();
+        let mut hid = HidSources::default();
         loop {
             {
                 let (lock, cv) = &*GATE;
                 let mut g = lock.lock().unwrap();
+                if !*g {
+                    // Desativado: nenhum aparelho HID fica aberto.
+                    hid.release();
+                }
                 while !*g {
                     g = cv.wait(g).unwrap();
                 }
@@ -95,6 +105,12 @@ pub fn start() {
                     .collect();
                 lg.sort_by(|a, b| a.name.cmp(&b.name));
                 list.extend(lg);
+                let seen: HashSet<String> = list.iter().map(|d| d.name.to_lowercase()).collect();
+                list.extend(
+                    hid.scan(api)
+                        .into_iter()
+                        .filter(|d| !seen.contains(&d.name.to_lowercase())),
+                );
             }
             let seen: HashSet<String> = list.iter().map(|d| d.name.to_lowercase()).collect();
             list.extend(
@@ -307,6 +323,392 @@ fn name_and_kind(r: &Receiver, idx: u8) -> Option<(String, &'static str)> {
 }
 
 // ---------------------------------------------------------------------------
+// HID: bateria pelo padrao (qualquer marca) e receptores MCHOSE 2,4 GHz
+// ---------------------------------------------------------------------------
+
+const MCHOSE: u16 = 0x291d;
+/// Colecao do receptor MCHOSE por onde a bateria chega (relatorio 0x55).
+const MCHOSE_PAGE: u16 = 0xff90;
+const MCHOSE_REPORT: u8 = 0x55;
+const MCHOSE_BATTERY: u8 = 0x65;
+/// Pedir a bateria ao headset a cada leitura (60 s): o mesmo pedido que o MCHOSE HUB manda
+/// (relatorio 0x55 com "65 01"), so de consulta. Autorizado pelo usuario em 11/12/2026; e o
+/// unico comando que o Dockia manda ao receptor. Alem dele, escutamos os avisos que o
+/// headset manda sozinho quando a bateria muda.
+const MCHOSE_ASK: bool = true;
+/// Sem resposta tantas vezes seguidas (headset desligado ou longe): pergunta mais devagar.
+const MCHOSE_MAX_FAILS: u32 = 3;
+const MCHOSE_SLOW_ASK: Duration = Duration::from_secs(5 * 60);
+
+/// Onde fica a bateria num relatorio HID: "Battery Strength" (pagina 0x06, uso 0x20) ou o
+/// estado de carga da pagina "Battery System" (0x85, usos 0x64/0x65).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct BatField {
+    report_id: u8,
+    /// Relatorio de "feature" (pedido ao aparelho, so leitura) ou de entrada.
+    feature: bool,
+    /// Bits contados a partir do primeiro byte depois do report id.
+    bit_offset: u32,
+    bit_size: u32,
+    min: i32,
+    max: i32,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Globals {
+    page: u32,
+    size: u32,
+    count: u32,
+    min: i32,
+    max: i32,
+    max_raw: u32,
+    report_id: u8,
+}
+
+fn is_battery_usage(u: u32) -> bool {
+    u == (0x06 << 16 | 0x20) || u == (0x85 << 16 | 0x64) || u == (0x85 << 16 | 0x65)
+}
+
+/// Le o descritor HID e acha o primeiro campo de bateria (entrada ou feature).
+fn battery_field(desc: &[u8]) -> Option<BatField> {
+    let mut g = Globals::default();
+    let mut stack: Vec<Globals> = Vec::new();
+    // Usos locais do proximo item principal: (pagina << 16) | uso.
+    let mut usages: Vec<u32> = Vec::new();
+    let (mut umin, mut umax) = (None::<u32>, None::<u32>);
+    // Bits ja ocupados em cada relatorio: (tipo do item, report id).
+    let mut offsets: HashMap<(u8, u8), u32> = HashMap::new();
+    let mut i = 0;
+    while i < desc.len() {
+        let b = desc[i];
+        if b == 0xfe {
+            // Item longo (raro): [0xfe, tamanho, tag, dados...]
+            i += 3 + *desc.get(i + 1)? as usize;
+            continue;
+        }
+        let n = match b & 3 {
+            3 => 4,
+            s => s as usize,
+        };
+        let data = desc.get(i + 1..i + 1 + n)?;
+        i += 1 + n;
+        let raw = data.iter().rev().fold(0u32, |v, &x| (v << 8) | x as u32);
+        let signed = if n > 0 && n < 4 && (raw >> (8 * n - 1)) & 1 == 1 {
+            (raw | (!0u32 << (8 * n))) as i32
+        } else {
+            raw as i32
+        };
+        // Uso de 4 bytes ja traz a pagina; os menores usam a pagina atual.
+        let usage = if n == 4 { raw } else { (g.page << 16) | raw };
+        match ((b >> 2) & 3, b >> 4) {
+            (1, 0x0) => g.page = raw,
+            (1, 0x1) => g.min = signed,
+            (1, 0x2) => {
+                g.max = signed;
+                g.max_raw = raw;
+            }
+            (1, 0x7) => g.size = raw,
+            (1, 0x8) => g.report_id = raw as u8,
+            (1, 0x9) => g.count = raw,
+            (1, 0xa) => stack.push(g),
+            (1, 0xb) => g = stack.pop().unwrap_or(g),
+            (2, 0x0) => usages.push(usage),
+            (2, 0x1) => umin = Some(usage),
+            (2, 0x2) => umax = Some(usage),
+            (0, tag) => {
+                if matches!(tag, 0x8 | 0x9 | 0xb) {
+                    if let (Some(a), Some(z)) = (umin, umax) {
+                        usages.extend(a..=z.min(a.saturating_add(255)));
+                    }
+                    let key = (tag, g.report_id);
+                    let start = *offsets.get(&key).unwrap_or(&0);
+                    let constant = raw & 1 != 0;
+                    let variable = raw & 2 != 0;
+                    if tag != 0x9 && !constant && variable && (1..=32).contains(&g.size) {
+                        for k in 0..g.count.min(256) {
+                            let Some(&u) = usages.get(k as usize).or(usages.last()) else { break };
+                            if is_battery_usage(u) {
+                                // Maximo de 1 byte como 0xFF quer dizer 255, nao -1.
+                                let max = if g.max < g.min { g.max_raw as i32 } else { g.max };
+                                return Some(BatField {
+                                    report_id: g.report_id,
+                                    feature: tag == 0xb,
+                                    bit_offset: start.saturating_add(k * g.size),
+                                    bit_size: g.size,
+                                    min: g.min,
+                                    max,
+                                });
+                            }
+                        }
+                    }
+                    offsets.insert(key, start.saturating_add(g.size.saturating_mul(g.count)));
+                }
+                usages.clear();
+                umin = None;
+                umax = None;
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// `size` bits a partir do bit `off` (little-endian, como no HID).
+fn bits(data: &[u8], off: u32, size: u32) -> Option<u32> {
+    let mut v = 0u32;
+    for k in 0..size {
+        let bit = off + k;
+        if (data.get((bit / 8) as usize)? >> (bit % 8)) & 1 == 1 {
+            v |= 1 << k;
+        }
+    }
+    Some(v)
+}
+
+/// Converte o valor do campo em porcentagem pela faixa que o aparelho declara.
+fn field_percent(f: &BatField, data: &[u8]) -> Option<u8> {
+    let raw = bits(data, f.bit_offset, f.bit_size)?;
+    let v = if f.min < 0 && f.bit_size < 32 && (raw >> (f.bit_size - 1)) & 1 == 1 {
+        (raw | (!0u32 << f.bit_size)) as i32
+    } else {
+        raw as i32
+    };
+    let p = if f.max > f.min {
+        (v as i64 - f.min as i64) * 100 / (f.max as i64 - f.min as i64)
+    } else {
+        v as i64
+    };
+    (0..=100).contains(&p).then_some(p as u8)
+}
+
+/// Ultima bateria lida de uma colecao HID.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Reading {
+    percent: Option<u8>,
+    charging: bool,
+    sleeping: bool,
+}
+
+/// Aviso de bateria do receptor MCHOSE: [0x55, 0x65, porcentagem, estado].
+/// Estado: 2 descarregando, 3 carregando, 4 cheia (ainda no carregador), 0x1A headset
+/// dormindo/desligado.
+fn parse_mchose(buf: &[u8]) -> Option<Reading> {
+    if buf.len() < 4 || buf[0] != MCHOSE_REPORT || buf[1] != MCHOSE_BATTERY {
+        return None;
+    }
+    let sleeping = buf[3] == 0x1a;
+    Some(Reading {
+        percent: (!sleeping && buf[2] <= 100).then_some(buf[2]),
+        charging: matches!(buf[3], 3 | 4),
+        sleeping,
+    })
+}
+
+/// Colecoes HID com bateria (fora Logitech, que tem leitura propria). Guarda o que nao
+/// muda entre leituras (o descritor) e os aparelhos que precisam ficar abertos para os
+/// avisos de bateria nao se perderem (o Windows guarda os relatorios numa fila).
+#[derive(Default)]
+struct HidSources {
+    /// Caminho da colecao -> campo de bateria (None = sem bateria). Lido uma vez.
+    fields: HashMap<String, Option<BatField>>,
+    /// Colecoes abertas entre uma leitura e outra.
+    held: HashMap<String, HidDevice>,
+    /// Ultima bateria conhecida de cada colecao.
+    last: HashMap<String, Reading>,
+    /// Receptor MCHOSE: consultas seguidas sem resposta e quando perguntar de novo.
+    ask_fail: HashMap<String, (u32, Instant)>,
+}
+
+impl HidSources {
+    fn release(&mut self) {
+        self.held.clear();
+    }
+
+    fn scan(&mut self, api: &HidApi) -> Vec<DeviceBattery> {
+        let list: Vec<_> = api.device_list().collect();
+        let path_of = |d: &hidapi::DeviceInfo| d.path().to_string_lossy().into_owned();
+        let present: HashSet<String> = list.iter().map(|d| path_of(d)).collect();
+        self.fields.retain(|p, _| present.contains(p));
+        self.held.retain(|p, _| present.contains(p));
+        self.last.retain(|p, _| present.contains(p));
+        self.ask_fail.retain(|p, _| present.contains(p));
+
+        // Todas as colecoes de cada aparelho fisico (para saber o tipo: mouse, headset...).
+        let device_key = |d: &hidapi::DeviceInfo| {
+            (d.vendor_id(), d.product_id(), d.serial_number().unwrap_or("").to_string())
+        };
+        let mut usages: HashMap<(u16, u16, String), Vec<(u16, u16)>> = HashMap::new();
+        for d in &list {
+            usages.entry(device_key(d)).or_default().push((d.usage_page(), d.usage()));
+        }
+
+        let mut out: Vec<((u16, u16, String), DeviceBattery)> = Vec::new();
+        for d in &list {
+            if d.vendor_id() == LOGITECH {
+                continue; // HID++ ja cobre
+            }
+            let path = path_of(d);
+            let reading = if d.vendor_id() == MCHOSE && d.usage_page() == MCHOSE_PAGE {
+                // A consulta de bateria e de headset: so vai para receptor de headset.
+                let all = usages.get(&device_key(d)).map(Vec::as_slice).unwrap_or(&[]);
+                let headset = hid_kind(d.product_string().unwrap_or(""), all) == "headset";
+                Some(self.mchose(api, d, &path, MCHOSE_ASK && headset))
+            } else {
+                let field = *self
+                    .fields
+                    .entry(path.clone())
+                    .or_insert_with(|| {
+                        let dev = d.open_device(api).ok()?;
+                        let mut desc = [0u8; 4096];
+                        let n = dev.get_report_descriptor(&mut desc).ok()?;
+                        battery_field(&desc[..n])
+                    });
+                field.map(|f| self.standard(api, d, &path, &f))
+            };
+            let Some(r) = reading else { continue };
+            let key = device_key(d);
+            if out.iter().any(|(k, _)| *k == key) {
+                continue; // outra colecao do mesmo aparelho
+            }
+            let name = d
+                .product_string()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| "USB".into());
+            let kind = hid_kind(&name, usages.get(&key).map(Vec::as_slice).unwrap_or(&[]));
+            out.push((
+                key,
+                DeviceBattery {
+                    name,
+                    kind,
+                    percent: r.percent,
+                    level: None,
+                    charging: r.charging,
+                    stale: r.sleeping,
+                },
+            ));
+        }
+        out.into_iter().map(|(_, d)| d).collect()
+    }
+
+    /// Bateria pelo descritor padrao: feature e pedida ao aparelho (so leitura); entrada
+    /// vem da fila de relatorios (o aparelho fica aberto entre uma leitura e outra).
+    fn standard(&mut self, api: &HidApi, d: &hidapi::DeviceInfo, path: &str, f: &BatField) -> Reading {
+        let mut buf = [0u8; 513];
+        buf[0] = f.report_id;
+        // So "feature" pode ser pedido no Windows (a hidapi daqui nao tem GetInputReport).
+        let asked = f.feature.then(|| d.open_device(api).ok()).flatten().and_then(|dev| {
+            let n = dev.get_feature_report(&mut buf).ok()?;
+            field_percent(f, buf.get(1..n)?)
+        });
+        let mut r = self.last.get(path).copied().unwrap_or(Reading { percent: None, charging: false, sleeping: false });
+        if asked.is_some() {
+            r.percent = asked;
+        } else if !f.feature {
+            if !self.held.contains_key(path) {
+                if let Ok(dev) = d.open_device(api) {
+                    let _ = dev.set_blocking_mode(false);
+                    self.held.insert(path.to_string(), dev);
+                }
+            }
+            if let Some(dev) = self.held.get(path) {
+                let mut buf = [0u8; 512];
+                while let Ok(n) = dev.read_timeout(&mut buf, 0) {
+                    if n == 0 {
+                        break;
+                    }
+                    // Sem report id o Windows tira o byte 0; com id, ele vem primeiro.
+                    let data = if f.report_id == 0 { &buf[..n] } else if buf[0] == f.report_id { &buf[1..n] } else { continue };
+                    if let Some(p) = field_percent(f, data) {
+                        r.percent = Some(p);
+                    }
+                }
+            }
+        }
+        self.last.insert(path.to_string(), r);
+        r
+    }
+
+    /// Receptor MCHOSE: fica aberto (compartilhado, sem acesso exclusivo: o MCHOSE HUB pode
+    /// usar ao mesmo tempo) para receber os avisos de bateria e, com `ask`, pergunta a
+    /// bateria uma vez por leitura, esperando a resposta por ate 1 s.
+    fn mchose(&mut self, api: &HidApi, d: &hidapi::DeviceInfo, path: &str, ask: bool) -> Reading {
+        if !self.held.contains_key(path) {
+            if let Ok(dev) = d.open_device(api) {
+                let _ = dev.set_blocking_mode(false);
+                self.held.insert(path.to_string(), dev);
+            }
+        }
+        let mut r = self.last.get(path).copied().unwrap_or(Reading { percent: None, charging: false, sleeping: false });
+        let Some(dev) = self.held.get(path) else { return r };
+        let mut apply = |buf: &[u8]| {
+            if let Some(b) = parse_mchose(buf) {
+                // Dormindo: mantem a ultima porcentagem conhecida (aparece apagada).
+                r = Reading { percent: b.percent.or(r.percent), ..b };
+                true
+            } else {
+                false
+            }
+        };
+        let mut buf = [0u8; 64];
+        while let Ok(n) = dev.read_timeout(&mut buf, 0) {
+            if n == 0 {
+                break;
+            }
+            apply(&buf[..n]);
+        }
+        let (fails, next) = self.ask_fail.get(path).copied().unwrap_or((0, Instant::now()));
+        if ask && Instant::now() >= next {
+            let mut answered = false;
+            let mut req = [0u8; 64];
+            req[..3].copy_from_slice(&[MCHOSE_REPORT, MCHOSE_BATTERY, 0x01]);
+            if dev.write(&req).is_ok() {
+                let deadline = Instant::now() + Duration::from_millis(1000);
+                while let Some(left) = deadline.checked_duration_since(Instant::now()) {
+                    let wait = left.as_millis().clamp(1, 100) as i32;
+                    let Ok(n) = dev.read_timeout(&mut buf, wait) else { break };
+                    if n > 0 && apply(&buf[..n]) {
+                        answered = true;
+                        break;
+                    }
+                }
+            }
+            if answered {
+                self.ask_fail.remove(path);
+            } else {
+                // Sem resposta: desligado ou fora de alcance (ultima leitura, apagada).
+                r.sleeping = true;
+                let fails = fails + 1;
+                let wait = if fails >= MCHOSE_MAX_FAILS { MCHOSE_SLOW_ASK } else { Duration::ZERO };
+                self.ask_fail.insert(path.to_string(), (fails, Instant::now() + wait));
+            }
+        }
+        self.last.insert(path.to_string(), r);
+        r
+    }
+}
+
+/// Tipo pelo nome e, sem pista no nome, pelas colecoes do aparelho.
+fn hid_kind(name: &str, usages: &[(u16, u16)]) -> &'static str {
+    let by_name = kind_from_name(name);
+    if by_name != "other" {
+        return by_name;
+    }
+    let has = |page: u16, usage: u16| usages.iter().any(|&(p, u)| p == page && (usage == 0 || u == usage));
+    if has(0x0b, 0) {
+        "headset" // pagina de telefonia: botoes de atender/mudo de headset
+    } else if has(0x01, 0x04) || has(0x01, 0x05) {
+        "gamepad"
+    } else if has(0x01, 0x02) {
+        "mouse"
+    } else if has(0x01, 0x06) {
+        "keyboard"
+    } else {
+        "other"
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Bluetooth (bateria que o Windows ja conhece)
 // ---------------------------------------------------------------------------
 
@@ -469,6 +871,65 @@ mod tests {
         let t = std::time::Instant::now();
         println!("logitech: {:#?} ({:?})", super::logitech(&api), t.elapsed());
         println!("bluetooth: {:#?}", super::bluetooth());
+    }
+
+    /// Diagnostico manual: `cargo test hid_probe -- --nocapture --ignored`
+    #[test]
+    #[ignore]
+    fn hid_probe() {
+        let api = hidapi::HidApi::new().unwrap();
+        let mut hid = super::HidSources::default();
+        println!("hid: {:#?}", hid.scan(&api));
+    }
+
+    #[test]
+    fn battery_strength_input() {
+        // Controle: 16 botoes e depois "Battery Strength" (0-100) no relatorio 3.
+        let desc = [
+            0x05, 0x01, 0x09, 0x05, 0xa1, 0x01, 0x85, 0x03, //
+            0x05, 0x09, 0x19, 0x01, 0x29, 0x10, 0x15, 0x00, 0x25, 0x01, 0x75, 0x01, 0x95, 0x10, 0x81, 0x02, //
+            0x05, 0x06, 0x09, 0x20, 0x15, 0x00, 0x25, 0x64, 0x75, 0x08, 0x95, 0x01, 0x81, 0x02, //
+            0xc0,
+        ];
+        let f = super::battery_field(&desc).unwrap();
+        assert_eq!((f.report_id, f.feature, f.bit_offset, f.bit_size, f.min, f.max), (3, false, 16, 8, 0, 100));
+        assert_eq!(super::field_percent(&f, &[0xff, 0xff, 75]), Some(75));
+    }
+
+    #[test]
+    fn battery_system_feature_0_255() {
+        // Estado de carga como feature, faixa 0-255 declarada com 1 byte (0xFF).
+        let desc = [
+            0x05, 0x85, 0x09, 0x65, 0x85, 0x07, 0x15, 0x00, 0x25, 0xff, 0x75, 0x08, 0x95, 0x01, 0xb1, 0x02,
+        ];
+        let f = super::battery_field(&desc).unwrap();
+        assert_eq!((f.report_id, f.feature, f.bit_offset, f.max), (7, true, 0, 255));
+        assert_eq!(super::field_percent(&f, &[255]), Some(100));
+        assert_eq!(super::field_percent(&f, &[51]), Some(20));
+    }
+
+    #[test]
+    fn no_battery_in_mchose_descriptor() {
+        // Colecao 0xFF90 do receptor MCHOSE: so dados do fabricante.
+        let desc = [
+            0x06, 0x90, 0xff, 0x09, 0x01, 0xa1, 0x01, 0x85, 0x55, 0x09, 0x03, 0x15, 0x00, 0x26, 0xff, 0x00,
+            0x75, 0x08, 0x95, 0x3f, 0x82, 0x02, 0x01, 0xc0,
+        ];
+        assert_eq!(super::battery_field(&desc), None);
+    }
+
+    #[test]
+    fn mchose_reports() {
+        let r = super::parse_mchose(&[0x55, 0x65, 95, 0x02]).unwrap();
+        assert_eq!((r.percent, r.charging, r.sleeping), (Some(95), false, false));
+        let r = super::parse_mchose(&[0x55, 0x65, 40, 0x03]).unwrap();
+        assert!(r.charging);
+        let r = super::parse_mchose(&[0x55, 0x65, 100, 0x04]).unwrap();
+        assert_eq!((r.percent, r.charging), (Some(100), true));
+        let r = super::parse_mchose(&[0x55, 0x65, 0, 0x1a]).unwrap();
+        assert_eq!((r.percent, r.sleeping), (None, true));
+        assert_eq!(super::parse_mchose(&[0x55, 0x10, 95, 0x02]), None);
+        assert_eq!(super::hid_kind("MCHOSE V9 PRO", &[(0x0b, 1), (0xff90, 1)]), "headset");
     }
 }
 

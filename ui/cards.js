@@ -1306,6 +1306,61 @@ const batteryCard = {
 };
 
 // ---------------------------------------------------------------------------
+// Dispositivos: a bateria do mouse, teclado, fones... (clique no widget "Dispositivos").
+// Mesma lista do widget: aparelhos Logitech (receptor ou cabo) e Bluetooth que informam a
+// bateria (src-tauri/src/devices.rs).
+// ---------------------------------------------------------------------------
+
+const devicesCard = {
+  glyph: "\uE772",
+  title: "Dispositivos",
+  mount(body, foot) {
+    this.list = el("div", "c-devtiles");
+    body.appendChild(this.list);
+    foot.appendChild(link("\uE713", "Bluetooth e dispositivos", "bluetooth_menu"));
+    this.update();
+  },
+  update() {
+    const list = cx?.devices || [];
+    this.list.innerHTML = "";
+    if (!list.length) {
+      this.list.innerHTML = `<div class="c-empty">${esc(tr("Nenhum aparelho com bateria encontrado."))}</div>`;
+      return;
+    }
+    // Um bloco por aparelho, como o do mouse na barra: anel da bateria em volta do icone e a
+    // porcentagem embaixo (o icone muda pelo tipo: headset, mouse, teclado, controle...).
+    const c = 2 * Math.PI * 15.5;
+    for (const d of list) {
+      const pct = d.percent ?? LEVEL_PERCENT[d.level] ?? 0;
+      const tone = d.charging ? "" : d.percent == null && d.level == null ? "" : pct <= 15 ? "bad" : pct <= 30 ? "warn" : "";
+      const state = d.charging
+        ? pct >= 100
+          ? "Carga completa"
+          : "Carregando"
+        : d.stale
+          ? d.percent == null
+            ? "Desligado ou em repouso"
+            : "Em repouso (última leitura)"
+          : d.percent == null && d.level == null
+            ? "Bateria ainda não informada"
+            : "Conectado";
+      const val = d.percent != null ? `${d.percent}%` : "–";
+      const tile = el(
+        "div",
+        `c-devtile${d.stale ? " stale" : ""}${tone ? ` ${tone}` : ""}`,
+        `<span class="c-devtile-ring"><svg viewBox="0 0 36 36"><circle class="bg" cx="18" cy="18" r="15.5"/>` +
+          `<circle class="fg" cx="18" cy="18" r="15.5" style="stroke-dasharray:${(pct / 100) * c} ${c}"/></svg>` +
+          `${fi(DEV_GLYPH[d.kind] || DEV_GLYPH.other)}</span>` +
+          `<b class="c-devtile-val">${d.charging ? fi("\uE945") : ""}${val}</b>` +
+          `<small class="c-devtile-name">${esc(d.name)}</small>`,
+      );
+      tile.title = `${d.name}: ${val} · ${tr(state)}`;
+      this.list.appendChild(tile);
+    }
+  },
+};
+
+// ---------------------------------------------------------------------------
 // Relogio: hora, calendario do mes e clima
 // ---------------------------------------------------------------------------
 
@@ -2374,7 +2429,7 @@ function evalMathExpr(raw) {
 }
 
 const LAUNCHER_CMDS = [
-  { id: "settings", glyph: "\uE713", title: "Configurações do taskdock", sub: "Abrir painel de personalização", kw: "config settings opcoes painel", run: () => { hide(); invoke("open_settings", { section: "geral" }); } },
+  { id: "settings", glyph: "\uE713", title: "Configurações do Dockia", sub: "Abrir painel de personalização", kw: "config settings opcoes painel", run: () => { hide(); invoke("open_settings", { section: "geral" }); } },
   { id: "widgets", glyph: "\uE74C", title: "Personalizar Widgets", sub: "Ativar, esconder ou editar widgets", kw: "widgets barra modulos", run: () => { hide(); invoke("open_settings", { section: "widgets" }); } },
   { id: "perfis", glyph: "\uE74E", title: "Presets", sub: "Presets prontos, exportar e importar CFG", kw: "cfg perfil preset backup transparente", run: () => { hide(); invoke("open_settings", { section: "perfis" }); } },
   { id: "clipboard", glyph: "\uF0E3", title: "Área de transferência (Win+V)", sub: "Histórico de textos, prints e snippets", kw: "clipboard copiar colar historico win+v", run: () => switchCard("clipboard") },
@@ -2773,6 +2828,7 @@ const CARDS = {
   cpu: cpuCard,
   ram: ramCard,
   battery: batteryCard,
+  devices: devicesCard,
   clock: clockCard,
   quick: quickCard,
   notif: notifCard,

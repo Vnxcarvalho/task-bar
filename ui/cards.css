@@ -240,7 +240,7 @@
 }
 
 .panel[data-kind="battery"] {
-  --metric: var(--bat, #7ee2a0);
+  --metric: var(--bat, #30d158);
 }
 
 .c-ring .fg {
@@ -258,7 +258,7 @@
 }
 
 .c-ring.charging .fg {
-  stroke: #3ccf6e;
+  stroke: var(--bat, #30d158);
 }
 
 .c-ring-val {
@@ -355,6 +355,11 @@
   border-radius: 2px;
 }
 
+/* Bateria dos aparelhos no card Bateria: o mesmo verde dos aneis. */
+.c-dev-bar span {
+  background: var(--bat, #30d158);
+}
+
 /* ----- Bateria ----- */
 
 .c-battery {
@@ -401,6 +406,96 @@
 .c-dev-bar {
   grid-column: auto;
   height: 5px;
+}
+
+/* Card Dispositivos: um bloco por aparelho, como o do mouse na barra (anel da bateria em
+   volta do icone e a porcentagem embaixo). */
+.c-devtiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: 8px;
+  padding: 2px;
+}
+
+.c-devtile {
+  --tile: var(--bat, #30d158);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 6px 8px;
+  border-radius: 12px;
+  background: var(--row);
+}
+
+.c-devtile.warn {
+  --tile: var(--warn);
+}
+
+.c-devtile.bad {
+  --tile: var(--bad);
+}
+
+.c-devtile.stale {
+  opacity: 0.55;
+}
+
+.c-devtile-ring {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+}
+
+.c-devtile-ring svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.c-devtile-ring circle {
+  fill: none;
+  stroke-width: 3.2;
+}
+
+.c-devtile-ring .bg {
+  stroke: var(--track);
+}
+
+.c-devtile-ring .fg {
+  stroke: var(--tile);
+  stroke-linecap: round;
+  transition: stroke-dasharray 0.5s ease;
+}
+
+.c-devtile-ring .fi {
+  font-size: 17px;
+}
+
+.c-devtile-val {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--tile);
+}
+
+.c-devtile-val .fi {
+  font-size: 11px;
+}
+
+.c-devtile-name {
+  max-width: 100%;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .c-dev-val {
@@ -1514,7 +1609,7 @@ html.theme-glass .panel {
   display: block;
   height: 100%;
   border-radius: 1px;
-  background: var(--bat, #7ee2a0);
+  background: var(--bat, #30d158);
 }
 
 .c-qbat.bad .c-qbat-shape > span {

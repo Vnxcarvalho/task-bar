@@ -1750,13 +1750,13 @@ pub fn save_cfg_dialog(default_name: &str, content: &str) -> Result<Option<Strin
         let dlg: IFileSaveDialog = CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER)
             .map_err(|e| format!("dialog: {e}"))?;
         let _ = dlg.SetOptions(FOS_FORCEFILESYSTEM | FOS_OVERWRITEPROMPT);
-        let title = wide(crate::i18n::t("Exportar configuração do taskdock", "Export taskdock configuration"));
+        let title = wide(crate::i18n::t("Exportar configuração do Dockia", "Export Dockia configuration"));
         let _ = dlg.SetTitle(PCWSTR(title.as_ptr()));
         let fname = wide(default_name);
         let _ = dlg.SetFileName(PCWSTR(fname.as_ptr()));
         let ext = wide("taskdock.json");
         let _ = dlg.SetDefaultExtension(PCWSTR(ext.as_ptr()));
-        let f1_name = wide("TaskDock CFG (*.taskdock.json)");
+        let f1_name = wide("Dockia CFG (*.taskdock.json)");
         let f1_spec = wide("*.taskdock.json");
         let f2_name = wide("JSON (*.json)");
         let f2_spec = wide("*.json");
@@ -1793,9 +1793,9 @@ pub fn open_cfg_dialog() -> Result<Option<String>, String> {
         let dlg: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)
             .map_err(|e| format!("dialog: {e}"))?;
         let _ = dlg.SetOptions(FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST);
-        let title = wide(crate::i18n::t("Importar configuração do taskdock", "Import taskdock configuration"));
+        let title = wide(crate::i18n::t("Importar configuração do Dockia", "Import Dockia configuration"));
         let _ = dlg.SetTitle(PCWSTR(title.as_ptr()));
-        let f1_name = wide("TaskDock CFG (*.taskdock.json;*.json)");
+        let f1_name = wide("Dockia CFG (*.taskdock.json;*.json)");
         let f1_spec = wide("*.taskdock.json;*.json");
         let specs = [COMDLG_FILTERSPEC {
             pszName: PCWSTR(f1_name.as_ptr()),
@@ -1825,7 +1825,7 @@ pub fn open_cfg_dialog() -> Result<Option<String>, String> {
 
 // ---------------------------------------------------------------------------
 // Qualidade de vida: mover janela entre monitores, Cafeina (Awake),
-// conta-gotas de cor, resolver atalhos .lnk e Caps/Num Lock.
+// conta-gotas de cor e resolver atalhos .lnk.
 // ---------------------------------------------------------------------------
 
 /// Nome da classe Win32 de uma janela (para proteger desktop/shell em atalhos).
@@ -2028,16 +2028,6 @@ pub fn resolve_shortcut(path: &str) -> Option<String> {
     }
 }
 
-/// Estado instantaneo das teclas Caps Lock e Num Lock (sem polling nem alocacao).
-pub fn lock_keys() -> (bool, bool) {
-    use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CAPITAL, VK_NUMLOCK};
-    unsafe {
-        let caps = (GetKeyState(VK_CAPITAL.0 as i32) & 1) != 0;
-        let num = (GetKeyState(VK_NUMLOCK.0 as i32) & 1) != 0;
-        (caps, num)
-    }
-}
-
 /// O que abrir para um app fixado. Alguns nao abrem pelo exe da janela deles:
 /// - Steam: a janela e do steamwebhelper.exe (um auxiliar que sozinho nao abre nada);
 ///   abre o steam.exe, que tambem traz de volta a Steam escondida na bandeja.
@@ -2201,6 +2191,7 @@ fn is_system_background_exe(low_path: &str) -> bool {
             | "gamebar.exe"
             | "gamebarftserver.exe"
             | "taskdock.exe"
+            | "dockia.exe"
             | "nvidia overlay.exe"
             | "nvcontainer.exe"
             | "crashpad_handler.exe"

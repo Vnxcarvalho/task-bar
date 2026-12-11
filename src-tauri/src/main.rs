@@ -5,6 +5,8 @@ mod i18n;
 mod devices;
 mod net;
 mod audio;
+mod account;
+mod checklist;
 mod clipboard;
 mod dnd;
 mod notif;
@@ -36,7 +38,6 @@ use windows::Win32::Foundation::RECT;
 const WIDGET_NET: u32 = 1 << 0;
 const WIDGET_DISK: u32 = 1 << 1;
 const WIDGET_NOTIF: u32 = 1 << 2;
-const WIDGET_LOCKS: u32 = 1 << 3;
 const WIDGET_PROCS: u32 = 1 << 4;
 const WIDGET_MEDIA: u32 = 1 << 5;
 const WIDGET_AUDIO: u32 = 1 << 6;
@@ -151,9 +152,6 @@ struct Stats {
     net: Option<sys::NetStats>,
     /// Espaco em disco (a cada ~30 s, ou quando o card de disco abre).
     disks: Option<Vec<sys::DiskInfo>>,
-    /// Caps Lock / Num Lock (so vem quando o indicador de teclas esta visivel).
-    caps_lock: Option<bool>,
-    num_lock: Option<bool>,
 }
 
 /// Estado dos widgets de sistema (audio, midia, brilho, radios).
@@ -654,7 +652,7 @@ fn sync_dock_windows(app: &AppHandle) {
     std::thread::spawn(move || {
         for label in missing {
             if let Ok(w) = tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::App("index.html".into()))
-                .title("taskdock")
+                .title("Dockia")
                 .inner_size(1280.0, 57.0)
                 .decorations(false)
                 .transparent(true)
@@ -1622,7 +1620,7 @@ fn show_settings(app: &AppHandle, section: Option<String>) {
                 return;
             }
             let built = tauri::WebviewWindowBuilder::new(&app, "settings", tauri::WebviewUrl::App("settings.html".into()))
-                .title(i18n::t("Configurações do taskdock", "taskdock Settings"))
+                .title(i18n::t("Configurações do Dockia", "Dockia Settings"))
                 .inner_size(860.0, 720.0)
                 .min_inner_size(640.0, 460.0)
                 .resizable(true)
@@ -1797,6 +1795,7 @@ fn set_setting(app: AppHandle, key: String, value: serde_json::Value) -> Result<
     if old.extra_hotkeys != new.extra_hotkeys {
         hotkeys::set_extra(new.extra_hotkeys);
     }
+    checklist::set_options(new.checklist_notify, new.checklist_reminders, new.checklist_interval);
     if old.language != new.language {
         apply_language(&app, &new.language);
         let _ = app.emit("language-changed", new.language.clone());
@@ -1835,7 +1834,7 @@ fn set_setting(app: AppHandle, key: String, value: serde_json::Value) -> Result<
 /// Exporta um arquivo CFG (.taskdock.json) com dialogo nativo do Windows.
 #[tauri::command]
 async fn export_cfg_file(content: String, suggested_name: Option<String>) -> Result<Option<String>, String> {
-    let name = suggested_name.unwrap_or_else(|| "taskdock-perfil.taskdock.json".into());
+    let name = suggested_name.unwrap_or_else(|| "dockia-perfil.taskdock.json".into());
     tauri::async_runtime::spawn_blocking(move || sys::save_cfg_dialog(&name, &content))
         .await
         .map_err(|e| e.to_string())?
@@ -1904,6 +1903,7 @@ fn import_config(
     if old.extra_hotkeys != new.extra_hotkeys {
         hotkeys::set_extra(new.extra_hotkeys);
     }
+    checklist::set_options(new.checklist_notify, new.checklist_reminders, new.checklist_interval);
     if old.language != new.language {
         apply_language(&app, &new.language);
         let _ = app.emit("language-changed", new.language.clone());
@@ -2347,6 +2347,13 @@ async fn radio_toggle(kind: String) -> Result<Option<bool>, String> {
     mta(move || extras::toggle_radio(&kind)).await
 }
 
+/// Estado atual do Wi-Fi e do Bluetooth, lido na hora (o card nao espera o laco dos
+/// widgets). `None` = o PC nao tem esse radio (ou o adaptador USB esta desconectado).
+#[tauri::command]
+async fn radio_states() -> Result<extras::Radios, String> {
+    mta(extras::radios).await
+}
+
 #[tauri::command]
 fn shell_action(action: String) {
     extras::shell_action(&action);
@@ -2399,7 +2406,7 @@ fn extras_loop(app: AppHandle) {
         let want_radios = (mask & WIDGET_RADIOS != 0)
             || (radio_open && matches!(radio_kind.as_str(), "wifi" | "bluetooth" | "quick"));
         let want_devs = (mask & (WIDGET_DEVICES | WIDGET_BAT) != 0)
-            || (radio_open && matches!(radio_kind.as_str(), "battery" | "bluetooth"));
+            || (radio_open && matches!(radio_kind.as_str(), "battery" | "bluetooth" | "devices"));
 
         if !want_audio && !want_media && !want_bright && !want_radios && !want_devs {
             devices::set_enabled(false);
@@ -3023,6 +3030,10 @@ fn clipboard_paste(app: AppHandle, id: u64, auto_paste: bool) {
 /// Clique numa notificacao: abre o app dela (pelo AppUserModelID).
 #[tauri::command]
 fn notif_open(aumid: String, app: Option<String>, title: Option<String>) {
+    // Avisos do proprio taskdock (Checklist PR): abre o item no navegador.
+    if aumid.eq_ignore_ascii_case(checklist::AUMID) && checklist::open_from_bell(title.as_deref().unwrap_or("")) {
+        return;
+    }
     if let Some(h) = notif_window(&aumid, app.as_deref().unwrap_or(""), title.as_deref().unwrap_or("")) {
         sys::activate(h);
         return;
@@ -3068,6 +3079,62 @@ fn notif_window(aumid: &str, app: &str, title: &str) -> Option<isize> {
         }
     }
     Some(found[0].hwnd)
+}
+
+/// Checklist PR: conta conectada, itens aguardando revisao e erro (se houver).
+#[tauri::command]
+fn checklist_status() -> checklist::Status {
+    checklist::status()
+}
+
+/// Checklist PR: "Entrar com Google" (abre o navegador e espera o retorno).
+#[tauri::command]
+async fn checklist_login() -> Result<checklist::Status, String> {
+    checklist::login().await
+}
+
+/// Checklist PR: "Sair" (apaga a sessao deste PC).
+#[tauri::command]
+async fn checklist_logout() -> Result<checklist::Status, String> {
+    tauri::async_runtime::spawn_blocking(checklist::logout).await.map_err(|e| e.to_string())?;
+    Ok(checklist::status())
+}
+
+/// Perfis de CFG desta conta salvos na nuvem (`null` = nenhum ainda).
+#[tauri::command]
+async fn account_profiles_pull() -> Result<Option<serde_json::Value>, String> {
+    account::profiles_pull().await
+}
+
+/// Grava os perfis de CFG desta conta na nuvem (mesma lista em todos os PCs).
+#[tauri::command]
+async fn account_profiles_push(data: serde_json::Value) -> Result<(), String> {
+    account::profiles_push(data).await
+}
+
+/// Conta Dockia (projeto proprio, separado do Checklist PR): estado atual.
+#[tauri::command]
+fn account_status() -> account::Status {
+    account::status()
+}
+
+/// Conta Dockia: "Entrar com Google" (abre o navegador e espera o retorno).
+#[tauri::command]
+async fn account_login() -> Result<account::Status, String> {
+    account::login().await
+}
+
+/// Conta Dockia: "Sair" (apaga a sessao deste PC; os perfis ficam na conta).
+#[tauri::command]
+async fn account_logout() -> Result<account::Status, String> {
+    tauri::async_runtime::spawn_blocking(account::logout).await.map_err(|e| e.to_string())?;
+    Ok(account::status())
+}
+
+/// Abre a agenda do Checklist PR no navegador.
+#[tauri::command]
+fn checklist_open_site() {
+    extras::open_url(checklist::SITE_URL);
 }
 
 /// "Nao perturbe" do Windows: estado atual.
@@ -3515,7 +3582,7 @@ fn apply_language(app: &AppHandle, lang: &str) {
         let _ = t.0.set_text(replace);
     }
     if let Some(w) = app.get_webview_window("settings") {
-        let _ = w.set_title(i18n::t("Configurações do taskdock", "taskdock Settings"));
+        let _ = w.set_title(i18n::t("Configurações do Dockia", "Dockia Settings"));
     }
 }
 
@@ -3568,7 +3635,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_tiles, get_icon, tile_click, tile_menu, tile_action, tile_middle_click, get_tile_info, kill_exe, open_drive, cycle_apps,
             dock_menu, dock_ready, start_pressed, start_click, get_extras, audio_toggle, set_volume, media_control, media_open, set_brightness,
-            radio_toggle, set_mic_volume, media_volume, set_media_volume, media_seek, mixer, set_output, set_app_volume, radio_panel_switch, notif_list, notif_dismiss, notif_clear, notif_open, dnd_get, dnd_set, take_settings_section, shell_action, get_location, hide_menu, menu_fit, open_settings, app_quit,
+            radio_toggle, radio_states, set_mic_volume, media_volume, set_media_volume, media_seek, mixer, set_output, set_app_volume, radio_panel_switch, notif_list, notif_dismiss, notif_clear, notif_open, dnd_get, dnd_set, take_settings_section, shell_action, get_location, hide_menu, menu_fit, open_settings, app_quit,
             get_settings, set_setting, set_bar_bounds, set_tile_order, get_monitors, get_monitor_focus, get_dock_monitor, set_active_widgets, get_disks,
             export_cfg_file, import_cfg_file, import_config,
             toggle_tray, open_native_tray, get_tray_apps, tray_app_action, get_windows_accent, get_windows_transparency, set_bar_effect, get_dock_screen_rect, get_wallpaper_backdrop,
@@ -3576,7 +3643,8 @@ fn main() {
             clipboard_list, clipboard_paste, clipboard_pin, clipboard_delete, clipboard_clear, clipboard_add_text, copy_text,
             awake_get, awake_toggle, pick_color, open_url, launcher_items,
             show_preview, hide_preview, preview_hover, preview_activate, preview_close, preview_toggle_topmost,
-            get_update, check_update, install_update
+            get_update, check_update, install_update,
+            checklist_status, checklist_login, checklist_logout, checklist_open_site, account_profiles_pull, account_profiles_push, account_status, account_login, account_logout
         ])
         .setup(|app| {
             let config_dir = config::config_dir();
@@ -3584,7 +3652,7 @@ fn main() {
             let replace = config.replace_taskbar;
             i18n::set_language(&config.language);
             if let Some(w) = app.get_webview_window("settings") {
-                let _ = w.set_title(i18n::t("Configurações do taskdock", "taskdock Settings"));
+                let _ = w.set_title(i18n::t("Configurações do Dockia", "Dockia Settings"));
             }
             taskbar::set_hide_native(config.taskbar_mode == "hidden");
             hotkeys::set_enabled(config.win_hotkeys);
@@ -3596,6 +3664,10 @@ fn main() {
                     || (ACTIVE_WIDGETS.load(Ordering::Relaxed) & WIDGET_CLIP) != 0,
             );
             clipboard::start(app.handle().clone(), config_dir.clone());
+            checklist::set_options(config.checklist_notify, config.checklist_reminders, config.checklist_interval);
+            checklist::start(app.handle().clone(), config_dir.clone());
+            account::start(app.handle().clone(), config_dir.clone());
+            startup::migrate();
             app.manage(Shared(Mutex::new(Inner {
                 config_dir,
                 config,
@@ -3617,7 +3689,7 @@ fn main() {
             let settings = MenuItem::with_id(app, "settings|", settings_text, true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit|", quit_text, true, None::<&str>)?;
             let tray_menu = Menu::with_items(app, &[&toggle, &settings, &replace_item, &quit])?;
-            let mut tray = TrayIconBuilder::new().tooltip("taskdock").menu(&tray_menu);
+            let mut tray = TrayIconBuilder::new().tooltip("Dockia").menu(&tray_menu);
             if let Some(icon) = app.default_window_icon() {
                 tray = tray.icon(icon.clone());
             }
@@ -3659,7 +3731,6 @@ fn main() {
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 let mut tick: u32 = 0;
-                let mut last_locks: Option<(bool, bool)> = None;
                 loop {
                     let (fs_on, auto_on, auto_delay) = {
                         let st = handle.state::<Shared>();
@@ -3682,16 +3753,6 @@ fn main() {
                             taskbar::enforce();
                         }
                         keep_in_place(&handle, tick % 15 == 0);
-                        if ACTIVE_WIDGETS.load(Ordering::Relaxed) & WIDGET_LOCKS != 0 {
-                            let now_locks = sys::lock_keys();
-                            if last_locks != Some(now_locks) {
-                                last_locks = Some(now_locks);
-                                let _ = handle.emit(
-                                    "locks",
-                                    serde_json::json!({ "caps": now_locks.0, "num": now_locks.1 }),
-                                );
-                            }
-                        }
                     }
                     if (!auto_on && tick % 10 == 0) || (auto_on && tick % 30 == 0) {
                         sync_dock_windows(&handle);
@@ -3774,9 +3835,8 @@ fn main() {
                         || (radio_open && matches!(radio_kind.as_str(), "net" | "wifi"));
                     let want_disk = (active_mask & WIDGET_DISK != 0)
                         || (radio_open && radio_kind == "disk");
-                    let want_locks = active_mask & WIDGET_LOCKS != 0;
 
-                    if !want_sys && !want_procs && !want_bat && !want_notif && !want_net && !want_disk && !want_locks {
+                    if !want_sys && !want_procs && !want_bat && !want_notif && !want_net && !want_disk {
                         tick = tick.wrapping_add(1);
                         continue;
                     }
@@ -3809,12 +3869,6 @@ fn main() {
                     } else {
                         None
                     };
-                    let (caps_lock, num_lock) = if want_locks {
-                        let (c, n) = sys::lock_keys();
-                        (Some(c), Some(n))
-                    } else {
-                        (None, None)
-                    };
                     if want_sys || want_procs {
                         last_cpu = cpu.sample();
                         last_mem = sys::memory_load();
@@ -3838,8 +3892,6 @@ fn main() {
                         cpu_cores,
                         net,
                         disks,
-                        caps_lock,
-                        num_lock,
                     };
                     let _ = handle.emit("stats", stats);
                 }
@@ -3848,7 +3900,7 @@ fn main() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("erro ao iniciar o taskdock")
+        .expect("erro ao iniciar o Dockia")
         .run(|app, event| {
             // Saida normal (menu "Sair"): devolve a barra de tarefas do Windows.
             if let RunEvent::Exit = event {

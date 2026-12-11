@@ -8,7 +8,9 @@ const KEY_QUERY_VALUE: u32 = 0x0001;
 const KEY_SET_VALUE: u32 = 0x0002;
 const REG_SZ: u32 = 1;
 const RUN_SUBKEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-const VALUE_NAME: &str = "taskdock";
+const VALUE_NAME: &str = "Dockia";
+/// Nome do valor ate a 0.3.12, quando o app se chamava taskdock.
+const OLD_VALUE_NAME: &str = "taskdock";
 
 #[link(name = "advapi32")]
 extern "system" {
@@ -37,10 +39,14 @@ fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-/// O taskdock esta configurado para abrir com o Windows?
+/// O Dockia esta configurado para abrir com o Windows?
 pub fn enabled() -> bool {
+    has_value(VALUE_NAME)
+}
+
+fn has_value(name: &str) -> bool {
     let sub = wide(RUN_SUBKEY);
-    let val = wide(VALUE_NAME);
+    let val = wide(name);
     let mut hkey: isize = 0;
     unsafe {
         if RegOpenKeyExW(HKEY_CURRENT_USER, sub.as_ptr(), 0, KEY_QUERY_VALUE, &mut hkey) != 0 {
@@ -89,6 +95,26 @@ pub fn set(on: bool) -> bool {
         };
         let _ = RegCloseKey(hkey);
         ok
+    }
+}
+
+/// O app se chamava taskdock: se o valor antigo ainda existe (versao portatil, que nao passa
+/// pelo instalador), troca pelo novo apontando para este .exe. Fora do modo de
+/// desenvolvimento, para o `npm run dev` nao sequestrar o "abrir com o Windows" do instalado.
+pub fn migrate() {
+    if cfg!(debug_assertions) || !has_value(OLD_VALUE_NAME) {
+        return;
+    }
+    if set(true) {
+        let sub = wide(RUN_SUBKEY);
+        let val = wide(OLD_VALUE_NAME);
+        let mut hkey: isize = 0;
+        unsafe {
+            if RegOpenKeyExW(HKEY_CURRENT_USER, sub.as_ptr(), 0, KEY_SET_VALUE, &mut hkey) == 0 {
+                let _ = RegDeleteValueW(hkey, val.as_ptr());
+                let _ = RegCloseKey(hkey);
+            }
+        }
     }
 }
 

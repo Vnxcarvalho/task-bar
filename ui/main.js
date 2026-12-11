@@ -112,7 +112,9 @@ const HIDDEN_KEY = "hiddenWidgets";
   let changed = false;
   if (!localStorage.getItem("v04WidgetsInit")) {
     localStorage.setItem("v04WidgetsInit", "1");
-    for (const id of ["notes", "power"]) {
+    // Primeira execucao (padrao de fabrica): so o essencial. Armazenamento, temporizador,
+    // notificacoes/Nao perturbe, ferramentas e hotspot ficam escondidos ate o usuario ligar.
+    for (const id of ["notes", "power", "disk", "timer", "notif", "tools", "hotspot"]) {
       if (!hidden.includes(id)) {
         hidden.push(id);
         changed = true;
@@ -147,13 +149,6 @@ const HIDDEN_KEY = "hiddenWidgets";
       }
     } catch {}
   }
-  if (!localStorage.getItem("v06LocksInit")) {
-    localStorage.setItem("v06LocksInit", "1");
-    if (!hidden.includes("locks")) {
-      hidden.push("locks");
-      changed = true;
-    }
-  }
   if (changed) localStorage.setItem(HIDDEN_KEY, JSON.stringify(hidden));
 })();
 
@@ -166,7 +161,6 @@ function reportActiveWidgets(hidden) {
   if (on("wifi")) mask |= 1 << 0;
   if (on("disk")) mask |= 1 << 1;
   if (on("notif")) mask |= 1 << 2;
-  if (on("locks")) mask |= 1 << 3;
   if (on("focus") || on("procs")) mask |= 1 << 4;
   if (on("media")) mask |= 1 << 5;
   if (on("audio")) mask |= 1 << 6;
@@ -763,10 +757,11 @@ function applyAppearance() {
 
   const b = document.body.classList;
   for (const st of ["outline", "flat", "glass"]) b.toggle(`pills-${st}`, a.pillStyle === st);
-  // Logo do botao Iniciar (e do "App em foco" na area de trabalho). Grande (padrao), media
-  // (`logoStyle: "medium"`) ou dentro de um botao do tamanho de um app (`"button"`).
-  b.toggle("logo-large", a.logoStyle !== "button" && a.logoStyle !== "medium");
-  b.toggle("logo-medium", a.logoStyle === "medium");
+  // Logo do botao Iniciar (e do "App em foco" na area de trabalho). Media (padrao, sem valor
+  // salvo), grande (`logoStyle: "large"`) ou dentro de um botao do tamanho de um app (`"button"`).
+  // Antes o padrao era a grande (salva como nada): essas instalacoes passam a usar a media.
+  b.toggle("logo-large", a.logoStyle === "large");
+  b.toggle("logo-medium", a.logoStyle !== "button" && a.logoStyle !== "large");
   const logo = logoSrc(currentLogo(a));
   if ($("start-logo").getAttribute("src") !== logo) {
     $("start-logo").src = logo;
@@ -1530,7 +1525,6 @@ function renderStats(s) {
 
   if (lastStats.net) renderNet(lastStats.net);
   if (lastStats.disks) renderDisk(lastStats.disks);
-  if (s.caps_lock != null || s.num_lock != null) renderLocks(!!s.caps_lock, !!s.num_lock);
 
   const bat = $("g-bat");
   if (s.battery) {
@@ -1759,7 +1753,12 @@ function renderDevices(list) {
     if (!d.charging) {
       fg.style.stroke = pct <= 15 ? "var(--bad)" : pct <= 30 ? "var(--warn)" : "";
     }
-    const amount = d.percent != null ? `${d.percent}%` : tr("bateria {level}", { level: LEVEL_TEXT[d.level] ? tr(LEVEL_TEXT[d.level]) : "?" });
+    const amount =
+      d.percent != null
+        ? `${d.percent}%`
+        : d.level
+          ? tr("bateria {level}", { level: LEVEL_TEXT[d.level] ? tr(LEVEL_TEXT[d.level]) : "?" })
+          : tr("bateria ainda não informada");
     el.title =
       `${d.name}: ${amount}` +
       (d.charging ? tr(" (carregando)") : "") +
@@ -1804,7 +1803,8 @@ function cardOnRightClick(el, kind, anchor = el) {
     openRadioPanel(kind, anchor);
   });
 }
-$("devices").addEventListener("click", () => openRadioPanel("bluetooth", $("devices")));
+// Widget "Dispositivos": abre o card com a bateria dos aparelhos (antes abria o do Bluetooth).
+$("devices").addEventListener("click", () => openRadioPanel("devices", $("devices")));
 
 var dndOn = null;
 
@@ -1928,24 +1928,11 @@ $("bright").addEventListener("contextmenu", (e) => {
 });
 
 // Radios e atalhos
-async function toggleRadio(kind) {
-  const v = await invoke("radio_toggle", { kind }).catch(() => null);
-  if (v != null && extras) {
-    extras.radios = { ...extras.radios, [kind === "wifi" ? "wifi" : "bluetooth"]: v };
-    renderRadios(extras.radios);
-  }
-}
-$("btn-wifi").addEventListener("click", () => {
-  if ($("wifi").classList.contains("is-ethernet") || wCfg("wifi").style === "simple") openRadioPanel("wifi", $("wifi"));
-  else toggleRadio("wifi");
-});
+// Wi-Fi e Bluetooth sem a setinha: o clique abre o card (Rede ou aparelhos), que tem o
+// liga/desliga no topo (ui/radio.js).
+$("btn-wifi").addEventListener("click", () => openRadioPanel("wifi", $("wifi")));
 $("net-vals").addEventListener("click", () => openRadioPanel("wifi", $("wifi")));
-$("btn-bt").addEventListener("click", () => {
-  if (wCfg("bluetooth").style === "simple") openRadioPanel("bluetooth", $("bluetooth"));
-  else toggleRadio("bluetooth");
-});
-$("btn-wifi-menu").addEventListener("click", () => openRadioPanel("wifi", $("cap-wifi")));
-$("btn-bt-menu").addEventListener("click", () => openRadioPanel("bluetooth", $("cap-bt")));
+$("btn-bt").addEventListener("click", () => openRadioPanel("bluetooth", $("bluetooth")));
 
 const shellButtons = {
   "btn-hotspot": "hotspot",
@@ -2016,7 +2003,6 @@ $("clock").addEventListener("contextmenu", (e) => {
   const stamp = `${now.toLocaleDateString(LOCALE)} ${now.toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: !cfg.clock_24h })}`;
   invoke("copy_text", { text: stamp, toast: `${tr("Data e hora copiadas:")} ${stamp}` }).catch(() => {});
 });
-$("locks").addEventListener("click", () => invoke("open_settings", { section: "widget:locks" }));
 $("timer").addEventListener("click", () => openRadioPanel("timer", $("timer")));
 $("notes").addEventListener("click", () => openRadioPanel("notes", $("notes")));
 $("clip").addEventListener("click", () => openRadioPanel("clipboard", $("clip")));
@@ -2304,20 +2290,10 @@ function showDockToast(text, color) {
   }, 2100);
 }
 
-function renderLocks(caps, num) {
-  $("lock-caps")?.classList.toggle("on", !!caps);
-  $("lock-num")?.classList.toggle("on", !!num);
-  const box = $("locks");
-  if (box) {
-    box.title = `Caps Lock: ${tr(caps ? "Ligado" : "Desligado")} · Num Lock: ${tr(num ? "Ligado" : "Desligado")}`;
-  }
-}
-
 async function start() {
   // Primeiro escuta, depois pede o estado atual (evita perder o primeiro evento).
   await listen("tiles", (e) => renderTiles(e.payload));
   await listen("stats", (e) => renderStats(e.payload));
-  await listen("locks", (e) => e.payload && renderLocks(e.payload.caps, e.payload.num));
   await window.__TAURI__.webviewWindow.getCurrentWebviewWindow().listen("toast", (e) => {
     if (e.payload?.text) showDockToast(e.payload.text, e.payload.color || null);
   });

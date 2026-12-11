@@ -16,17 +16,17 @@ let cfg = {};
 const SECTIONS = {
   // ----- Geral -----
   "sec-geral": [
-    { type: "seg", key: "language", label: "Idioma", isNew: "lang@0.3.6", options: [["pt", "Português"], ["en", "English"]], info: "Idioma do taskdock: barra, menus e configurações." },
-    { type: "toggle", key: "launch_at_startup", label: "Abrir com o Windows", info: "Abre o taskdock automaticamente quando você entra no Windows." },
+    { type: "seg", key: "language", label: "Idioma", isNew: "lang@0.3.6", options: [["pt", "Português"], ["en", "English"]], info: "Idioma do Dockia: barra, menus e configurações." },
+    { type: "toggle", key: "launch_at_startup", label: "Abrir com o Windows", info: "Abre o Dockia automaticamente quando você entra no Windows." },
   ],
   "sec-tela": [
     { type: "seg", key: "position", label: "Posição", options: [["bottom", "Embaixo"], ["top", "Em cima"]], info: "Borda da tela onde a barra fica." },
     { type: "monitors", key: "display", label: "Monitor", info: "Em qual monitor a barra fica. \"Todos\" mostra uma barra em cada monitor." },
-    { type: "toggle", key: "replace_taskbar", label: "Substituir a barra do Windows", info: "Esconde a barra de tarefas do Windows e reserva o espaço para o taskdock." },
+    { type: "toggle", key: "replace_taskbar", label: "Substituir a barra do Windows", info: "Esconde a barra de tarefas do Windows e reserva o espaço para o Dockia." },
     { type: "seg", key: "taskbar_mode", label: "Barra de tarefas do Windows", options: [["hidden", "Oculta"], ["autohide", "Auto-ocultar"]], info: "Oculta: some de vez. Auto-ocultar: aparece ao encostar o mouse na borda da tela.", enabledBy: "replace_taskbar", adv: true },
     { type: "toggle", key: "reserve_space", label: "Reservar espaço na tela", isNew: "tela@0.3.12", info: "Mantém apps maximizados (ex.: WhatsApp) sem ficarem cobertos pela barra, mesmo quando a barra do Windows também estiver ativa.", disabledBy: "auto_hide" },
     { type: "toggle", key: "monitor_apps_only", label: "Apenas apps deste monitor", isNew: "tela@0.3.12", info: "Em vários monitores, cada barra mostra os apps fixados e apenas as janelas abertas naquele monitor.", enabledBy: "all_displays", adv: true },
-    { type: "button", label: "Voltar para a barra do Windows", text: "Fechar dock", info: "Fecha o taskdock e devolve a barra de tarefas do Windows.", action: () => invoke("app_quit") },
+    { type: "button", label: "Voltar para a barra do Windows", text: "Fechar dock", info: "Fecha o Dockia e devolve a barra de tarefas do Windows.", action: () => invoke("app_quit") },
   ],
   "sec-comportamento": [
     { type: "toggle", key: "hide_in_fullscreen", label: "Modo jogo", info: "Esconde a barra apenas no monitor onde há um jogo, vídeo ou app em tela cheia." },
@@ -40,7 +40,7 @@ const SECTIONS = {
     { type: "button", label: "Ordem dos itens", text: "Restaurar", info: "Volta widgets e apps para a posição original.", action: resetLayout, adv: true },
   ],
   "sec-atalhos": [
-    { type: "toggle", key: "clipboard_hotkey", label: "Área de transferência própria (Win+V)", isNew: "shortcuts@0.3.12", info: "Substitui o Win+V do Windows pelo histórico próprio do taskdock (textos, prints, busca, snippets e cores)." },
+    { type: "toggle", key: "clipboard_hotkey", label: "Área de transferência própria (Win+V)", isNew: "shortcuts@0.3.12", info: "Substitui o Win+V do Windows pelo histórico próprio do Dockia (textos, prints, busca, snippets e cores)." },
     { type: "toggle", key: "extra_hotkeys", label: "Atalhos de produtividade e Busca rápida", isNew: "shortcuts@0.3.12", info: "Win+Alt+Espaço (Busca rápida e calculadora), T (Sempre no topo), L (Mover monitor), D (Não perturbe), K (Finalizar app), G (Microfone), H/S (Barra/Config), ←/→/P (Mídia) e Ctrl+Shift+V (Colar texto puro)." },
     { type: "toggle", key: "win_hotkeys", label: "Atalhos dos apps", info: "Win+1…Win+0 abre o 1º…10º app da barra; Win+T alterna entre os apps abertos.", adv: true },
     { type: "toggle", key: "card_hotkeys", label: "Atalhos dos cards", info: "Win+Alt + uma letra abre o card de um widget (lista abaixo). De novo fecha.", adv: true },
@@ -73,6 +73,12 @@ const SECTIONS = {
     { type: "toggle", key: "names_on_hover", label: "Nomes e dicas ao passar o mouse", info: "Nome dos apps e a dica dos widgets (volume, bateria, Wi-Fi...) ao parar o mouse. Desligado: nenhum balão aparece na barra.", adv: true },
   ],
   // ----- Widgets -----
+  // ----- Contas -----
+  "sec-checklist": [
+    { type: "toggle", key: "checklist_notify", label: "Avisar mudanças", info: "Item novo para você revisar, item que voltou para revisão e, nos seus itens, aprovado, reprovado ou ajustes solicitados." },
+    { type: "toggle", key: "checklist_reminders", label: "Lembrar de revisar", info: "Enquanto um item marcado para você estiver em Aguardando revisão, um aviso com som se repete até alguém aprovar, reprovar ou pedir ajustes." },
+    { type: "seg", key: "checklist_interval", label: "Intervalo do lembrete", options: [[5, "5 min"], [10, "10 min"], [15, "15 min"], [30, "30 min"]], info: "O primeiro lembrete sai depois desse tempo em Aguardando revisão e depois se repete no mesmo intervalo.", enabledBy: "checklist_reminders" },
+  ],
 };
 
 // ---------------------------------------------------------------------------
@@ -220,8 +226,8 @@ const SHORTCUTS = [
   ["Win + Alt + G", "Mutar / desmutar o microfone globalmente", "extra_hotkeys"],
   ["Win + Alt + K", "Finalizar tarefa da janela ativa (igual Gerenciador de Tarefas)", "extra_hotkeys"],
   ["Win + Alt + ← / → / P", "Controles de mídia: faixa anterior, próxima e tocar/pausar", "extra_hotkeys"],
-  ["Win + Alt + H", "Mostrar / ocultar a barra do taskdock", "extra_hotkeys"],
-  ["Win + Alt + S", "Abrir as Configurações do taskdock", "extra_hotkeys"],
+  ["Win + Alt + H", "Mostrar / ocultar a barra do Dockia", "extra_hotkeys"],
+  ["Win + Alt + S", "Abrir as Configurações do Dockia", "extra_hotkeys"],
   ["Win + 1 … 0", "Abre (ou traz para a frente) o 1º…10º app da barra", "win_hotkeys"],
   ["Win + T", "Passa para o próximo app aberto", "win_hotkeys"],
   ["Win + Alt + V", "Card do som (volume e saída de áudio)", "card_hotkeys"],
@@ -335,7 +341,6 @@ const WIDGETS = [
   ["notes", "Notas rápidas", "Checklist de tarefas e bloco de rascunho", "\uE70B", "util"],
   ["tools", "Ferramentas", "Captura de tela, área de transf., emojis, terminal...", "\uEC7A", "util"],
   ["clip", "Área de transferência", "Histórico próprio (Win+V) com textos, prints, busca, links e snippets", "\uF0E3", "util"],
-  ["locks", "Caps / Num Lock", "Indicador discreto de Caps Lock e Num Lock para teclados compactos", "\uE765", "util"],
   ["power", "Energia", "Bloquear, suspender, hibernar, reiniciar e desligar", "\uE7E8", "util"],
   ["btn-desktop", "Área de trabalho", "Minimiza tudo ou executa ação rápida", "\uE7F4", "util"],
   ["desk-edge", "Canto invisível", "Faixa invisível no canto direito para minimizar tudo", "\uE7F4", "util"],
@@ -589,7 +594,7 @@ function widgetRows(id, a, off, defaultGlyph) {
       wSw("showSub", true, "Mostrar RAM e CPU", "Exibe o consumo ao lado do nome do app."),
       wSw("showTitle", true, "Mostrar título da janela", "Exibe o título da aba/documento abaixo do nome."),
       wSw("showBar", true, "Barra de memória", "Linha colorida na base indicando uso de RAM."),
-      wColorRow(id, w, "barColor", "Cor da barra de memória", "Cor personalizada para a barrinha do App em foco.", a.accent || "#ff2d55"),
+      wColorRow(id, w, "barColor", "Cor da barra de memória", "Cor personalizada para a barrinha do App em foco.", a.accent || DEFAULT_ACCENT),
     );
   } else if (id === "procs") {
     spec.push(
@@ -652,7 +657,7 @@ function widgetRows(id, a, off, defaultGlyph) {
   } else if (id === "bright") {
     spec.push(
       wSeg("style", "slider", [["slider", "Slider"], ["compact", "Compacto"]], "Estilo na barra", "Slider completo ou apenas ícone + porcentagem (clique abre o card)."),
-      wColorRow(id, w, "barColor", "Cor da barra de brilho", "Cor de preenchimento do controle de brilho.", a.accent || "#ff2d55"),
+      wColorRow(id, w, "barColor", "Cor da barra de brilho", "Cor de preenchimento do controle de brilho.", a.accent || DEFAULT_ACCENT),
     );
   } else if (id === "g-cpu") {
     spec.push(
@@ -691,7 +696,7 @@ function widgetRows(id, a, off, defaultGlyph) {
           (v) => saveAppearance({ batStyle: v === "ring" ? null : v }, { now: true }),
         ),
       ).row,
-      colorRow(a, "batColor", "Cor da bateria", "Cor da carga normal.", "#7ee2a0"),
+      colorRow(a, "batColor", "Cor da bateria", "Cor da carga normal.", "#30d158"),
       apRow("Alerta bateria baixa", "Fica vermelho abaixo desta porcentagem.", apSlider(5, 35, w.low ?? 15, "%", (v, done) => saveWidget(id, { low: v === 15 ? null : v }, { now: done, live: !done }))).row,
       wSw("showBolt", true, "Ícone de raio ao carregar", "Mostra o símbolo de raio quando a bateria está carregando."),
       wColorRow(id, w, "boltColor", "Cor do raio", "Cor personalizada para o ícone de raio enquanto carrega.", "#ffffff"),
@@ -699,7 +704,7 @@ function widgetRows(id, a, off, defaultGlyph) {
   } else if (id === "devices") {
     spec.push(
       wSw("showBolt", true, "Ícone de raio ao carregar", "Mostra o símbolo de raio nos periféricos enquanto carregam."),
-      wColorRow(id, w, "boltColor", "Cor do raio", "Cor personalizada para o ícone de raio nos periféricos.", "#7ee2a0"),
+      wColorRow(id, w, "boltColor", "Cor do raio", "Cor personalizada para o ícone de raio nos periféricos.", "#30d158"),
     );
     spec.push(wSeg("style", "ring", [["ring", "Anel"], ["compact", "Compacto"]], "Estilo na barra", null));
   } else if (id === "wifi") {
@@ -709,18 +714,13 @@ function widgetRows(id, a, off, defaultGlyph) {
       wSeg("unit", "bytes", [["bytes", "KB/s · MB/s"], ["bits", "Kb/s · Mb/s"]], "Unidade de velocidade", null),
       wColorRow(id, w, "dlColor", "Cor de Download", "Seta na barra e linha no gráfico.", "#3ccf6e"),
       wColorRow(id, w, "ulColor", "Cor de Upload", "Seta na barra e linha no gráfico.", "#4fc3f7"),
-      wSeg("style", "capsule", [["capsule", "Cápsula + seta"], ["simple", "Ícone simples"]], "Estilo do botão Wi-Fi", "Em PCs só com cabo Ethernet, clicar no ícone sempre abre o card de Rede."),
-    );
-  } else if (id === "bluetooth") {
-    spec.push(
-      wSeg("style", "capsule", [["capsule", "Cápsula + seta"], ["simple", "Ícone simples"]], "Estilo na barra", "No modo simples, o clique abre direto o painel de aparelhos."),
     );
   } else if (id === "tray") {
     spec.push(
       wSeg(
         "clickAction",
         "card",
-        [["card", "Card do taskdock"], ["windows", "Bandeja do Windows"]],
+        [["card", "Card do Dockia"], ["windows", "Bandeja do Windows"]],
         "Ação ao clicar",
         "O botão direito na setinha sempre abre a outra opção (a bandeja nativa do Windows tem os menus próprios de cada app).",
       ),
@@ -730,10 +730,6 @@ function widgetRows(id, a, off, defaultGlyph) {
     r.className = "row";
     r.appendChild(labelBlock("Como usar", "Aperte Win+V em qualquer app (ou clique neste botão) para abrir o histórico de textos, prints, links e cores. Use o botão + Snippet para fixar textos frequentes.").label);
     spec.push(r);
-  } else if (id === "locks") {
-    spec.push(
-      wSeg("style", "both", [["both", "Sempre visível"], ["compact", "Só quando ligado"]], "Exibição na barra", "No modo compacto, CAPS e NUM só aparecem enquanto a tecla estiver ligada."),
-    );
   } else if (id === "notif") {
     spec.push(
       wSeg("badgeStyle", "dot", [["dot", "Bolinha"], ["count", "Número"]], "Indicador de notificações", "Mostra uma bolinha ou o número exato de avisos no sino."),
@@ -1004,7 +1000,7 @@ const DEFAULT_BAR_ZONES = {
   tiles: [],
   right: [
     "media", "bright", "g-cpu", "g-mem", "disk", "g-bat", "devices",
-    "timer", "notes", "tools", "clip", "locks", "btn-quick",
+    "timer", "notes", "tools", "clip", "btn-quick",
     "wifi", "bluetooth", "hotspot", "tray", "notif", "power", "clock",
     "btn-desktop", "desk-edge",
   ],
@@ -1242,7 +1238,7 @@ function renderWidgetCats() {
 }
 
 const NEW_WIDGETS_0312 = new Set([
-  "disk", "timer", "notes", "tools", "clip", "locks", "power", "tray", "wifi", "media",
+  "disk", "timer", "notes", "tools", "clip", "power", "tray", "wifi", "media",
 ]);
 let newsAtOpen = null;
 
@@ -1372,7 +1368,11 @@ $("widgets-all").addEventListener("click", () => setAllWidgets(true));
 const APPEARANCE_KEY = "appearance";
 const APPEARANCE_IMAGE_KEY = "appearanceImage";
 
+// Cor de destaque padrao: o vermelho da logo do Dockia (sem valor salvo = esta cor).
+const DEFAULT_ACCENT = "#e2243d";
+
 const ACCENTS = [
+  [DEFAULT_ACCENT, "Vermelho Dockia"],
   ["#ff2d55", "Rosa"],
   ["#ff453a", "Vermelho"],
   ["#ff9f0a", "Laranja"],
@@ -1387,7 +1387,7 @@ const ACCENTS = [
 
 // Temas prontos: um clique troca cores, estilo e fundo de uma vez.
 const THEMES = [
-  { name: "Padrão", a: {}, preview: ["#0b0b0c", "#161617", "#ff2d55"] },
+  { name: "Padrão", a: {}, preview: ["#0b0b0c", "#161617", "#e2243d"] },
   { name: "Grafite", a: { accent: "#0a84ff", pillColor: "#232326", bgColor: "#18181a" }, preview: ["#18181a", "#232326", "#0a84ff"] },
   { name: "Meia-noite", a: { accent: "#64d2ff", pillColor: "#14213b", bgType: "gradient", bgColor: "#070b16", bgColor2: "#0f1d3d", bgAngle: 90 }, preview: ["#070b16", "#14213b", "#64d2ff"] },
   { name: "Floresta", a: { accent: "#30d158", pillColor: "#15241b", bgType: "gradient", bgColor: "#07110b", bgColor2: "#0e2416", bgAngle: 90 }, preview: ["#07110b", "#15241b", "#30d158"] },
@@ -1613,7 +1613,7 @@ function renderColors(a) {
     h.textContent = tr(group);
     box.appendChild(h);
     for (const [key, name, desc, def] of items) {
-      const value = a[key] || def || a.accent || "#ff2d55";
+      const value = a[key] || def || a.accent || DEFAULT_ACCENT;
       const ctrl = document.createElement("div");
       ctrl.className = "color-ctrl";
       ctrl.appendChild(apColor(value, (v, done) => saveAppearance({ [key]: v }, { now: done, live: !done })));
@@ -1721,7 +1721,7 @@ function renderAppearance() {
   }
 
   // Cor de destaque
-  const acc = a.accent || "#ff2d55";
+  const acc = a.accent || DEFAULT_ACCENT;
   const sw = $("ap-accents");
   sw.innerHTML = "";
   const swatch = (color, title, extraClass) => {
@@ -1731,7 +1731,7 @@ function renderAppearance() {
     b.title = tr(title);
     b.style.background = color;
     b.classList.toggle("active", acc.toLowerCase() === color.toLowerCase());
-    b.addEventListener("click", () => saveAppearance({ accent: color === "#ff2d55" ? null : color }, { now: true }));
+    b.addEventListener("click", () => saveAppearance({ accent: color === DEFAULT_ACCENT ? null : color }, { now: true }));
     return b;
   };
   for (const [c, n] of ACCENTS) sw.appendChild(swatch(c, n));
@@ -1741,7 +1741,7 @@ function renderAppearance() {
   custom.title = tr("Outra cor");
   sw.appendChild(custom);
 
-  // Logo do botao Iniciar: automatica (acompanha a cor de destaque) ou uma das cores.
+  // Logo do botao Iniciar: a do Dockia (padrao), uma do Windows ou a enviada pelo usuario.
   const logos = $("ap-logos");
   logos.innerHTML = "";
   const logoBtn = (id, title, extraClass) => {
@@ -1758,7 +1758,7 @@ function renderAppearance() {
     b.addEventListener("click", () => saveAppearance({ logo: id }, { now: true }));
     return b;
   };
-  logos.appendChild(logoBtn(null, "Automática: acompanha a cor de destaque", "auto"));
+  logos.appendChild(logoBtn(null, "Dockia (padrão)"));
   for (const [id, name] of LOGOS) logos.appendChild(logoBtn(id, name));
 
   // Logo propria: escolhida (com um X para remover) e o "+" para enviar/trocar.
@@ -1804,11 +1804,11 @@ function renderAppearance() {
   const ls = $("ap-logo-style");
   ls.innerHTML = "";
   ls.append(
-    labelBlock("Estilo da logo", "Grande e Média: sem fundo, como a marca do taskdock. Botão: num cartão do tamanho de um app.").label,
+    labelBlock("Estilo da logo", "Grande e Média: sem fundo, como a marca do Dockia. Botão: num cartão do tamanho de um app.").label,
     apSeg(
       [["large", "Grande"], ["medium", "Média"], ["button", "Botão"]],
-      a.logoStyle === "button" || a.logoStyle === "medium" ? a.logoStyle : "large",
-      (v) => saveAppearance({ logoStyle: v === "large" ? null : v }, { now: true }),
+      a.logoStyle === "button" || a.logoStyle === "large" ? a.logoStyle : "medium",
+      (v) => saveAppearance({ logoStyle: v === "medium" ? null : v }, { now: true }),
     ),
   );
 
@@ -2011,7 +2011,7 @@ $("ap-paste").addEventListener("click", async () => {
     saveAppearance(data.appearance, { replace: true, now: true });
     shareStatus("Tema aplicado.");
   } catch {
-    shareStatus("Copie um tema do taskdock primeiro (botão Copiar tema).", true);
+    shareStatus("Copie um tema do Dockia primeiro (botão Copiar tema).", true);
   }
 });
 
@@ -2208,8 +2208,38 @@ const WIDGET_APPEARANCE_KEYS = [
   "cpuColor", "ramColor", "diskColor", "batColor",
 ];
 
-// 6 predefinicoes completas prontas para aplicar em 1 clique ou exportar como .taskdock.json.
+// 7 predefinicoes completas prontas para aplicar em 1 clique ou exportar como .taskdock.json.
 const CFG_PRESETS = [
+  {
+    // Ponto de partida para quem nao quer mexer em nada: visual original do Dockia so com o
+    // basico (brilho, CPU e RAM; sem temporizador). `config` repete os padroes do
+    // src-tauri/src/config.rs para desfazer o que outro preset tenha mudado; `appearance`
+    // vazio volta tema, cores, logo e o fundo padrao da barra.
+    id: "padrao",
+    name: "Padrão",
+    badge: "Básico",
+    desc: "O visual original do Dockia, só com o essencial: brilho, CPU e RAM.",
+    preview: { bg: "linear-gradient(135deg, #3a0d16 0%, #7c0b1d 55%, #1c0a0f 100%)", barClass: "full", barBg: "#0b0b0c", dots: ["#e2243d", "#4fc3f7", "#2f7bff", "#f4f4f6"] },
+    pkg: {
+      taskdockCfg: 2,
+      name: "Padrão",
+      config: {
+        size: 100, spacing: 4, padding: 5, radius: 14, edge_distance: 0, full_width: true, bar_align: "center",
+        names_on_hover: true, window_previews: true, group_windows: true, start_button: true,
+        app_cards: true, app_badges: true, icon_size: "large", indicator: "dot", hover_effect: "lift",
+        magnification: false, auto_hide: false, hide_in_fullscreen: true, middle_click_action: "new_window",
+        bar_dblclick_action: "none", bar_scroll_action: "none", app_menu_system: true,
+        position: "bottom", reserve_space: true,
+      },
+      appearance: {},
+      hiddenWidgets: ["focus", "procs", "media", "disk", "devices", "timer", "notes", "tools", "clip", "power", "bluetooth", "hotspot", "notif", "btn-desktop"],
+      barLayout: {
+        left: ["start", "audio"],
+        tiles: [],
+        right: ["bright", "g-cpu", "g-mem", "g-bat", "btn-quick", "wifi", "tray", "clock"],
+      },
+    },
+  },
   {
     id: "transparente",
     name: "Transparente",
@@ -2233,7 +2263,6 @@ const CFG_PRESETS = [
         cardTheme: "glass", cardGlassColor: "#545454", cardGlassOpacity: 50,
         accent: "#b7b7b7", cpuColor: "#b5b5b5", ramColor: "#b8b8b8",
         batStyle: "icon", batColor: "#8c8c8c",
-        logo: "windows-xp", logoStyle: "medium",
         mediaVolume: false, mediaTintMode: "vibrant",
         widgets: {
           audio: { outIcon: "headphones", scrollStep: 5, clickAction: "mixer" },
@@ -2242,7 +2271,7 @@ const CFG_PRESETS = [
           "btn-quick": { tiles: ["wifi", "bt", "hotspot", "out", "mic", "night", "dnd", "awake", "lock"] },
         },
       },
-      hiddenWidgets: ["focus", "procs", "bright", "disk", "wifi", "bluetooth", "hotspot", "btn-desktop", "devices", "power", "locks", "tools"],
+      hiddenWidgets: ["focus", "procs", "bright", "disk", "wifi", "bluetooth", "hotspot", "btn-desktop", "devices", "power", "tools"],
       barLayout: {
         left: ["start", "g-cpu", "g-mem", "media"],
         tiles: ["tray"],
@@ -2271,7 +2300,7 @@ const CFG_PRESETS = [
         accent: "#0a84ff", bgType: "frosted", bgColor: "#0c0f16", bgOpacity: 32, frostOpacity: 90, frostBlur: 20, pillStyle: "glass", cardTheme: "glass", iconBg: true,
         widgets: { wifi: { showSpeed: false, style: "simple" } },
       },
-      hiddenWidgets: ["focus", "procs", "bright", "g-cpu", "g-mem", "disk", "bluetooth", "hotspot", "timer", "notes", "tools", "power", "locks"],
+      hiddenWidgets: ["focus", "procs", "bright", "g-cpu", "g-mem", "disk", "bluetooth", "hotspot", "timer", "notes", "tools", "power"],
       barLayout: {
         left: ["start"],
         tiles: [],
@@ -2307,7 +2336,7 @@ const CFG_PRESETS = [
           audio: { outIcon: "headphones", showPct: true },
         },
       },
-      hiddenWidgets: ["focus", "procs", "bright", "bluetooth", "hotspot", "timer", "notes", "power", "btn-desktop", "locks"],
+      hiddenWidgets: ["focus", "procs", "bright", "bluetooth", "hotspot", "timer", "notes", "power", "btn-desktop"],
       barLayout: {
         left: ["start", "g-cpu", "g-mem", "disk"],
         tiles: [],
@@ -2319,7 +2348,7 @@ const CFG_PRESETS = [
     id: "produtividade",
     name: "Produtividade / Trabalho",
     badge: "Foco",
-    desc: "Grafite elegante com App em foco, Top processos, Pomodoro com Não perturbe, Notas, Win+V e Caps/Num Lock.",
+    desc: "Grafite elegante com App em foco, Top processos, Pomodoro com Não perturbe, Notas e Win+V.",
     preview: { bg: "linear-gradient(135deg, #1b2824 0%, #243b34 55%, #172026 100%)", barClass: "full", barBg: "#16171a", dots: ["#30d158", "#64d2ff", "#f4f4f6", "#ffb86b", "#30d158"] },
     pkg: {
       taskdockCfg: 2,
@@ -2346,7 +2375,7 @@ const CFG_PRESETS = [
       barLayout: {
         left: ["start", "focus", "procs"],
         tiles: [],
-        right: ["timer", "notes", "clip", "locks", "tray", "wifi", "audio", "notif", "btn-quick", "clock"],
+        right: ["timer", "notes", "clip", "tray", "wifi", "audio", "notif", "btn-quick", "clock"],
       },
     },
   },
@@ -2371,7 +2400,7 @@ const CFG_PRESETS = [
         accent: "#f4f4f6", bgType: "solid", bgColor: "#111114", bgOpacity: 88, pillStyle: "flat", borders: false, iconBg: false, cardTheme: "dark",
         widgets: { wifi: { showSpeed: false, style: "simple" }, clock: { layout: "stack" } },
       },
-      hiddenWidgets: ["focus", "procs", "media", "bright", "g-cpu", "g-mem", "disk", "bluetooth", "hotspot", "tray", "notif", "timer", "notes", "tools", "clip", "power", "btn-quick", "btn-desktop", "desk-edge", "locks"],
+      hiddenWidgets: ["focus", "procs", "media", "bright", "g-cpu", "g-mem", "disk", "bluetooth", "hotspot", "tray", "notif", "timer", "notes", "tools", "clip", "power", "btn-quick", "btn-desktop", "desk-edge"],
       barLayout: {
         left: ["start"],
         tiles: [],
@@ -2402,7 +2431,7 @@ const CFG_PRESETS = [
         cardGlassColor: "#eef2fa", cardGlassOpacity: 76,
         widgets: { wifi: { showSpeed: false, style: "simple" } },
       },
-      hiddenWidgets: ["focus", "procs", "media", "bright", "g-cpu", "g-mem", "disk", "bluetooth", "hotspot", "timer", "notes", "tools", "power", "btn-desktop", "desk-edge", "locks"],
+      hiddenWidgets: ["focus", "procs", "media", "bright", "g-cpu", "g-mem", "disk", "bluetooth", "hotspot", "timer", "notes", "tools", "power", "btn-desktop", "desk-edge"],
       barLayout: {
         left: ["start"],
         tiles: [],
@@ -2481,14 +2510,14 @@ function renderCfgPresets() {
     });
     const expBtn = document.createElement("button");
     expBtn.type = "button";
-    expBtn.className = "btn";
+    expBtn.className = "btn cfg-sec-btn";
     expBtn.textContent = tr("Exportar CFG");
     expBtn.addEventListener("click", async () => {
       const payload = { ...p.pkg, exportedAt: new Date().toISOString() };
       try {
         const saved = await invoke("export_cfg_file", {
           content: JSON.stringify(payload, null, 2),
-          suggestedName: `taskdock-${p.id}.taskdock.json`,
+          suggestedName: `dockia-${p.id}.taskdock.json`,
         });
         if (saved) setCfgStatus("cfg-preset-status", tr("Arquivo salvo em: {path}", { path: saved }));
       } catch (err) {
@@ -2514,7 +2543,7 @@ function buildCfgPackage(name, parts) {
   const pkg = {
     taskdockCfg: 2,
     exportedAt: new Date().toISOString(),
-    name: (name || "").trim() || tr("Perfil taskdock"),
+    name: (name || "").trim() || tr("Perfil Dockia"),
   };
   const a = appearance();
   if (parts.appearance) {
@@ -2572,10 +2601,10 @@ $("cfg-export-file").addEventListener("click", async () => {
   }
   const name = $("cfg-name").value.trim();
   const pkg = buildCfgPackage(name, parts);
-  const slug = (name || "taskdock-perfil")
+  const slug = (name || "dockia-perfil")
     .toLowerCase()
     .replace(/[^a-z0-9-_]+/gi, "-")
-    .replace(/^-+|-+$/g, "") || "taskdock-perfil";
+    .replace(/^-+|-+$/g, "") || "dockia-perfil";
   try {
     const savedPath = await invoke("export_cfg_file", {
       content: JSON.stringify(pkg, null, 2),
@@ -2610,14 +2639,14 @@ function parseCfgText(text) {
   if (raw.taskdockTheme === 1 && raw.appearance && typeof raw.appearance === "object") {
     return { taskdockCfg: 2, name: tr("Tema importado"), appearance: raw.appearance };
   }
-  if (raw.taskdockCfg !== 2) throw new Error("Este arquivo não é uma CFG válida do taskdock.");
+  if (raw.taskdockCfg !== 2) throw new Error("Este arquivo não é uma CFG válida do Dockia.");
   return raw;
 }
 
 function showImportPreview(pkg) {
   pendingImport = pkg;
   $("cfg-preview").hidden = false;
-  $("cfg-prev-name").textContent = pkg.name || tr("Perfil taskdock");
+  $("cfg-prev-name").textContent = pkg.name || tr("Perfil Dockia");
   const dateStr = pkg.exportedAt ? new Date(pkg.exportedAt).toLocaleString(LOCALE) : "";
   $("cfg-prev-meta").textContent = dateStr ? tr("Exportado em {date}", { date: dateStr }) : tr("CFG pronta para aplicar");
 
@@ -2714,7 +2743,7 @@ $("cfg-import-paste").addEventListener("click", async () => {
     const text = await navigator.clipboard.readText();
     showImportPreview(parseCfgText(text));
   } catch {
-    setCfgStatus("cfg-import-status", "Cole um código CFG válido do taskdock na área de transferência.", true);
+    setCfgStatus("cfg-import-status", "Cole um código CFG válido do Dockia na área de transferência.", true);
   }
 });
 
@@ -2922,6 +2951,8 @@ function openSection(name) {
       barra: "dock",
       dock: "dock",
       atalhos: "geral",
+      contas: "contas",
+      checklist: "contas",
     }[name] || "geral";
   showTab(tab);
   reload();
@@ -3000,7 +3031,7 @@ $("btn-install").addEventListener("click", async () => {
   try {
     await invoke("install_update");
     // Em geral o app fecha antes de chegar aqui (o instalador assume).
-    status.textContent = tr("Instalando... o taskdock vai reabrir sozinho.");
+    status.textContent = tr("Instalando... o Dockia vai reabrir sozinho.");
   } catch (err) {
     status.textContent = tr("Falha ao atualizar: {err}", { err });
     status.classList.add("error");
@@ -3016,10 +3047,545 @@ listen("update-progress", (e) => {
   if (total) {
     $("upd-fill").style.width = `${Math.min(100, (downloaded / total) * 100)}%`;
     $("upd-status").textContent = tr("Baixando... {mb} de {total} MB", { mb: mb(downloaded), total: mb(total) });
-    if (downloaded >= total) $("upd-status").textContent = tr("Instalando... o taskdock vai reabrir sozinho.");
+    if (downloaded >= total) $("upd-status").textContent = tr("Instalando... o Dockia vai reabrir sozinho.");
   } else {
     $("upd-status").textContent = tr("Baixando... {mb} MB", { mb: mb(downloaded) });
   }
 });
 
 loadUpdate();
+
+// ---------------------------------------------------------------------------
+// Aba Contas: conta do Checklist PR (foto do Google) e perfis de CFG por conta
+// ---------------------------------------------------------------------------
+
+let clState = null; // conta do Checklist PR (avisos)
+let acctState = null; // conta Dockia (perfis sincronizados)
+let acctRenderedFor = null; // conta da lista de perfis na tela
+
+/** Botao com icone da Segoe Fluent e texto. */
+function acctBtn(glyph, text, cls, onClick) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = `btn ${cls || ""}`.trim();
+  if (glyph) {
+    const i = document.createElement("i");
+    i.className = "fi";
+    i.setAttribute("aria-hidden", "true");
+    i.textContent = glyph;
+    b.appendChild(i);
+  }
+  b.append(tr(text));
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+function acctAvatar(st, size) {
+  const u = st.user || {};
+  const av = document.createElement("span");
+  av.className = "acct-avatar";
+  av.style.setProperty("--s", `${size}px`);
+  if (st.photo) {
+    const img = document.createElement("img");
+    img.src = st.photo;
+    img.alt = "";
+    img.draggable = false;
+    av.appendChild(img);
+  } else {
+    av.textContent = (u.name || u.email || "?").trim().charAt(0).toUpperCase();
+  }
+  return av;
+}
+
+/** Rotulo pequeno em cima do nome: diz de que conta e o cartao (Dockia x integracao). */
+function acctKicker(text) {
+  const k = document.createElement("span");
+  k.className = "acct-kicker";
+  k.textContent = tr(text);
+  return k;
+}
+
+function acctBrand(src) {
+  const logo = document.createElement("img");
+  logo.className = "acct-brand";
+  logo.src = src;
+  logo.alt = "";
+  logo.draggable = false;
+  return logo;
+}
+
+function acctChip(text, kind) {
+  const c = document.createElement("span");
+  c.className = `acct-chip ${kind || ""}`.trim();
+  c.textContent = text;
+  return c;
+}
+
+function renderChecklist(st) {
+  const box = $("cl-account");
+  if (!box || !st) return;
+  clState = st;
+  box.innerHTML = "";
+
+  if (st.connected) {
+    const u = st.user || {};
+    const head = document.createElement("div");
+    head.className = "acct-head";
+    const info = document.createElement("div");
+    info.className = "acct-info";
+    const name = document.createElement("b");
+    name.className = "acct-name";
+    name.textContent = "Checklist PR";
+    const email = document.createElement("span");
+    email.className = "acct-email";
+    email.textContent = tr("Conectado como {email}", { email: u.email || u.name || "" });
+    const chips = document.createElement("div");
+    chips.className = "acct-chips";
+    // Ao vivo (tempo real) nao mostra selo; fora dele mostra quando verificou pela ultima vez.
+    if (!st.realtime) {
+      if (st.last_check) {
+        const t = new Date(st.last_check * 1000).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
+        chips.appendChild(acctChip(tr("verificado às {t}", { t })));
+      } else chips.appendChild(acctChip(tr("Verificando...")));
+    }
+    if (st.last_check) {
+      const n = st.pending || 0;
+      chips.appendChild(
+        acctChip(n === 1 ? tr("1 item aguardando sua revisão") : tr("{n} itens aguardando sua revisão", { n }), n ? "warn" : ""),
+      );
+    }
+    info.append(acctKicker("Integração"), name, email, chips);
+    head.append(acctBrand("pr-agenda.png"), info);
+
+    const acts = document.createElement("div");
+    acts.className = "acct-actions";
+    acts.append(
+      acctBtn("", "Desconectar", "cfg-sec-btn", async () => renderChecklist(await invoke("checklist_logout"))),
+    );
+    box.append(head, acts);
+  } else {
+    const head = document.createElement("div");
+    head.className = "acct-head";
+    const logo = acctBrand("pr-agenda.png");
+    const info = document.createElement("div");
+    info.className = "acct-info";
+    const name = document.createElement("b");
+    name.className = "acct-name";
+    name.textContent = "Checklist PR";
+    const sub = document.createElement("span");
+    sub.className = "acct-email";
+    sub.textContent = tr(
+      st.logging_in
+        ? "Termine o login na janela do navegador que abriu."
+        : "Opcional: conecte a conta Google do PR Agenda para receber no PC os avisos e lembretes dos PRs, Releases e Requisições."
+    );
+    info.append(acctKicker("Integração"), name, sub);
+    head.append(logo, info);
+    const acts = document.createElement("div");
+    acts.className = "acct-actions";
+    if (st.logging_in) {
+      const wait = acctBtn("", "Aguardando o navegador...", "", () => {});
+      wait.disabled = true;
+      acts.append(wait, acctBtn("", "Cancelar", "", async () => renderChecklist(await invoke("checklist_logout"))));
+    } else {
+      acts.append(
+        acctBtn("", "Conectar", "cfg-sec-btn", async () => {
+          renderChecklist({ ...st, logging_in: true, error: null });
+          try {
+            renderChecklist(await invoke("checklist_login"));
+          } catch {
+            renderChecklist(await invoke("checklist_status"));
+          }
+        }),
+      );
+    }
+    box.append(head, acts);
+  }
+
+  if (st.error) {
+    const msg = document.createElement("div");
+    msg.className = "status error acct-error";
+    msg.textContent = st.error;
+    box.appendChild(msg);
+  }
+}
+
+// Integracoes da aba Contas (Checklist PR): sempre comecam fechadas; so abrem pela setinha.
+(function initIntegrations() {
+  const page = $("page-contas");
+  const btn = $("integ-toggle");
+  if (!page || !btn) return;
+  btn.addEventListener("click", () => {
+    const open = page.classList.toggle("integ-closed") === false;
+    btn.setAttribute("aria-expanded", String(open));
+  });
+})();
+
+/** Conta Dockia (projeto proprio): login com Google e os perfis sincronizados. */
+function renderDockiaAccount(st) {
+  const box = $("dk-account");
+  if (!box || !st) return;
+  acctState = st;
+  box.innerHTML = "";
+
+  const head = document.createElement("div");
+  head.className = "acct-head";
+  const info = document.createElement("div");
+  info.className = "acct-info";
+  const name = document.createElement("b");
+  name.className = "acct-name";
+  const sub = document.createElement("span");
+  sub.className = "acct-email";
+  const acts = document.createElement("div");
+  acts.className = "acct-actions";
+
+  if (st.connected) {
+    const u = st.user || {};
+    name.textContent = u.name || tr("Conectado");
+    sub.textContent = u.email || "";
+    const chips = document.createElement("div");
+    chips.className = "acct-chips";
+    chips.appendChild(acctChip(tr("Perfis sincronizados entre seus dispositivos")));
+    info.append(acctKicker("Sua conta Dockia"), name, sub, chips);
+    head.append(acctAvatar(st, 64), info);
+    acts.append(acctBtn("\uF3B1", "Sair", "", async () => renderDockiaAccount(await invoke("account_logout"))));
+  } else {
+    const logo = acctBrand("logos/dockia.png");
+    info.append(acctKicker("Sua conta Dockia"));
+    name.textContent = tr("Entre na sua conta Dockia");
+    sub.textContent = tr(
+      st.logging_in
+        ? "Termine o login na janela do navegador que abriu."
+        : "Use sua conta Google para guardar seus perfis de configuração e ter o mesmo Dockia em qualquer dispositivo.",
+    );
+    head.append(logo, info);
+    if (st.logging_in) {
+      const wait = acctBtn("", "Aguardando o navegador...", "", () => {});
+      wait.disabled = true;
+      acts.append(wait, acctBtn("", "Cancelar", "", async () => renderDockiaAccount(await invoke("account_logout"))));
+    } else {
+      acts.append(
+        acctBtn("\uE77B", "Entrar com Google", "primary", async () => {
+          renderDockiaAccount({ ...st, logging_in: true, error: null });
+          try {
+            renderDockiaAccount(await invoke("account_login"));
+          } catch {
+            renderDockiaAccount(await invoke("account_status"));
+          }
+        }),
+      );
+    }
+  }
+  if (!st.connected) info.append(name, sub);
+  box.append(head, acts);
+  if (st.error) {
+    const msg = document.createElement("div");
+    msg.className = "status error acct-error";
+    msg.textContent = st.error;
+    box.appendChild(msg);
+  }
+
+  // A lista de perfis so muda com a conta (o estado chega a cada consulta e apagaria o que
+  // esta sendo digitado no nome do perfil).
+  const uid = acctUser()?.id || "";
+  if (uid !== acctRenderedFor) {
+    acctRenderedFor = uid;
+    renderAccountProfiles();
+    // Conta entrou (ou a janela abriu): traz os perfis da nuvem antes de aplicar o "ao entrar",
+    // para um PC novo ja receber a configuracao da conta.
+    if (uid) {
+      migrateChecklistProfiles(uid);
+      syncAccountProfiles(uid).finally(() => {
+        if (acctRenderedFor !== uid) return;
+        renderAccountProfiles();
+        autoApplyAccountProfile();
+      });
+      return;
+    }
+  }
+  autoApplyAccountProfile();
+}
+
+// ----- Perfis de CFG por conta -----
+// Separados por conta (id do usuario no Supabase) e sincronizados na nuvem (tabela
+// dockia_profiles): entrar com a mesma conta em outro PC traz os mesmos perfis, e o marcado
+// com a estrela e aplicado sozinho. O localStorage guarda uma copia para funcionar offline;
+// vence a versao com `updatedAt` mais novo.
+
+const ACCT_PROFILES_KEY = "dockiaAccountProfiles"; // { [userId]: { auto: id|null, list: [...] } }
+const ACCT_LAST_KEY = "dockiaLastAccount"; // ultima conta que teve o perfil aplicado
+
+function acctStore() {
+  try {
+    const v = JSON.parse(localStorage.getItem(ACCT_PROFILES_KEY));
+    return v && typeof v === "object" ? v : {};
+  } catch {
+    return {};
+  }
+}
+
+function acctEntry(uid) {
+  const e = acctStore()[uid];
+  return { auto: e?.auto ?? null, list: Array.isArray(e?.list) ? e.list : [], updatedAt: Number(e?.updatedAt) || 0 };
+}
+
+function storeAcctEntry(uid, entry) {
+  const all = acctStore();
+  all[uid] = entry;
+  try {
+    localStorage.setItem(ACCT_PROFILES_KEY, JSON.stringify(all));
+  } catch {
+    // Imagem de fundo grande demais para o localStorage: guarda sem ela.
+    for (const p of entry.list) delete p.pkg?.bgImage;
+    localStorage.setItem(ACCT_PROFILES_KEY, JSON.stringify(all));
+  }
+}
+
+/** Mudanca feita pelo usuario: grava aqui e manda para a nuvem (as outras maquinas recebem). */
+function saveAcctEntry(uid, entry) {
+  entry.updatedAt = Date.now();
+  storeAcctEntry(uid, entry);
+  scheduleAcctPush(uid);
+}
+
+let acctPushTimer = null;
+function scheduleAcctPush(uid) {
+  clearTimeout(acctPushTimer);
+  acctPushTimer = setTimeout(() => pushAcctEntry(uid), 600);
+}
+
+async function pushAcctEntry(uid) {
+  const entry = acctEntry(uid);
+  try {
+    await invoke("account_profiles_push", { data: entry });
+  } catch (e) {
+    if (String(e) === "too_large") {
+      // Imagens personalizadas grandes demais para a nuvem: sobe os perfis sem elas.
+      const slim = JSON.parse(JSON.stringify(entry));
+      for (const p of slim.list) {
+        delete p.pkg?.bgImage;
+        delete p.pkg?.customLogo;
+      }
+      try {
+        await invoke("account_profiles_push", { data: slim });
+        setCfgStatus("acct-status", tr("Perfis sincronizados sem as imagens personalizadas (grandes demais)."));
+      } catch (e2) {
+        setCfgStatus("acct-status", String(e2), true);
+      }
+      return;
+    }
+    setCfgStatus("acct-status", tr("Não foi possível sincronizar os perfis: {err}", { err: String(e) }), true);
+  }
+}
+
+/** Junta os perfis deste PC com os da nuvem: vence o mais novo; o perdedor e atualizado. */
+async function syncAccountProfiles(uid) {
+  let cloud;
+  try {
+    cloud = await invoke("account_profiles_pull");
+  } catch (e) {
+    setCfgStatus("acct-status", tr("Não foi possível sincronizar os perfis: {err}", { err: String(e) }), true);
+    return;
+  }
+  const local = acctStore()[uid];
+  const cloudAt = Number(cloud?.updatedAt) || 0;
+  const localAt = Number(local?.updatedAt) || 0;
+  if (cloud && Array.isArray(cloud.list) && cloudAt >= localAt) {
+    storeAcctEntry(uid, { auto: cloud.auto ?? null, list: cloud.list, updatedAt: cloudAt });
+  } else if (local && Array.isArray(local.list) && (local.list.length || cloud)) {
+    // Perfis criados antes da sincronizacao (ou editados offline): sobe para a conta.
+    if (!local.updatedAt) storeAcctEntry(uid, { ...local, updatedAt: Date.now() });
+    await pushAcctEntry(uid);
+  }
+}
+
+const acctUser = () => (acctState?.connected && acctState.user?.id ? acctState.user : null);
+
+function acctSlug(s) {
+  return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9-_]+/g, "-").replace(/^-+|-+$/g, "");
+}
+
+/** CFG do perfil com quem e a conta (so informativo: importar em outro PC funciona igual). */
+function acctPackage(p, u) {
+  return { ...p.pkg, name: p.name, account: { email: u.email, name: u.name } };
+}
+
+async function exportAcctProfile(p, u) {
+  const who = acctSlug((u.email || "").split("@")[0]) || "conta";
+  const saved = await invoke("export_cfg_file", {
+    content: JSON.stringify(acctPackage(p, u), null, 2),
+    suggestedName: `dockia-${who}-${acctSlug(p.name) || "perfil"}.taskdock.json`,
+  }).catch((e) => setCfgStatus("acct-status", String(e), true));
+  if (saved) setCfgStatus("acct-status", tr("Arquivo salvo em: {path}", { path: saved }));
+}
+
+function renderAccountProfiles() {
+  const box = $("cl-profiles");
+  if (!box) return;
+  box.innerHTML = "";
+  const u = acctUser();
+  if (!u) {
+    const empty = document.createElement("div");
+    empty.className = "prof-empty";
+    empty.textContent = tr("Entre com a sua conta para salvar perfis de configuração só seus.");
+    box.appendChild(empty);
+    return;
+  }
+  const entry = acctEntry(u.id);
+
+  // Salvar a configuracao atual como perfil desta conta.
+  const top = document.createElement("div");
+  top.className = "row col";
+  const { label } = labelBlock(
+    "Salvar a configuração atual nesta conta",
+    "Guarda tema, barra, widgets e imagens na sua conta: entrando com ela em outro dispositivo, os mesmos perfis aparecem. O perfil marcado com a estrela é aplicado sozinho quando esta conta entra.",
+  );
+  const form = document.createElement("div");
+  form.className = "coords";
+  const inp = document.createElement("input");
+  inp.type = "text";
+  inp.maxLength = 50;
+  inp.placeholder = tr("Nome do perfil (ex.: Trabalho)");
+  const save = acctBtn("\uE74E", "Salvar", "primary", () => {
+    const name = inp.value.trim() || `${tr("Perfil")} ${entry.list.length + 1}`;
+    const pkg = buildCfgPackage(name, { appearance: true, config: true, widgets: true, media: true, pinned: true });
+    entry.list.unshift({ id: `${Date.now()}`, name, exportedAt: pkg.exportedAt, pkg });
+    entry.list = entry.list.slice(0, 15);
+    if (!entry.auto) entry.auto = entry.list[0].id; // o primeiro ja vira o "ao entrar"
+    saveAcctEntry(u.id, entry);
+    renderAccountProfiles();
+    setCfgStatus("acct-status", tr("Perfil \"{name}\" salvo na conta {email}.", { name, email: u.email }));
+  });
+  const imp = acctBtn("\uE8B5", "Importar CFG", "", async () => {
+    try {
+      const text = await invoke("import_cfg_file");
+      if (!text) return;
+      const pkg = parseCfgText(text);
+      const name = pkg.name || tr("Perfil importado");
+      entry.list.unshift({ id: `${Date.now()}`, name, exportedAt: pkg.exportedAt || new Date().toISOString(), pkg });
+      entry.list = entry.list.slice(0, 15);
+      saveAcctEntry(u.id, entry);
+      renderAccountProfiles();
+      setCfgStatus("acct-status", tr("Perfil \"{name}\" importado para esta conta.", { name }));
+    } catch (e) {
+      setCfgStatus("acct-status", String(e?.message || e), true);
+    }
+  });
+  inp.addEventListener("keydown", (e) => e.key === "Enter" && save.click());
+  form.append(inp, save, imp);
+  top.append(label, form);
+  box.appendChild(top);
+
+  const listBox = document.createElement("div");
+  if (!entry.list.length) {
+    const empty = document.createElement("div");
+    empty.className = "prof-empty";
+    empty.textContent = tr("Nenhum perfil nesta conta ainda.");
+    listBox.appendChild(empty);
+  }
+  for (const p of entry.list) {
+    const row = document.createElement("div");
+    row.className = "prof-row";
+    const star = document.createElement("button");
+    star.type = "button";
+    star.className = `acct-star ${entry.auto === p.id ? "on" : ""}`.trim();
+    star.title = tr(entry.auto === p.id ? "Aplicado ao entrar (clique para desmarcar)" : "Aplicar ao entrar com esta conta");
+    star.innerHTML = `<i class="fi" aria-hidden="true">${entry.auto === p.id ? "&#xE735;" : "&#xE734;"}</i>`;
+    star.addEventListener("click", () => {
+      entry.auto = entry.auto === p.id ? null : p.id;
+      saveAcctEntry(u.id, entry);
+      renderAccountProfiles();
+    });
+    const meta = document.createElement("div");
+    meta.className = "prof-meta";
+    const b = document.createElement("b");
+    b.textContent = p.name;
+    if (entry.auto === p.id) {
+      const tag = document.createElement("span");
+      tag.className = "prof-tag";
+      tag.textContent = tr("Ao entrar");
+      b.appendChild(tag);
+    }
+    const sm = document.createElement("small");
+    sm.textContent = p.exportedAt ? new Date(p.exportedAt).toLocaleString(LOCALE) : "";
+    meta.append(b, sm);
+
+    const btns = document.createElement("div");
+    btns.className = "prof-btns";
+    const applyB = acctBtn("", "Aplicar", "", async () => {
+      await applyCfgPackage(p.pkg, { appearance: true, config: true, widgets: true, media: true, pinned: !!p.pkg?.hasPinned });
+      applyB.textContent = tr("Aplicado!");
+      setTimeout(() => (applyB.textContent = tr("Aplicar")), 1500);
+    });
+    const upd = acctBtn("", "Atualizar", "", () => {
+      p.pkg = buildCfgPackage(p.name, { appearance: true, config: true, widgets: true, media: true, pinned: true });
+      p.exportedAt = p.pkg.exportedAt;
+      saveAcctEntry(u.id, entry);
+      renderAccountProfiles();
+      setCfgStatus("acct-status", tr("Perfil \"{name}\" atualizado com a configuração atual.", { name: p.name }));
+    });
+    upd.title = tr("Substitui pelo que está configurado agora");
+    const expB = acctBtn("", "Exportar", "", () => exportAcctProfile(p, u));
+    const delB = document.createElement("button");
+    delB.type = "button";
+    delB.className = "color-reset";
+    delB.title = tr("Excluir perfil");
+    delB.innerHTML = '<i class="fi" aria-hidden="true">&#xE74D;</i>';
+    delB.addEventListener("click", () => {
+      entry.list = entry.list.filter((x) => x.id !== p.id);
+      if (entry.auto === p.id) entry.auto = null;
+      saveAcctEntry(u.id, entry);
+      renderAccountProfiles();
+    });
+    btns.append(applyB, upd, expB, delB);
+    row.append(star, meta, btns);
+    listBox.appendChild(row);
+  }
+  box.appendChild(listBox);
+
+  const status = document.createElement("div");
+  status.className = "row status-row";
+  const s = document.createElement("span");
+  s.className = "status";
+  s.id = "acct-status";
+  status.appendChild(s);
+  box.appendChild(status);
+}
+
+/** Conta nova entrou (ou trocou): aplica o perfil marcado dela, uma vez por login. */
+async function autoApplyAccountProfile() {
+  const u = acctUser();
+  const last = localStorage.getItem(ACCT_LAST_KEY);
+  if (!u) {
+    if (acctState && !acctState.connected && !acctState.logging_in && last) localStorage.removeItem(ACCT_LAST_KEY);
+    return;
+  }
+  if (last === u.id) return;
+  localStorage.setItem(ACCT_LAST_KEY, u.id);
+  const entry = acctEntry(u.id);
+  const p = entry.list.find((x) => x.id === entry.auto);
+  if (!p) return;
+  await applyCfgPackage(p.pkg, { appearance: true, config: true, widgets: true, media: true, pinned: !!p.pkg?.hasPinned });
+  setCfgStatus("acct-status", tr("Perfil \"{name}\" da sua conta aplicado.", { name: p.name }));
+}
+
+/** Ate a 0.3.13 os perfis ficavam na conta do Checklist PR (outro id de usuario). Se a conta
+ *  Dockia tem o mesmo e-mail e ainda nao tem perfis neste PC, eles passam para ela. */
+function migrateChecklistProfiles(uid) {
+  const all = acctStore();
+  if (all[uid]) return;
+  const cl = clState?.user;
+  const me = acctState?.user;
+  if (!cl?.id || !all[cl.id] || !me?.email || (cl.email || "").toLowerCase() !== me.email.toLowerCase()) return;
+  storeAcctEntry(uid, { ...all[cl.id], updatedAt: Date.now() });
+  // Mesmo perfil "ao entrar" ja aplicado neste PC: nao aplica de novo so pela troca de id.
+  if (localStorage.getItem(ACCT_LAST_KEY) === cl.id) localStorage.setItem(ACCT_LAST_KEY, uid);
+}
+
+listen("checklist-status", (e) => renderChecklist(e.payload));
+listen("account-status", (e) => renderDockiaAccount(e.payload));
+// Checklist primeiro: a migracao dos perfis antigos precisa saber quem estava nele.
+invoke("checklist_status")
+  .then(renderChecklist)
+  .catch(() => {})
+  .finally(() => invoke("account_status").then(renderDockiaAccount).catch(() => {}));

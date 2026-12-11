@@ -18,10 +18,10 @@
   --muted: rgba(244, 244, 246, 0.5);
   --dim: rgba(244, 244, 246, 0.72);
 
-  --accent: #ff2d55; /* vermelho/rosa do print */
+  --accent: #e2243d; /* vermelho da logo do Dockia (padrao) */
   --cpu: #4fc3f7;
   --ram: #2f7bff;
-  --ok: #7ee2a0;
+  --ok: #30d158; /* verde da bateria (barra, aparelhos e cards): o mesmo dos interruptores ligados */
   --warn: #ffb86b;
   --bad: #ff5f6d;
 }
@@ -703,16 +703,19 @@ body.bar-content-spread #bar {
   border-radius: 999px;
   background: var(--dot, var(--accent));
   transform: translateX(-50%) scale(0);
+  opacity: 0;
   transition: all 0.15s ease;
 }
 
+/* Discreto: sem brilho (neon) e com pouca opacidade para nao competir com os icones. */
 .tile.running .dot {
   transform: translateX(-50%) scale(1);
+  opacity: 0.45;
 }
 
 .tile.active .dot {
   width: 12px;
-  box-shadow: 0 0 6px var(--accent);
+  opacity: 0.7;
 }
 
 /* Contador de janelas: bolinha no canto, como a notificacao do Chrome no print */
@@ -1035,8 +1038,9 @@ body.bat-icon .bat-shape {
   justify-content: center;
 }
 
+/* Mesma cor da bateria do PC (Aparencia > Cores > Bateria), para todos os aparelhos. */
 .dev .ring-fg {
-  stroke: var(--ok);
+  stroke: var(--bat, var(--ok));
 }
 
 .devices:not(.hide-bolt) .dev.charging .gauge-ico {
@@ -1851,7 +1855,9 @@ body.bat-icon-pct .bat-pct {
 .toggle.w-simple .cap-more {
   display: none;
 }
-.toggle.w-simple .cap-main {
+.toggle.w-simple .cap-main,
+#cap-wifi .cap-main,
+#cap-bt .cap-main {
   width: 32px;
   padding: 0;
 }
@@ -1945,29 +1951,6 @@ body.no-clock-date .clock {
 .devices.w-compact .dev .ring { display: none; }
 .devices.w-compact .dev .gauge-ico { position: static; transform: none; font-size: 13px; }
 .devices.w-compact .dev .gauge-val { position: static; top: 0; font-size: 10.5px; }
-
-/* ----- Indicador de Caps Lock / Num Lock ----- */
-.locks {
-  padding: 0 7px;
-  gap: 4px;
-}
-.lock-k {
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  padding: 2px 5px;
-  border-radius: 5px;
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--muted);
-  transition: background 0.15s, color 0.15s;
-}
-.lock-k.on {
-  background: var(--accent);
-  color: #fff;
-}
-.locks.w-compact .lock-k:not(.on) {
-  display: none;
-}
 
 /* ----- Aviso flutuante discreto na barra (atalhos, conta-gotas, fixar) ----- */
 .dock-toast {
