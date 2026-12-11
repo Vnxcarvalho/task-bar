@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="40 30 600 530">
+  <defs>
+    <linearGradient id="band" x1="0" y1="0" x2="1" y2="0.35">
+      <stop offset="0" stop-color="#7c0b1d"/>
+      <stop offset="0.45" stop-color="#b3132c"/>
+      <stop offset="0.85" stop-color="#e2243d"/>
+      <stop offset="1" stop-color="#c81a33"/>
+    </linearGradient>
+    <linearGradient id="tail" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#ef3a52"/>
+      <stop offset="0.55" stop-color="#d81f39"/>
+      <stop offset="1" stop-color="#a5122a"/>
+    </linearGradient>
+    <linearGradient id="base" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8e0e22"/>
+      <stop offset="0.7" stop-color="#a8132b" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#a8132b" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="bowl" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5a0512" stop-opacity="0"/>
+      <stop offset="0.35" stop-color="#5a0512" stop-opacity="0.7"/>
+      <stop offset="0.75" stop-color="#5a0512" stop-opacity="0.6"/>
+      <stop offset="1" stop-color="#5a0512" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="line" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#d93a54"/>
+      <stop offset="1" stop-color="#f0647a"/>
+    </linearGradient>
+  </defs>
+  <!-- faixa do D: topo, curva e base (a ponta da base e chanfrada, como um dock) -->
+  <path fill="url(#band)" d="M150 68 L392 68 C520 68 612 170 612 298 C612 428 520 527 392 527 L94 527 C74 527 63 510 73 495 L121 428 C128 420 136 416 147 416 L380 416 C444 416 492 366 492 298 C492 230 444 180 380 180 L196 180 Z"/>
+  <!-- sombra na parte de dentro da curva -->
+  <path fill="url(#bowl)" d="M392 180 C452 184 492 234 492 298 C492 362 452 412 392 416 C470 410 540 368 542 298 C540 228 470 186 392 180 Z"/>
+  <!-- base mais escura -->
+  <path fill="url(#base)" d="M94 527 C74 527 63 510 73 495 L121 428 C128 420 136 416 147 416 L392 416 L392 527 Z"/>
+  <!-- brilho na borda de fora da curva -->
+  <path fill="none" stroke="#ff6d83" stroke-opacity=".35" stroke-width="6" stroke-linecap="round" d="M470 86 C560 120 604 200 606 290"/>
+  <!-- dobra da fita: a ponta desce para dentro do D -->
+  <path fill="url(#tail)" d="M152 70 C112 76 94 108 96 152 C99 228 226 276 244 388 C292 326 280 252 196 181 Z"/>
+  <path fill="none" stroke="#5e0614" stroke-opacity=".35" stroke-width="5" d="M150 70 L196 181"/>
+  <!-- luz do dock -->
+  <rect x="152" y="456" width="230" height="24" rx="12" fill="url(#line)" opacity=".9"/>
+</svg>
