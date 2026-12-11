@@ -74,6 +74,10 @@ fn default_auto_hide_delay() -> u32 {
     700
 }
 
+fn default_checklist_interval() -> u32 {
+    10
+}
+
 /// Todas as opcoes do app. Campos novos sempre com `#[serde(default)]`, para que um
 /// config.json antigo continue valendo.
 #[derive(Serialize, Deserialize, Clone)]
@@ -220,6 +224,15 @@ pub struct Config {
     pub latitude: Option<f64>,
     #[serde(default)]
     pub longitude: Option<f64>,
+
+    /// Checklist PR: avisa quando um item muda (novo para revisar, aprovado, reprovado...).
+    #[serde(default = "default_true")]
+    pub checklist_notify: bool,
+    /// Checklist PR: lembra, a cada `checklist_interval` minutos, dos itens esperando revisao.
+    #[serde(default = "default_true")]
+    pub checklist_reminders: bool,
+    #[serde(default = "default_checklist_interval")]
+    pub checklist_interval: u32,
 }
 
 impl Default for Config {
@@ -267,6 +280,9 @@ impl Config {
         }
         if !matches!(self.bar_scroll_action.as_str(), "none" | "volume" | "cycle_apps") {
             self.bar_scroll_action = default_none();
+        }
+        if !matches!(self.checklist_interval, 5 | 10 | 15 | 30) {
+            self.checklist_interval = default_checklist_interval();
         }
     }
 }
