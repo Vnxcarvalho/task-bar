@@ -94,6 +94,21 @@ for (const [zone, el] of Object.entries(zones)) {
   }
 }
 
+// Migracao (uma vez): instalacoes que ficaram com uma logo classica do Windows (ex.: o antigo
+// preset Transparente usava a do XP) passam a usar a do Dockia, o novo padrao. Quem quiser a
+// do Windows de volta escolhe de novo em Aparencia > Logo; a logo enviada ("custom") fica.
+(function initDockiaLogo() {
+  if (localStorage.getItem("v0313DockiaLogo")) return;
+  localStorage.setItem("v0313DockiaLogo", "1");
+  try {
+    const a = JSON.parse(localStorage.getItem("appearance")) || {};
+    if (typeof a.logo === "string" && a.logo.startsWith("windows-")) {
+      delete a.logo;
+      localStorage.setItem("appearance", JSON.stringify(a));
+    }
+  } catch {}
+})();
+
 // Ate a 0.3.4 Wi-Fi, Bluetooth e hotspot eram um widget so ("toggles").
 const SPLIT_WIDGETS = { toggles: ["wifi", "bluetooth", "hotspot"] };
 const splitIds = (ids) => ids.flatMap((id) => SPLIT_WIDGETS[id] || [id]);
