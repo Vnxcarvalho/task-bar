@@ -1,4 +1,7 @@
-# taskdock
+# Dockia
+
+> Antes chamado **taskdock**. Ao atualizar (ou instalar o Dockia por cima), o taskdock
+> antigo é removido sozinho e as configurações continuam.
 
 Barra para Windows 11 que substitui a barra de tarefas nativa: apps abertos e fixados,
 widgets do sistema, prévia das janelas e muitas opções de aparência. Feita com
@@ -12,8 +15,8 @@ Na página da versão, em *Assets*, escolha:
 
 | Arquivo | Para quem |
 | --- | --- |
-| `taskdock_<versão>_x64-setup.exe` | **Recomendado.** Instala para o seu usuário (sem pedir administrador), cria atalho no menu Iniciar e aparece em "Aplicativos instalados" para desinstalar. |
-| `taskdock_<versão>_x64_portable.exe` | Versão portátil: um único `.exe`, roda sem instalar. |
+| `Dockia_<versão>_x64-setup.exe` | **Recomendado.** Instala para o seu usuário (sem pedir administrador), cria atalho no menu Iniciar e aparece em "Aplicativos instalados" para desinstalar. |
+| `Dockia_<versão>_x64_portable.exe` | Versão portátil: um único `.exe`, roda sem instalar. |
 
 Requisitos: Windows 10/11 64 bits com o WebView2 (já vem no Windows 11; no Windows 10 o
 instalador baixa se faltar).
@@ -24,7 +27,7 @@ instalador baixa se faltar).
 
 ## Atualizações
 
-O taskdock procura versões novas sozinho (ao abrir e a cada 6 horas). Quando sai uma,
+O Dockia procura versões novas sozinho (ao abrir e a cada 6 horas). Quando sai uma,
 aparece o botão **Atualizar** na barra: clique para ver as novidades e em **Baixar e
 instalar**. Ele fecha, atualiza e abre de novo. Também dá para procurar na hora em
 Configurações → **Sobre**.
@@ -81,19 +84,19 @@ As opções ficam em `%APPDATA%\dev.taskdock.app\config.json`.
 
 - Botão direito na barra → **Fechar**, ou em Configurações → Tela → **Fechar dock**: a
   barra nativa volta na hora.
-- Se o taskdock travar ou for encerrado à força, um processo vigia devolve a barra.
+- Se o Dockia travar ou for encerrado à força, um processo vigia devolve a barra.
 - Se ainda assim ela ficar sumida, pressione **Win + R** e rode:
 
   ```
-  "%LOCALAPPDATA%\taskdock\taskdock.exe" --restore-taskbar
+  "%LOCALAPPDATA%\Dockia\Dockia.exe" --restore-taskbar
   ```
 
   (na versão portátil, use o caminho de onde está o `.exe`).
 
 Para desinstalar: **Configurações do Windows → Aplicativos → Aplicativos instalados →
-taskdock → Desinstalar**. A partir da 0.3.3 o desinstalador fecha o taskdock, devolve a
+Dockia → Desinstalar**. O desinstalador fecha o Dockia, devolve a
 barra do Windows como era antes e remove o "abrir com o Windows" (gancho em
-[`src-tauri/windows/hooks.nsh`](src-tauri/windows/hooks.nsh), que roda `taskdock.exe --uninstall`).
+[`src-tauri/windows/hooks.nsh`](src-tauri/windows/hooks.nsh), que roda `Dockia.exe --uninstall`).
 
 Se a barra ficou sumida depois de desinstalar uma versão anterior: Gerenciador de Tarefas
 → **Windows Explorer** → **Reiniciar**, e desmarque **Configurações → Personalização →
@@ -109,7 +112,7 @@ npm run dev        # roda em modo desenvolvimento (recarrega ao salvar)
 npm run build      # gera o .exe e o instalador em src-tauri\target\release\
 ```
 
-Feche o taskdock antes de rodar de novo: com ele aberto, o `taskdock.exe` fica travado e
+Feche o Dockia antes de rodar de novo: com ele aberto, o `.exe` fica travado e
 a compilação falha com "Acesso negado".
 
 ## Publicar uma versão nova
@@ -159,7 +162,7 @@ O script ([`scripts/release.mjs`](scripts/release.mjs)):
 4. envia o commit e a tag.
 
 As notas (use `\n` para quebrar linha) aparecem na página da release e no aviso de
-atualização dentro do app. Sem notas, fica "Versão X.Y.Z do taskdock.".
+atualização dentro do app. Sem notas, fica "Versão X.Y.Z do Dockia.".
 
 Em uns 5 a 7 minutos a release aparece com o instalador (`_x64-setup.exe` e `.sig`), a
 versão portátil (`_x64_portable.exe` e `.sig`) e o `latest.json`, e quem já tem o app recebe o aviso.
@@ -211,6 +214,12 @@ src-tauri/
   Os ícones de todos os apps seguem o AppUserModelID da janela, como a barra do Windows
   (ex.: o roxo do Brave Nightly, que usa o mesmo `brave.exe` do Brave).
 - Outros programas que também substituem a barra de tarefas podem conflitar com este.
+
+## Privacidade
+
+Sem conta, nada sai do seu computador. A Conta Dockia (opcional) guarda nome, e-mail, foto
+e os perfis de configuração que você salvar. Detalhes em
+[Política de Privacidade](docs/PRIVACY.md).
 
 ## Licença
 

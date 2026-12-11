@@ -9,6 +9,10 @@
 // O que ja foi visto fica no localStorage, compartilhado por todas as janelas do app.
 
 const NEWS = new Set([
+  "dockia@0.3.13", // Nova marca Dockia: logo do botao Iniciar e icone do app
+  "dockia-account@0.3.13", // Contas > Conta Dockia (login com Google, perfis sincronizados entre dispositivos)
+  "acct-cfg@0.3.13", // Contas > Perfis de CFG por conta (salvar, aplicar ao entrar, exportar)
+  "checklist@0.3.13", // Contas > Integracoes: Checklist PR (avisos e lembretes de revisao)
   "presets@0.3.12", // Aba Presets: estilos prontos em 1 clique
   "cfg@0.3.12", // Presets > Exportar e importar CFG compartilhavel
   "profiles@0.3.12", // Presets > Perfis locais e backup automatico

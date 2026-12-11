@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>taskdock</title>
+    <title>Dockia</title>
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
@@ -37,7 +37,7 @@
       <div class="group left">
         <div class="pill start" id="start" title="Iniciar" role="button" aria-label="Iniciar">
           <!-- Logo do taskdock (cor em Configuracoes > Aparencia > Logo) -->
-          <img class="startlogo" id="start-logo" src="logos/rosa.png" alt="" draggable="false" />
+          <img class="startlogo" id="start-logo" src="logos/dockia.png" alt="" draggable="false" />
         </div>
 
         <!-- App em foco -->
@@ -135,30 +135,24 @@
         <div class="pill util-pill" id="clip" title="Área de transferência (Win+V)">
           <button class="round" id="btn-clip" title="Área de transferência (Win+V)"><i class="fi" aria-hidden="true">&#xF0E3;</i></button>
         </div>
-        <div class="pill locks" id="locks" title="Caps Lock / Num Lock">
-          <span class="lock-k" id="lock-caps">CAPS</span>
-          <span class="lock-k" id="lock-num">NUM</span>
-        </div>
 
         <button class="pill chevron" id="btn-quick" title="Configurações rápidas"><i class="fi" aria-hidden="true">&#xE9E9;</i></button>
 
-        <!-- Rede e Wi-Fi unificados: icone dinamico (Ethernet/Wi-Fi/Sem internet) + velocidade opcional -->
+        <!-- Rede e Wi-Fi unificados: icone dinamico (Ethernet/Wi-Fi/Sem internet) + velocidade opcional.
+             So o icone; o clique abre o card de Rede (liga/desliga o Wi-Fi fica no card) -->
         <div class="pill toggle net-wifi" id="wifi" title="Rede e Wi-Fi">
           <div class="capsule" id="cap-wifi">
             <button class="cap-main" id="btn-wifi" title="Rede e Wi-Fi"><i class="fi" aria-hidden="true">&#xE701;</i></button>
-            <span class="cap-sep"></span>
-            <button class="cap-more" id="btn-wifi-menu" title="Redes e tráfego"><i class="fi" aria-hidden="true">&#xE76C;</i></button>
           </div>
           <div class="net-vals" id="net-vals" hidden>
             <span class="net-row dl"><i class="fi" aria-hidden="true">&#xE74B;</i><span id="net-dl">0 B/s</span></span>
             <span class="net-row ul"><i class="fi" aria-hidden="true">&#xE74A;</i><span id="net-ul">0 B/s</span></span>
           </div>
         </div>
+        <!-- Bluetooth: so o icone; o clique abre o card (liga/desliga fica no card) -->
         <div class="pill toggle" id="bluetooth">
           <div class="capsule" id="cap-bt">
             <button class="cap-main" id="btn-bt" title="Bluetooth"><i class="fi" aria-hidden="true">&#xE702;</i></button>
-            <span class="cap-sep"></span>
-            <button class="cap-more" id="btn-bt-menu" title="Aparelhos Bluetooth"><i class="fi" aria-hidden="true">&#xE76C;</i></button>
           </div>
         </div>
         <div class="pill toggle" id="hotspot">

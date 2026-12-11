@@ -317,6 +317,8 @@ function header() {
   $("head-ico").textContent = "";
   $("head-title").textContent = "Bluetooth";
   const sw = $("radio-switch");
+  // Sem adaptador Bluetooth (ou com o adaptador USB desconectado) nao ha o que ligar.
+  sw.hidden = on == null;
   sw.checked = on === true;
   sw.disabled = on == null;
   $("btn-refresh").hidden = on !== true;
@@ -559,7 +561,10 @@ function btItem(d) {
 }
 
 function renderBluetooth(body, foot) {
-  if (radios.bluetooth === false) {
+  if (radios.bluetooth == null) {
+    // Antes ficava preso em "Carregando aparelhos..." (a lista so e pedida com o radio ligado).
+    body.appendChild(notice("\uE702", "Nenhum adaptador Bluetooth encontrado. Se ele for USB, confira se está conectado."));
+  } else if (radios.bluetooth === false) {
     body.appendChild(notice("", "O Bluetooth está <strong>desligado</strong>. Use o botão acima para ligar."));
   } else if (!devices) {
     body.appendChild(notice("", "Carregando aparelhos..."));
@@ -663,6 +668,12 @@ listen("radio-open", async (e) => {
   const x = await invoke("get_extras").catch(() => null);
   if (x?.radios) radios = x.radios;
   if (x) cx = x;
+  // Wi-Fi/Bluetooth: le o estado na hora. O de get_extras pode ainda nao existir (o laco so
+  // sonda os radios com o widget visivel), e o card ficava esperando para sempre.
+  if (kind === "wifi" || kind === "bluetooth") {
+    const r = await invoke("radio_states").catch(() => null);
+    if (r) radios = r;
+  }
   // Um erro ao montar o card nao pode deixar o painel invisivel (era preciso clicar de novo).
   try {
     const ready = render();
@@ -685,8 +696,12 @@ listen("radio-open", async (e) => {
 listen("extras", (e) => {
   const r = e.payload?.radios;
   if (!r || (r.wifi === radios.wifi && r.bluetooth === radios.bluetooth)) return;
+  const k = kind === "wifi" || kind === "bluetooth" ? kind : null;
+  const turnedOn = k && r[k] === true && radios[k] !== true;
   radios = r;
-  render();
+  // Ligou com o card aberto: carrega a lista (antes so redesenhava e ficava sem aparelhos).
+  if (turnedOn && !$("panel").classList.contains("off")) load(k === "wifi");
+  else render();
 });
 
 initCards();

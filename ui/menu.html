@@ -2,7 +2,7 @@
 <html lang="pt-BR">
   <head>
     <meta charset="utf-8" />
-    <title>taskdock menu</title>
+    <title>Dockia menu</title>
     <style>
       :root {
         --bg: #1b1b1d;
@@ -14,7 +14,7 @@
         --active: rgba(255, 255, 255, 0.12);
         --sep: rgba(255, 255, 255, 0.1);
         --chip: rgba(255, 255, 255, 0.07);
-        --accent: #ff2d55;
+        --accent: #e2243d; /* vermelho da logo do Dockia */
       }
       html.theme-light {
         --bg: #f6f6f8;
@@ -239,8 +239,8 @@
         width: 6px;
         height: 6px;
         border-radius: 999px;
-        background: #30d158;
-        box-shadow: 0 0 6px rgba(48, 209, 88, 0.6);
+        background: var(--accent);
+        box-shadow: 0 0 6px color-mix(in srgb, var(--accent) 60%, transparent);
       }
       .sep {
         height: 1px;

@@ -11,9 +11,11 @@
   --line: rgba(255, 255, 255, 0.06);
   --text: #f4f4f6;
   --muted: rgba(244, 244, 246, 0.5);
-  --accent: #ff375f; /* item ativo, sliders, links */
+  --accent: #e2243d; /* vermelho da logo do Dockia: item ativo, botoes, sliders, links */
   --on-accent: #fff; /* texto sobre a cor de destaque (escuro se ela for clara) */
-  --on: #30d158; /* interruptores ligados */
+  /* Interruptores ligados, novidades e progresso: a mesma cor de destaque dos botoes e
+     checkboxes, para o app inteiro ter uma cor so de interacao. */
+  --on: var(--accent);
 }
 
 html,
@@ -74,44 +76,91 @@ input {
   align-items: center;
   gap: 12px;
   width: 100%;
-  height: 38px;
-  padding: 0 12px;
+  height: 44px;
+  padding: 0 10px;
   border: none;
-  border-radius: 10px;
+  border-radius: 12px;
   background: transparent;
-  color: var(--text);
-  font-size: 14px;
-  font-weight: 600;
+  color: rgba(244, 244, 246, 0.82);
+  font-size: 14.5px;
+  font-weight: 500;
   text-align: left;
+  transition: background 0.12s, color 0.12s, transform 0.12s;
 }
 
 .tab:hover {
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
 }
 
 .tab.active {
-  background: var(--accent);
-  color: var(--on-accent);
-  box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 35%, transparent);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-weight: 700;
 }
 
-/* Icones do menu: SVG com gradiente, coloridos mesmo no item ativo. */
-.ico-defs {
-  position: absolute;
-  width: 0;
-  height: 0;
-  overflow: hidden;
+/* Icones do menu: traco fino na cor do texto, dentro de um quadradinho. */
+.ico-box {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.tab.active .ico-box {
+  background: transparent;
 }
 
 .tab .ico {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  filter: drop-shadow(0 1px 1.2px rgba(0, 0, 0, 0.45));
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Clique: o item afunda um pouco e o icone do item escolhido da um "pulinho". */
+.tab:active {
+  transform: scale(0.98);
+}
+
+.ico-box {
+  transition: background 0.12s, transform 0.12s;
+}
+
+.tab:active .ico-box {
+  transform: scale(0.88);
 }
 
 .tab.active .ico {
-  filter: drop-shadow(0 1px 1.5px rgba(120, 0, 30, 0.55));
+  animation: tab-pop 0.34s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+@keyframes tab-pop {
+  0% {
+    transform: scale(0.75);
+  }
+  60% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab:active,
+  .tab:active .ico-box {
+    transform: none;
+  }
+  .tab.active .ico {
+    animation: none;
+  }
 }
 
 /* ----- Conteudo ----- */
@@ -454,12 +503,13 @@ h2 {
 .btn.primary {
   padding: 6px 14px;
   border-radius: 999px;
-  background: var(--on);
-  color: #06290f;
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
+/* Acao principal na cor de destaque (a mesma dos checkboxes e selos); a secundaria e neutra (.cfg-sec-btn). */
 .btn.primary:hover {
-  background: #4be070;
+  background: color-mix(in srgb, var(--accent) 85%, #fff);
 }
 
 .btn:disabled {
@@ -578,7 +628,7 @@ h2 {
 }
 
 .wtile.on .wtile-ico {
-  background: rgba(48, 209, 88, 0.15);
+  background: color-mix(in srgb, var(--on) 15%, transparent);
   color: var(--on);
 }
 
@@ -747,8 +797,9 @@ h2 {
 
 .themes {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 14px 12px;
+  /* Cards compactos: quantos couberem por linha (largura minima 120 px). */
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 10px 10px;
   padding: 0 14px 14px;
 }
 
@@ -756,7 +807,7 @@ h2 {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 7px;
+  gap: 5px;
   padding: 0;
   border: none;
   background: none;
@@ -768,8 +819,9 @@ h2 {
 /* Papel de parede com o mini dock embaixo. */
 .theme-prev {
   position: relative;
-  aspect-ratio: 16 / 10;
-  border-radius: 10px;
+  aspect-ratio: 16 / 8;
+  max-height: 84px;
+  border-radius: 8px;
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -794,8 +846,8 @@ h2 {
 .theme-dock {
   display: flex;
   gap: 4px;
-  padding: 4px 6px;
-  border-radius: 7px;
+  padding: 3px 5px;
+  border-radius: 6px;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
 }
 
@@ -815,13 +867,13 @@ h2 {
 }
 
 .theme-app {
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 2.5px;
 }
 
 .theme-name {
-  font-size: 12.5px;
+  font-size: 12px;
   text-align: center;
 }
 
@@ -963,22 +1015,6 @@ h2 {
 }
 
 /* Automatica: selo "A" no canto. */
-.logo-pick.auto::after {
-  content: "A";
-  position: absolute;
-  right: -4px;
-  bottom: -4px;
-  width: 14px;
-  height: 14px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: #fff;
-  color: #000;
-  font-size: 9px;
-  font-weight: 800;
-  box-shadow: 0 0 0 2px var(--card);
-}
 
 .color-pick {
   position: relative;
@@ -1816,7 +1852,7 @@ body.mode-basic:not(.searching) .wsec-badge {
 }
 
 .preset-acts .btn {
-  padding: 5px 8px;
+  padding: 5px 12px;
   font-size: 12px;
 }
 
@@ -1830,4 +1866,159 @@ body.mode-basic:not(.searching) .wsec-badge {
   font-size: 10px;
   font-weight: 700;
   vertical-align: middle;
+}
+
+/* Aba Contas: cartao da conta (foto do Google) e perfis por conta */
+.acct-card {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 18px;
+}
+.acct-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.acct-avatar {
+  --s: 64px;
+  flex: none;
+  width: var(--s);
+  height: var(--s);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  font-weight: 700;
+  font-size: calc(var(--s) * 0.42);
+  color: #fff;
+  background: linear-gradient(135deg, #e2243d, #7c0b1d);
+  box-shadow: 0 0 0 3px var(--card), 0 0 0 4.5px rgba(255, 255, 255, 0.14);
+}
+.acct-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.acct-brand {
+  flex: none;
+  width: 56px;
+  height: 56px;
+}
+.acct-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+/* Integracoes (aba Contas): recolhidas atras de uma setinha; a busca mostra tudo. */
+.integ-head {
+  margin-top: 22px;
+}
+.integ-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14.5px !important;
+  font-weight: 600 !important;
+  padding: 2px 6px 2px 2px;
+  margin-left: -2px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.integ-toggle:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.05);
+}
+.integ-chev {
+  font-size: 12px;
+  transform: rotate(90deg);
+  transition: transform 0.15s ease;
+}
+.integ-closed .integ-chev {
+  transform: none;
+}
+body:not(.searching) .integ-closed .integ-body {
+  display: none;
+}
+
+.acct-kicker {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.acct-name {
+  font-size: 17px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.acct-email {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.acct-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.acct-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: rgba(244, 244, 246, 0.75);
+  background: rgba(255, 255, 255, 0.07);
+}
+.acct-chip.warn {
+  color: #ffb4bf;
+  background: rgba(226, 36, 61, 0.16);
+}
+.acct-actions {
+  display: flex;
+  gap: 8px;
+  flex: none;
+  margin-left: auto;
+}
+.acct-actions .btn .fi,
+#cl-profiles .btn .fi {
+  margin-right: 6px;
+  font-size: 13px;
+  vertical-align: -2px;
+}
+.acct-error {
+  flex-basis: 100%;
+}
+.acct-star {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+}
+.acct-star:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+}
+.acct-star.on {
+  color: #ffc94d;
 }

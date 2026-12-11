@@ -7,7 +7,7 @@
   --line: rgba(255, 255, 255, 0.08);
   --text: #f4f4f6;
   --muted: rgba(244, 244, 246, 0.55);
-  --accent: #ff2d55; /* sobrescrita pela cor de destaque da aba Aparencia */
+  --accent: #e2243d; /* vermelho da logo do Dockia; sobrescrita pela cor de destaque da aba Aparencia */
   --border: rgba(255, 255, 255, 0.1);
   --chip: #2a2a2d;
   --ctrl: #3a3a3d;
