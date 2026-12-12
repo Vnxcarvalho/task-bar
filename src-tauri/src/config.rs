@@ -75,7 +75,7 @@ fn default_auto_hide_delay() -> u32 {
 }
 
 fn default_checklist_interval() -> u32 {
-    10
+    5
 }
 
 /// Todas as opcoes do app. Campos novos sempre com `#[serde(default)]`, para que um

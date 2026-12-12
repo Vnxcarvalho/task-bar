@@ -2106,6 +2106,11 @@ function applySearch(raw) {
   for (const page of document.querySelectorAll(".page")) {
     let pageHits = 0;
     for (const card of page.querySelectorAll(".card, .wgrid")) {
+      // Opcoes de uma integracao que nao foi adicionada nao aparecem nem na busca.
+      if (card.matches("#page-contas.no-integ .cl-needs-integ")) {
+        card.classList.add("search-hide");
+        continue;
+      }
       let cardHits = 0;
       if (card.classList.contains("wgrid")) {
         for (const sec of card.querySelectorAll(".wsec")) {
@@ -3126,8 +3131,69 @@ function renderChecklist(st) {
   if (!box || !st) return;
   clState = st;
   box.innerHTML = "";
+  const integ = st.integration;
+  $("page-contas")?.classList.toggle("no-integ", !integ);
+  const integName = integ?.name || "Checklist PR";
+  const siteHost = (() => {
+    try {
+      return new URL(integ?.site || "").host;
+    } catch {
+      return "";
+    }
+  })();
 
-  if (st.connected) {
+  if (!integ) {
+    // Nenhuma integracao adicionada: cartao generico (sem citar nenhum servico) pedindo o link.
+    const head = document.createElement("div");
+    head.className = "acct-head";
+    const info = document.createElement("div");
+    info.className = "acct-info";
+    const name = document.createElement("b");
+    name.className = "acct-name";
+    name.textContent = tr("Adicionar integração");
+    const sub = document.createElement("span");
+    sub.className = "acct-email";
+    sub.textContent = tr("Recebeu um link de integração do Dockia? Cole aqui para conectar.");
+    info.append(acctKicker("Integração"), name, sub);
+    const ico = document.createElement("span");
+    ico.className = "acct-brand integ-ico";
+    ico.setAttribute("aria-hidden", "true");
+    const glyph = document.createElement("i");
+    glyph.className = "fi";
+    glyph.textContent = "\uE71B";
+    ico.appendChild(glyph);
+    head.append(ico, info);
+
+    const form = document.createElement("form");
+    form.className = "integ-add";
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "cfg-input";
+    input.placeholder = tr("Link da integração (ex.: https://...)");
+    input.spellcheck = false;
+    input.autocomplete = "off";
+    const add = acctBtn("", "Adicionar", "primary", () => {});
+    add.type = "submit";
+    form.append(input, add);
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!input.value.trim()) return input.focus();
+      add.disabled = true;
+      input.disabled = true;
+      add.lastChild.textContent = tr("Verificando...");
+      try {
+        renderChecklist(await invoke("checklist_add", { link: input.value }));
+      } catch (err) {
+        renderChecklist({ ...st, error: String(err) });
+        const again = $("cl-account")?.querySelector(".integ-add input");
+        if (again) {
+          again.value = input.value;
+          again.focus();
+        }
+      }
+    });
+    box.append(head, form);
+  } else if (st.connected) {
     const u = st.user || {};
     const head = document.createElement("div");
     head.className = "acct-head";
@@ -3135,7 +3201,7 @@ function renderChecklist(st) {
     info.className = "acct-info";
     const name = document.createElement("b");
     name.className = "acct-name";
-    name.textContent = "Checklist PR";
+    name.textContent = integName;
     const email = document.createElement("span");
     email.className = "acct-email";
     email.textContent = tr("Conectado como {email}", { email: u.email || u.name || "" });
@@ -3150,9 +3216,21 @@ function renderChecklist(st) {
     }
     if (st.last_check) {
       const n = st.pending || 0;
-      chips.appendChild(
-        acctChip(n === 1 ? tr("1 item aguardando sua revisão") : tr("{n} itens aguardando sua revisão", { n }), n ? "warn" : ""),
-      );
+      const chip = acctChip(n === 1 ? tr("1 item aguardando sua revisão") : tr("{n} itens aguardando sua revisão", { n }), n ? "warn" : "");
+      // Selo clicavel: atalho para a agenda (o caminho principal e o botao "Abrir Checklist PR").
+      chip.classList.add("link");
+      chip.setAttribute("role", "button");
+      chip.tabIndex = 0;
+      chip.title = tr("Abrir Checklist PR");
+      const open = () => invoke("checklist_open_site");
+      chip.addEventListener("click", open);
+      chip.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          open();
+        }
+      });
+      chips.appendChild(chip);
     }
     info.append(acctKicker("Integração"), name, email, chips);
     head.append(acctBrand("pr-agenda.png"), info);
@@ -3160,6 +3238,7 @@ function renderChecklist(st) {
     const acts = document.createElement("div");
     acts.className = "acct-actions";
     acts.append(
+      acctBtn("\uE8A7", "Abrir Checklist PR", "cfg-sec-btn", () => invoke("checklist_open_site")),
       acctBtn("", "Desconectar", "cfg-sec-btn", async () => renderChecklist(await invoke("checklist_logout"))),
     );
     box.append(head, acts);
@@ -3171,14 +3250,12 @@ function renderChecklist(st) {
     info.className = "acct-info";
     const name = document.createElement("b");
     name.className = "acct-name";
-    name.textContent = "Checklist PR";
+    name.textContent = integName;
     const sub = document.createElement("span");
     sub.className = "acct-email";
-    sub.textContent = tr(
-      st.logging_in
-        ? "Termine o login na janela do navegador que abriu."
-        : "Opcional: conecte a conta Google do PR Agenda para receber no PC os avisos e lembretes dos PRs, Releases e Requisições."
-    );
+    sub.textContent = st.logging_in
+      ? tr("Termine o login na janela do navegador que abriu.")
+      : tr("Adicionado ({site}). Entre com a conta Google que você usa nele para receber os avisos de revisão.", { site: siteHost || integName });
     info.append(acctKicker("Integração"), name, sub);
     head.append(logo, info);
     const acts = document.createElement("div");
@@ -3189,7 +3266,8 @@ function renderChecklist(st) {
       acts.append(wait, acctBtn("", "Cancelar", "", async () => renderChecklist(await invoke("checklist_logout"))));
     } else {
       acts.append(
-        acctBtn("", "Conectar", "cfg-sec-btn", async () => {
+        acctBtn("", "Remover", "cfg-sec-btn", async () => renderChecklist(await invoke("checklist_remove"))),
+        acctBtn("\uE77B", "Entrar com Google", "primary", async () => {
           renderChecklist({ ...st, logging_in: true, error: null });
           try {
             renderChecklist(await invoke("checklist_login"));
@@ -3210,14 +3288,22 @@ function renderChecklist(st) {
   }
 }
 
-// Integracoes da aba Contas (Checklist PR): sempre comecam fechadas; so abrem pela setinha.
+// Integracoes da aba Contas (Checklist PR): fechadas ate o usuario abrir pela setinha; depois
+// ficam como ele deixou (aberta ou fechada), tambem ao reabrir as configuracoes.
+const INTEG_OPEN_KEY = "integOpen";
 (function initIntegrations() {
   const page = $("page-contas");
   const btn = $("integ-toggle");
   if (!page || !btn) return;
-  btn.addEventListener("click", () => {
-    const open = page.classList.toggle("integ-closed") === false;
+  const set = (open) => {
+    page.classList.toggle("integ-closed", !open);
     btn.setAttribute("aria-expanded", String(open));
+  };
+  set(localStorage.getItem(INTEG_OPEN_KEY) === "1");
+  btn.addEventListener("click", () => {
+    const open = page.classList.contains("integ-closed");
+    localStorage.setItem(INTEG_OPEN_KEY, open ? "1" : "0");
+    set(open);
   });
 })();
 

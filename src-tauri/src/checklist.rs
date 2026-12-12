@@ -33,14 +33,46 @@ use windows::core::HSTRING;
 use crate::i18n::t;
 
 // ---------------------------------------------------------------------------
-// Projeto do Checklist PR (os mesmos valores de public/supabase-config.js do site)
+// Qual Checklist PR (integracao adicionada pelo usuario)
 // ---------------------------------------------------------------------------
+//
+// O Dockia nao vem ligado a nenhum Checklist PR: o usuario cola o link do da equipe dele em
+// Contas > Integracoes e o app le `<link>/dockia.json`, publicado pelo proprio site:
+//
+//   { "dockia": "checklist-pr", "name": "PR Agenda",
+//     "supabaseUrl": "https://xxxx.supabase.co", "anonKey": "sb_publishable_...",
+//     "site": "https://agenda.exemplo.com" }
+//
+// `anonKey` e a chave publica (a mesma que o site usa no navegador); quem protege os dados e
+// a RLS do banco. O Supabase desse site precisa aceitar http://127.0.0.1:47821/callback nas
+// Redirect URLs. Fica gravado em checklist-integration.json.
 
-const SUPABASE_URL: &str = "https://dnjzrwxvjhvgtpctdzna.supabase.co";
-/// Chave publica: pode ficar no app; quem protege os dados e a RLS do banco.
-const ANON_KEY: &str = "sb_publishable_QxADV-TbDVE8TAyeLu1Z6w_v2GYmBig";
+const INTEGRATION_FILE: &str = "checklist-integration.json";
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Endpoint {
+    pub name: String,
+    pub site: String,
+    pub supabase_url: String,
+    pub anon_key: String,
+}
+
+static ENDPOINT: Mutex<Option<Endpoint>> = Mutex::new(None);
+
+fn endpoint() -> Option<Endpoint> {
+    ENDPOINT.lock().unwrap().clone()
+}
+fn sb_url() -> String {
+    endpoint().map(|e| e.supabase_url).unwrap_or_default()
+}
+fn anon_key() -> String {
+    endpoint().map(|e| e.anon_key).unwrap_or_default()
+}
 /// Agenda (onde se aprova). Os avisos de revisao abrem aqui.
-pub const SITE_URL: &str = "https://pr-agenda-alan-carvalhos-projects-08d05c62.vercel.app";
+pub fn site_url() -> String {
+    endpoint().map(|e| e.site).unwrap_or_default()
+}
 /// Porta do retorno do login. Precisa estar nas Redirect URLs do Supabase:
 /// http://127.0.0.1:47821/callback
 const PORT: u16 = 47821;
@@ -92,6 +124,20 @@ pub struct Status {
     pub realtime: bool,
     /// Foto do perfil Google como data URL (a CSP da janela so aceita imagens locais).
     pub photo: Option<String>,
+    /// Integracao adicionada (nome e site do Checklist PR). Sem ela, a tela pede o link.
+    pub integration: Option<IntegrationInfo>,
+}
+
+#[derive(Serialize, Clone, Debug)]
+pub struct IntegrationInfo {
+    pub name: String,
+    pub site: String,
+}
+
+impl From<&Endpoint> for IntegrationInfo {
+    fn from(e: &Endpoint) -> Self {
+        Self { name: e.name.clone(), site: e.site.clone() }
+    }
 }
 
 struct Session {
@@ -168,7 +214,7 @@ static LINKS: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
 
 static OPT_NOTIFY: AtomicBool = AtomicBool::new(true);
 static OPT_REMIND: AtomicBool = AtomicBool::new(true);
-static OPT_INTERVAL: AtomicU32 = AtomicU32::new(10);
+static OPT_INTERVAL: AtomicU32 = AtomicU32::new(5);
 /// Pede uma consulta agora (login, troca de opcao).
 static KICK: AtomicBool = AtomicBool::new(false);
 /// Cada login novo cancela o anterior que ainda espera o navegador.
@@ -213,10 +259,21 @@ pub fn start(app: AppHandle, dir: PathBuf) {
     *DIR.lock().unwrap() = Some(dir.clone());
     let saved = load_saved(&dir);
     *CURSOR.lock().unwrap() = saved.cursor;
+    *ENDPOINT.lock().unwrap() = load_integration(&dir);
     std::thread::spawn(move || {
         crate::extras::init_mta();
         register_aumid(&dir);
-        if let Some(refresh) = vault_get() {
+        let mut refresh = vault_get();
+        // Sessao sem integracao (de antes das integracoes por link): nao tem a que servidor
+        // pertence, entao e apagada; a pessoa cola o link e entra de novo.
+        if endpoint().is_none() && (refresh.is_some() || saved.user.is_some()) {
+            vault_remove();
+            save_state(None);
+            clear_avatar();
+            refresh = None;
+        }
+        update_status(|s| s.integration = endpoint().as_ref().map(IntegrationInfo::from));
+        if let Some(refresh) = refresh.filter(|_| endpoint().is_some()) {
             *SESSION.lock().unwrap() = Some(Session {
                 access: String::new(),
                 refresh,
@@ -275,15 +332,88 @@ pub fn logout() {
     clear_avatar();
     if let Some((access, _)) = refresh.filter(|(a, _)| !a.is_empty()) {
         // Encerra a sessao tambem no Supabase (se der; sem rede, ela so expira).
+        let (base, key) = (sb_url(), anon_key());
         tauri::async_runtime::spawn(async move {
             let _ = HTTP
-                .post(format!("{SUPABASE_URL}/auth/v1/logout"))
-                .header("apikey", ANON_KEY)
+                .post(format!("{base}/auth/v1/logout"))
+                .header("apikey", key)
                 .bearer_auth(access)
                 .send()
                 .await;
         });
     }
+    update_status(|s| *s = Status { integration: endpoint().as_ref().map(IntegrationInfo::from), ..Status::default() });
+}
+
+/// "Adicionar integracao": le `<link>/dockia.json` do Checklist PR da equipe e guarda.
+pub async fn add_integration(link: String) -> Result<Status, String> {
+    let bad = || {
+        t(
+            "Esse link não é de uma integração compatível com o Dockia.",
+            "This link isn't an integration that works with Dockia.",
+        )
+        .to_string()
+    };
+    let raw = link.trim();
+    if raw.is_empty() {
+        return Err(t("Cole o link da integração.", "Paste the integration link.").into());
+    }
+    let with_scheme = if raw.contains("://") { raw.to_string() } else { format!("https://{raw}") };
+    let url = reqwest::Url::parse(&with_scheme).map_err(|_| bad())?;
+    if url.scheme() != "https" && !matches!(url.host_str(), Some("localhost" | "127.0.0.1")) {
+        return Err(t("Use um link https://.", "Use an https:// link.").into());
+    }
+    // So o link exato do site: sem ?parametros, #trechos ou caminho a mais (o manifesto e
+    // procurado so ali, sem tentar a raiz) e igual ao `site` declarado no proprio manifesto.
+    if url.query().is_some() || url.fragment().is_some() || !url.username().is_empty() {
+        return Err(bad());
+    }
+    let pasted = format!("{}{}", url.origin().ascii_serialization(), url.path().trim_end_matches('/'));
+    let manifest_url = format!("{pasted}/dockia.json");
+    let resp = HTTP.get(&manifest_url).send().await.map_err(|_| bad())?;
+    if !resp.status().is_success() {
+        return Err(bad());
+    }
+    let v: Value = resp.json().await.map_err(|_| bad())?;
+    let s = |k: &str| v.get(k).and_then(|x| x.as_str()).map(|x| x.trim().to_string()).unwrap_or_default();
+    if s("dockia") != "checklist-pr" {
+        return Err(bad());
+    }
+    let supabase_url = s("supabaseUrl").trim_end_matches('/').to_string();
+    let anon_key = s("anonKey");
+    if !supabase_url.starts_with("https://") || anon_key.is_empty() || anon_key.len() > 512 {
+        return Err(bad());
+    }
+    let site = s("site").trim_end_matches('/').to_string();
+    let same_site = reqwest::Url::parse(&site)
+        .map(|u| format!("{}{}", u.origin().ascii_serialization(), u.path().trim_end_matches('/')) == pasted)
+        .unwrap_or(false);
+    if !same_site {
+        return Err(bad());
+    }
+    let name = match s("name") {
+        x if !x.is_empty() => x.chars().take(40).collect(),
+        _ => "Checklist PR".to_string(),
+    };
+    // Trocar de Checklist PR desconecta a conta do anterior.
+    if endpoint().is_some_and(|e| e.supabase_url != supabase_url) {
+        logout();
+    }
+    let ep = Endpoint { name, site, supabase_url, anon_key };
+    save_integration(Some(&ep));
+    *ENDPOINT.lock().unwrap() = Some(ep.clone());
+    update_status(|st| {
+        st.integration = Some(IntegrationInfo::from(&ep));
+        st.error = None;
+    });
+    Ok(status())
+}
+
+/// "Remover integracao": desconecta e esquece o link.
+pub fn remove_integration() {
+    logout();
+    *ENDPOINT.lock().unwrap() = None;
+    save_integration(None);
     update_status(|s| *s = Status::default());
 }
 
@@ -295,7 +425,7 @@ pub fn open_from_bell(title: &str) -> bool {
         .rev()
         .find(|(t, _)| t == title)
         .map(|(_, u)| u.clone())
-        .unwrap_or_else(|| SITE_URL.to_string());
+        .unwrap_or_else(|| site_url());
     drop(links);
     crate::extras::open_url(&url);
     true
@@ -311,6 +441,9 @@ pub(crate) fn b64url(bytes: &[u8]) -> String {
 
 async fn login_inner(gen: u64) -> Result<(), String> {
     use sha2::{Digest, Sha256};
+    if endpoint().is_none() {
+        return Err(t("Adicione o link da integração primeiro.", "Add the integration link first.").into());
+    }
 
     let mut raw = [0u8; 32];
     getrandom::fill(&mut raw).map_err(|e| e.to_string())?;
@@ -338,7 +471,7 @@ async fn login_inner(gen: u64) -> Result<(), String> {
     })?;
 
     let url = reqwest::Url::parse_with_params(
-        &format!("{SUPABASE_URL}/auth/v1/authorize"),
+        &format!("{}/auth/v1/authorize", sb_url()),
         &[
             ("provider", "google"),
             ("redirect_to", redirect.as_str()),
@@ -471,8 +604,8 @@ pub(crate) async fn tokio_sleep(d: Duration) {
 /// POST em /auth/v1/token. Erro "sessao invalida" vem como `Err` comecando com "auth:".
 async fn auth_post(grant: &str, body: Value) -> Result<Value, String> {
     let r = HTTP
-        .post(format!("{SUPABASE_URL}/auth/v1/token?grant_type={grant}"))
-        .header("apikey", ANON_KEY)
+        .post(format!("{}/auth/v1/token?grant_type={grant}", sb_url()))
+        .header("apikey", anon_key())
         .json(&body)
         .send()
         .await
@@ -571,11 +704,11 @@ async fn token() -> Result<(String, String), String> {
 // ---------------------------------------------------------------------------
 
 async fn rest(access: &str, table: &str, query: &[(&str, String)]) -> Result<Vec<Value>, String> {
-    let url = reqwest::Url::parse_with_params(&format!("{SUPABASE_URL}/rest/v1/{table}"), query)
+    let url = reqwest::Url::parse_with_params(&format!("{}/rest/v1/{table}", sb_url()), query)
         .map_err(|e| e.to_string())?;
     let r = HTTP
         .get(url)
-        .header("apikey", ANON_KEY)
+        .header("apikey", anon_key())
         .bearer_auth(access)
         .send()
         .await
@@ -724,7 +857,7 @@ async fn change_text(access: &str, r: &Row, me: &str) -> Option<(String, String,
             "rejected" => format!("{kind} {} {} {who}", g(t("reprovado", "rejected"), t("reprovada", "rejected")), t("por", "by")),
             _ => format!("{} {who}", t("Ajustes solicitados por", "Changes requested by")),
         };
-        let url = if r.url.trim().is_empty() { SITE_URL.to_string() } else { r.url.trim().to_string() };
+        let url = if r.url.trim().is_empty() { site_url() } else { r.url.trim().to_string() };
         return Some((title, item_line(r), url));
     }
     if r.reviewer_ids.iter().any(|id| id == me) && r.status == "review" {
@@ -736,7 +869,7 @@ async fn change_text(access: &str, r: &Row, me: &str) -> Option<(String, String,
             format!("{kind} {}", g(t("voltou para revisão", "is back for review"), t("voltou para revisão", "is back for review")))
         };
         let from = if r.author_name.is_empty() { String::new() } else { format!(" · {}", r.author_name) };
-        return Some((title, format!("{}{from}", item_line(r)), SITE_URL.to_string()));
+        return Some((title, format!("{}{from}", item_line(r)), site_url()));
     }
     None
 }
@@ -828,7 +961,7 @@ fn reminder(pending: &[Row]) {
             format!("{}{more}", list.join("\n")),
         )
     };
-    show_toast(&title, &body, SITE_URL, TOAST_REMINDER, true);
+    show_toast(&title, &body, &site_url(), TOAST_REMINDER, true);
 }
 
 // ---------------------------------------------------------------------------
@@ -863,14 +996,16 @@ fn send(ws: &mut Socket, v: Value) -> Result<(), String> {
 fn realtime_connect() -> Result<Socket, String> {
     use rustls_platform_verifier::ConfigVerifierExt;
     tls_provider();
-    let host = SUPABASE_URL.trim_start_matches("https://");
+    let base = sb_url();
+    let host = base.trim_start_matches("https://").trim_end_matches('/');
+    let anon = anon_key();
     let tcp = TcpStream::connect((host, 443)).map_err(|e| e.to_string())?;
     tcp.set_read_timeout(Some(Duration::from_secs(15))).ok();
     let config = rustls::ClientConfig::with_platform_verifier().map_err(|e| e.to_string())?;
     let name = rustls::pki_types::ServerName::try_from(host.to_string()).map_err(|e| e.to_string())?;
     let conn = rustls::ClientConnection::new(std::sync::Arc::new(config), name).map_err(|e| e.to_string())?;
     let tls = rustls::StreamOwned::new(conn, tcp);
-    let url = format!("wss://{host}/realtime/v1/websocket?apikey={ANON_KEY}&vsn=1.0.0");
+    let url = format!("wss://{host}/realtime/v1/websocket?apikey={anon}&vsn=1.0.0");
     let (ws, _) = tungstenite::client(url.as_str(), tls).map_err(|e| e.to_string())?;
     // Leitura com prazo curto: o laco precisa mandar o heartbeat e ver troca de token.
     ws.get_ref().sock.set_read_timeout(Some(Duration::from_millis(500))).ok();
@@ -984,17 +1119,33 @@ fn show_toast(title: &str, body: &str, url: &str, tag: &str, reminder: bool) {
         links.drain(..extra);
     }
     let sound = if reminder { "ms-winsoundevent:Notification.Reminder" } else { "ms-winsoundevent:Notification.Default" };
-    let site_button = if url != SITE_URL {
+    let site = site_url();
+    let site_button = if url != site {
         format!(
             r#"<action content="{}" activationType="protocol" arguments="{}"/>"#,
             xml_escape(t("Abrir agenda", "Open agenda")),
-            xml_escape(SITE_URL)
+            xml_escape(&site)
         )
     } else {
         String::new()
     };
+    // Logo do PR Agenda dentro do aviso: o icone do cabecalho (IconUri do AUMID) o Windows
+    // guarda em cache e as vezes nao mostra; esta imagem aparece sempre.
+    let logo = DIR
+        .lock()
+        .unwrap()
+        .as_ref()
+        .map(|d| d.join("checklist-pr.png"))
+        .filter(|p| p.exists())
+        .map(|p| {
+            format!(
+                r#"<image placement="appLogoOverride" hint-crop="none" src="file:///{}"/>"#,
+                xml_escape(&p.to_string_lossy().replace('\\', "/"))
+            )
+        })
+        .unwrap_or_default();
     let xml = format!(
-        r#"<toast launch="{u}" activationType="protocol"><visual><binding template="ToastGeneric"><text>{ti}</text><text>{b}</text></binding></visual><actions><action content="{open}" activationType="protocol" arguments="{u}"/>{site}</actions><audio src="{sound}"/></toast>"#,
+        r#"<toast launch="{u}" activationType="protocol"><visual><binding template="ToastGeneric"><text>{ti}</text><text>{b}</text>{logo}</binding></visual><actions><action content="{open}" activationType="protocol" arguments="{u}"/>{site}</actions><audio src="{sound}"/></toast>"#,
         u = xml_escape(url),
         ti = xml_escape(title),
         b = xml_escape(body),
@@ -1105,6 +1256,26 @@ fn load_saved(dir: &Path) -> Saved {
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default()
+}
+
+fn load_integration(dir: &Path) -> Option<Endpoint> {
+    std::fs::read_to_string(dir.join(INTEGRATION_FILE))
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+}
+
+fn save_integration(ep: Option<&Endpoint>) {
+    let Some(dir) = DIR.lock().unwrap().clone() else { return };
+    let path = dir.join(INTEGRATION_FILE);
+    match ep.and_then(|e| serde_json::to_string_pretty(e).ok()) {
+        Some(json) => {
+            let _ = std::fs::create_dir_all(&dir);
+            let _ = std::fs::write(path, json);
+        }
+        None => {
+            let _ = std::fs::remove_file(path);
+        }
+    }
 }
 
 fn save_state(user: Option<&User>) {

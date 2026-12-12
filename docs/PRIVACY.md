@@ -37,12 +37,12 @@ alterar os próprios perfis.
 O acesso de login fica guardado no Cofre de Credenciais do Windows do seu dispositivo, não em
 arquivos de texto.
 
-## Integração com o Checklist PR (opcional)
+## Integrações (opcional)
 
-Na seção **Integrações** da aba Contas existe uma conexão opcional com o Checklist PR
-(PR Agenda), uma ferramenta de revisão de código. Ela usa uma conta separada e serve só para
-mostrar no seu computador avisos dos itens em que você é autor ou revisor. Se você não
-conectar, nada é enviado para esse serviço.
+Na seção **Integrações** da aba Contas é possível adicionar, pelo link recebido da sua
+equipe, uma ferramenta compatível com o Dockia. Cada integração usa uma conta própria,
+naquele serviço, e serve só para mostrar avisos no seu computador. Sem integração
+adicionada, nada é enviado a nenhum desses serviços.
 
 ## Serviços de terceiros usados pelo app
 
@@ -93,8 +93,8 @@ Dockia is an open-source taskbar for Windows
 - Dockia does **not** request access to Gmail, Drive, contacts, calendar or any other
   Google data, and does **not** sell or share your data for advertising. There are no ads
   and no telemetry.
-- The optional **Checklist PR** integration uses a separate account and only shows alerts
-  for items where you are an author or reviewer.
+- Optional **integrations**, added from a link your team gives you, use their own account
+  on that service and only show alerts on your computer. Without one, nothing is sent.
 - Third-party services: weather from [Open-Meteo](https://open-meteo.com) using the
   location you enter (turn weather off in the Clock widget to avoid it), update checks on
   GitHub, and your Google profile photo from Google's servers.

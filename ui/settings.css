@@ -1949,6 +1949,31 @@ body:not(.searching) .integ-closed .integ-body {
   display: none;
 }
 
+/* Sem integracao adicionada: so o cartao de colar o link (os avisos aparecem depois),
+   tambem durante a busca. */
+#page-contas.no-integ .cl-needs-integ {
+  display: none !important;
+}
+.integ-ico {
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--muted);
+}
+.integ-ico .fi {
+  font-size: 24px;
+}
+.integ-add {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+.integ-add .cfg-input {
+  flex: 1;
+  min-width: 0;
+}
+
 .acct-kicker {
   font-size: 10.5px;
   font-weight: 700;
@@ -1983,6 +2008,21 @@ body:not(.searching) .integ-closed .integ-body {
   font-weight: 600;
   color: rgba(244, 244, 246, 0.75);
   background: rgba(255, 255, 255, 0.07);
+}
+.acct-chip.link {
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.acct-chip.link:hover,
+.acct-chip.link:focus-visible {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.13);
+  outline: none;
+}
+.acct-chip.warn.link:hover,
+.acct-chip.warn.link:focus-visible {
+  color: #ffd0d7;
+  background: rgba(226, 36, 61, 0.26);
 }
 .acct-chip.warn {
   color: #ffb4bf;

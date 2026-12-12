@@ -1593,7 +1593,9 @@ fn save_settings_bounds(app: &AppHandle, w: &WebviewWindow) {
     if w.is_minimized().unwrap_or(false) || w.is_maximized().unwrap_or(false) {
         return;
     }
-    let (Ok(pos), Ok(size)) = (w.outer_position(), w.outer_size()) else {
+    // Tamanho interno: e o que `set_size` restaura. (Com o externo a janela crescia a borda
+    // a cada vez que abria, ate passar da tela.)
+    let (Ok(pos), Ok(size)) = (w.outer_position(), w.inner_size()) else {
         return;
     };
     if size.width < 400 || size.height < 300 {
@@ -1631,22 +1633,36 @@ fn show_settings(app: &AppHandle, section: Option<String>) {
                 .focused(true)
                 .build();
             if let Ok(w) = built {
-                // Restaura a ultima posicao/tamanho se o ponto estiver num monitor conectado.
+                // Restaura a ultima posicao/tamanho no monitor onde ela estava, sempre inteira
+                // dentro da area util (sem passar da borda nem ficar atras da barra). Se aquele
+                // monitor nao estiver mais conectado, fica a posicao centralizada padrao.
                 if let Some([bx, by, bw, bh]) = saved_bounds {
-                    let on_screen = w
-                        .available_monitors()
-                        .unwrap_or_default()
-                        .iter()
-                        .any(|m| {
-                            let mx = m.position().x;
-                            let my = m.position().y;
-                            let mr = mx + m.size().width as i32;
-                            let mb = my + m.size().height as i32;
-                            bx + bw / 2 >= mx && bx + bw / 2 < mr && by + 30 >= my && by < mb
-                        });
-                    if on_screen && bw >= 600 && bh >= 420 {
-                        let _ = w.set_size(PhysicalSize::new(bw as u32, bh as u32));
-                        let _ = w.set_position(PhysicalPosition::new(bx, by));
+                    let monitors = w.available_monitors().unwrap_or_default();
+                    let (cx, cy) = (bx + bw / 2, by + 30);
+                    let area = monitors.iter().map(|m| *m.work_area()).find(|a| {
+                        cx >= a.position.x
+                            && cx < a.position.x + a.size.width as i32
+                            && cy >= a.position.y
+                            && cy < a.position.y + a.size.height as i32
+                    });
+                    if let (Some(a), true) = (area, bw >= 600 && bh >= 420) {
+                        // Folga para a borda e a barra de titulo (o tamanho salvo e o interno).
+                        let (frame_w, frame_h) = match (w.outer_size(), w.inner_size()) {
+                            (Ok(o), Ok(i)) => (o.width.saturating_sub(i.width) as i32, o.height.saturating_sub(i.height) as i32),
+                            _ => (16, 40),
+                        };
+                        let (ax, ay) = (a.position.x, a.position.y);
+                        let (aw, ah) = (a.size.width as i32, a.size.height as i32);
+                        let iw = bw.min(aw - frame_w).max(600);
+                        let ih = bh.min(ah - frame_h).max(420);
+                        let x = bx.clamp(ax, (ax + aw - iw - frame_w).max(ax));
+                        let y = by.clamp(ay, (ay + ah - ih - frame_h).max(ay));
+                        // Primeiro leva a janela ao monitor e so depois ajusta o tamanho: ao
+                        // trocar para um monitor com outra escala (ex.: 100% -> 125%) o Windows
+                        // redimensiona a janela, e o tamanho dado antes saia ampliado.
+                        let _ = w.set_position(PhysicalPosition::new(x, y));
+                        let _ = w.set_size(PhysicalSize::new(iw as u32, ih as u32));
+                        let _ = w.set_position(PhysicalPosition::new(x, y));
                     }
                 }
                 if let Ok(hwnd) = w.hwnd() {
@@ -3100,6 +3116,19 @@ async fn checklist_logout() -> Result<checklist::Status, String> {
     Ok(checklist::status())
 }
 
+/// Contas > Integracoes > Adicionar: le o dockia.json do link colado.
+#[tauri::command]
+async fn checklist_add(link: String) -> Result<checklist::Status, String> {
+    checklist::add_integration(link).await
+}
+
+/// Contas > Integracoes > Remover: desconecta e esquece o Checklist PR.
+#[tauri::command]
+async fn checklist_remove() -> Result<checklist::Status, String> {
+    tauri::async_runtime::spawn_blocking(checklist::remove_integration).await.map_err(|e| e.to_string())?;
+    Ok(checklist::status())
+}
+
 /// Perfis de CFG desta conta salvos na nuvem (`null` = nenhum ainda).
 #[tauri::command]
 async fn account_profiles_pull() -> Result<Option<serde_json::Value>, String> {
@@ -3134,7 +3163,10 @@ async fn account_logout() -> Result<account::Status, String> {
 /// Abre a agenda do Checklist PR no navegador.
 #[tauri::command]
 fn checklist_open_site() {
-    extras::open_url(checklist::SITE_URL);
+    let site = checklist::site_url();
+    if !site.is_empty() {
+        extras::open_url(&site);
+    }
 }
 
 /// "Nao perturbe" do Windows: estado atual.
@@ -3644,7 +3676,7 @@ fn main() {
             awake_get, awake_toggle, pick_color, open_url, launcher_items,
             show_preview, hide_preview, preview_hover, preview_activate, preview_close, preview_toggle_topmost,
             get_update, check_update, install_update,
-            checklist_status, checklist_login, checklist_logout, checklist_open_site, account_profiles_pull, account_profiles_push, account_status, account_login, account_logout
+            checklist_status, checklist_login, checklist_logout, checklist_add, checklist_remove, checklist_open_site, account_profiles_pull, account_profiles_push, account_status, account_login, account_logout
         ])
         .setup(|app| {
             let config_dir = config::config_dir();
