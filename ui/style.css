@@ -1988,3 +1988,47 @@ body.no-clock-date .clock {
   from { opacity: 0; transform: translate(-50%, -35%) scale(0.95); }
   to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 }
+
+/* Modo de edicao dos widgets: "-" vermelho no canto de cada widget e botao "Concluir". */
+#bar.widget-edit .pill[data-id] {
+  position: relative;
+}
+.w-del {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  z-index: 5;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: #e2243d;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  transition: transform 0.1s ease, background 0.1s ease;
+}
+.w-del:hover {
+  background: #ff3b55;
+  transform: scale(1.12);
+}
+.edit-done {
+  gap: 6px;
+  padding: 0 12px;
+  background: var(--accent, #e2243d);
+  border-color: transparent;
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+.edit-done[hidden] {
+  display: none !important;
+}
+.edit-done:hover {
+  filter: brightness(1.1);
+}

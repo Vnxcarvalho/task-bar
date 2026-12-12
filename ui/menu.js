@@ -148,7 +148,10 @@ const shell = (action) => async () => {
 };
 
 const actions = {
-  widgets: () => invoke("open_settings", { section: "widgets" }),
+  widgets: async () => {
+    await hide();
+    invoke("widget_edit", { on: true });
+  },
   settings: () => invoke("open_settings", { section: "geral" }),
   profiles: () => invoke("open_settings", { section: "perfis" }),
   power_menu: () => setPowerOpen(powerItem, powerSub, !powerSub.classList.contains("open")),
@@ -282,6 +285,19 @@ function renderAppMenu(t) {
       }),
     );
   }
+
+  // --- Widgets: mostra o "-" em cada widget da barra para tirar com um clique ---
+  panelApp.appendChild(makeSep());
+  panelApp.appendChild(
+    makeItem({
+      glyph: "&#xF0E2;",
+      text: "Widgets...",
+      onClick: async () => {
+        await hide();
+        invoke("widget_edit", { on: true });
+      },
+    }),
+  );
 
   // --- Atalhos rapidos do sistema (exatamente como no 3o print: sem Pesquisar e sem Configuracoes do Windows) ---
   if (t.show_system !== false) {

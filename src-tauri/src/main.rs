@@ -1610,12 +1610,55 @@ fn save_settings_bounds(app: &AppHandle, w: &WebviewWindow) {
     }
 }
 
+/// Coloca a janela de configuracoes no monitor onde esta o cursor (onde o usuario clicou),
+/// com um tamanho proporcional a area util dele, centralizada e sempre inteira na tela.
+fn fit_settings_to_monitor(w: &WebviewWindow) {
+    let monitors = w.available_monitors().unwrap_or_default();
+    if monitors.is_empty() {
+        return;
+    }
+    let inside = |a: &tauri::PhysicalRect<i32, u32>, x: i32, y: i32| {
+        x >= a.position.x && x < a.position.x + a.size.width as i32 && y >= a.position.y && y < a.position.y + a.size.height as i32
+    };
+    let (cx, cy) = sys::cursor_pos();
+    let mon = monitors
+        .iter()
+        .find(|m| inside(m.work_area(), cx, cy))
+        .or_else(|| monitors.iter().find(|m| {
+            let (p, s) = (m.position(), m.size());
+            cx >= p.x && cx < p.x + s.width as i32 && cy >= p.y && cy < p.y + s.height as i32
+        }))
+        .unwrap_or(&monitors[0]);
+    let a = *mon.work_area();
+    let scale = mon.scale_factor();
+    let (ax, ay) = (a.position.x, a.position.y);
+    let (aw, ah) = (a.size.width as i32, a.size.height as i32);
+    // Folga para a borda e a barra de titulo (os tamanhos aqui sao internos).
+    let (frame_w, frame_h) = match (w.outer_size(), w.inner_size()) {
+        (Ok(o), Ok(i)) => (o.width.saturating_sub(i.width) as i32, o.height.saturating_sub(i.height) as i32),
+        _ => (16, 40),
+    };
+    // Sempre do mesmo tamanho relativo a tela: ~70% da largura e ~77% da altura da area util
+    // (1350x775 num monitor 1920x1080), centralizada. Assim cabe em qualquer monitor/escala.
+    let min_w = (560.0 * scale) as i32;
+    let min_h = (400.0 * scale) as i32;
+    let iw = (((aw as f64) * 0.70) as i32).max(min_w).min(aw - frame_w);
+    let ih = (((ah as f64) * 0.77) as i32 - frame_h).max(min_h).min(ah - frame_h);
+    let x = (ax + (aw - iw - frame_w) / 2).max(ax);
+    let y = (ay + (ah - ih - frame_h) / 2).max(ay);
+    // Primeiro leva a janela ao monitor e so depois ajusta o tamanho: ao trocar para um
+    // monitor com outra escala (ex.: 100% -> 125%) o Windows redimensiona a janela, e o
+    // tamanho dado antes saia ampliado.
+    let _ = w.set_position(PhysicalPosition::new(x, y));
+    let _ = w.set_size(PhysicalSize::new(iw as u32, ih as u32));
+    let _ = w.set_position(PhysicalPosition::new(x, y));
+}
+
 /// Abre a janela de configuracoes, na aba `section` ("geral", "widgets", "perfis"...).
-/// Lembra onde o usuario deixou a janela (nao recentraliza ao reabrir) e permite maximizar.
+/// Sempre abre centralizada no monitor do cursor, num tamanho proporcional a tela; pode maximizar.
 fn show_settings(app: &AppHandle, section: Option<String>) {
     let Some(w) = app.get_webview_window("settings") else {
         *SETTINGS_SECTION.lock().unwrap() = Some(section.unwrap_or_else(|| "geral".into()));
-        let saved_bounds = app.state::<Shared>().0.lock().unwrap().config.settings_bounds;
         let app = app.clone();
         std::thread::spawn(move || {
             if app.get_webview_window("settings").is_some() {
@@ -1633,38 +1676,7 @@ fn show_settings(app: &AppHandle, section: Option<String>) {
                 .focused(true)
                 .build();
             if let Ok(w) = built {
-                // Restaura a ultima posicao/tamanho no monitor onde ela estava, sempre inteira
-                // dentro da area util (sem passar da borda nem ficar atras da barra). Se aquele
-                // monitor nao estiver mais conectado, fica a posicao centralizada padrao.
-                if let Some([bx, by, bw, bh]) = saved_bounds {
-                    let monitors = w.available_monitors().unwrap_or_default();
-                    let (cx, cy) = (bx + bw / 2, by + 30);
-                    let area = monitors.iter().map(|m| *m.work_area()).find(|a| {
-                        cx >= a.position.x
-                            && cx < a.position.x + a.size.width as i32
-                            && cy >= a.position.y
-                            && cy < a.position.y + a.size.height as i32
-                    });
-                    if let (Some(a), true) = (area, bw >= 600 && bh >= 420) {
-                        // Folga para a borda e a barra de titulo (o tamanho salvo e o interno).
-                        let (frame_w, frame_h) = match (w.outer_size(), w.inner_size()) {
-                            (Ok(o), Ok(i)) => (o.width.saturating_sub(i.width) as i32, o.height.saturating_sub(i.height) as i32),
-                            _ => (16, 40),
-                        };
-                        let (ax, ay) = (a.position.x, a.position.y);
-                        let (aw, ah) = (a.size.width as i32, a.size.height as i32);
-                        let iw = bw.min(aw - frame_w).max(600);
-                        let ih = bh.min(ah - frame_h).max(420);
-                        let x = bx.clamp(ax, (ax + aw - iw - frame_w).max(ax));
-                        let y = by.clamp(ay, (ay + ah - ih - frame_h).max(ay));
-                        // Primeiro leva a janela ao monitor e so depois ajusta o tamanho: ao
-                        // trocar para um monitor com outra escala (ex.: 100% -> 125%) o Windows
-                        // redimensiona a janela, e o tamanho dado antes saia ampliado.
-                        let _ = w.set_position(PhysicalPosition::new(x, y));
-                        let _ = w.set_size(PhysicalSize::new(iw as u32, ih as u32));
-                        let _ = w.set_position(PhysicalPosition::new(x, y));
-                    }
-                }
+                fit_settings_to_monitor(&w);
                 if let Ok(hwnd) = w.hwnd() {
                     sys::set_dark_titlebar(hwnd.0 as isize);
                 }
@@ -1679,6 +1691,7 @@ fn show_settings(app: &AppHandle, section: Option<String>) {
                 w.on_window_event(move |ev| {
                     if matches!(ev, WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed) {
                         save_settings_bounds(&app_ev, &w_ev);
+                        let _ = app_ev.emit("widget-edit", false);
                     }
                 });
             }
@@ -1686,6 +1699,9 @@ fn show_settings(app: &AppHandle, section: Option<String>) {
         return;
     };
     {
+        if !w.is_visible().unwrap_or(true) {
+            fit_settings_to_monitor(&w);
+        }
         let _ = w.show();
         let _ = w.unminimize();
         let _ = w.set_focus();
@@ -1693,6 +1709,16 @@ fn show_settings(app: &AppHandle, section: Option<String>) {
             sys::activate(hwnd.0 as isize);
         }
         let _ = w.emit("settings-section", section.unwrap_or_else(|| "geral".into()));
+    }
+}
+
+/// Liga/desliga o modo de edicao dos widgets em todas as barras ("-" para tirar da barra).
+/// Ao ligar, abre tambem as configuracoes na aba Widgets, para adicionar outros.
+#[tauri::command]
+fn widget_edit(app: AppHandle, on: bool) {
+    let _ = app.emit("widget-edit", on);
+    if on {
+        show_settings(&app, Some("widgets".into()));
     }
 }
 
@@ -3667,7 +3693,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_tiles, get_icon, tile_click, tile_menu, tile_action, tile_middle_click, get_tile_info, kill_exe, open_drive, cycle_apps,
             dock_menu, dock_ready, start_pressed, start_click, get_extras, audio_toggle, set_volume, media_control, media_open, set_brightness,
-            radio_toggle, radio_states, set_mic_volume, media_volume, set_media_volume, media_seek, mixer, set_output, set_app_volume, radio_panel_switch, notif_list, notif_dismiss, notif_clear, notif_open, dnd_get, dnd_set, take_settings_section, shell_action, get_location, hide_menu, menu_fit, open_settings, app_quit,
+            radio_toggle, radio_states, set_mic_volume, media_volume, set_media_volume, media_seek, mixer, set_output, set_app_volume, radio_panel_switch, notif_list, notif_dismiss, notif_clear, notif_open, dnd_get, dnd_set, take_settings_section, shell_action, get_location, hide_menu, menu_fit, open_settings, widget_edit, app_quit,
             get_settings, set_setting, set_bar_bounds, set_tile_order, get_monitors, get_monitor_focus, get_dock_monitor, set_active_widgets, get_disks,
             export_cfg_file, import_cfg_file, import_config,
             toggle_tray, open_native_tray, get_tray_apps, tray_app_action, get_windows_accent, get_windows_transparency, set_bar_effect, get_dock_screen_rect, get_wallpaper_backdrop,

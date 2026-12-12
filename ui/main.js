@@ -208,6 +208,76 @@ function applyHiddenWidgets(sync = true) {
   queueFit();
 }
 
+// ---------------------------------------------------------------------------
+// Modo de edicao dos widgets ("Widgets..." no clique direito da barra ou de um app): cada
+// widget ganha um "-" vermelho que o tira da barra na hora. Sai com "Concluir", com um
+// clique no fundo vazio da barra ou ao fechar as configuracoes.
+// ---------------------------------------------------------------------------
+
+const REMOVABLE_WIDGETS = new Set([
+  "focus", "procs", "g-cpu", "g-mem", "disk", "devices", "g-bat", "audio", "media", "bright",
+  "btn-quick", "wifi", "bluetooth", "hotspot", "tray", "notif", "clock", "timer", "notes",
+  "tools", "clip", "power", "btn-desktop",
+]);
+let widgetEdit = false;
+const editDone = document.createElement("button");
+editDone.className = "pill edit-done";
+editDone.hidden = true;
+editDone.innerHTML = '<i class="fi" aria-hidden="true">&#xE73E;</i><span></span>';
+bar.appendChild(editDone);
+
+function removeWidgetFromBar(id) {
+  let hidden = [];
+  try {
+    hidden = splitIds(JSON.parse(localStorage.getItem(HIDDEN_KEY)) || []);
+  } catch {}
+  if (!hidden.includes(id)) hidden.push(id);
+  localStorage.setItem(HIDDEN_KEY, JSON.stringify(hidden));
+  // As outras barras e as configuracoes recebem o evento "storage" do localStorage.
+  applyHiddenWidgets();
+}
+
+function setWidgetEdit(on) {
+  widgetEdit = !!on;
+  bar.classList.toggle("widget-edit", widgetEdit);
+  editDone.hidden = !widgetEdit;
+  editDone.querySelector("span").textContent = tr("Concluir");
+  editDone.title = tr("Sair da edição dos widgets");
+  for (const [id, el] of widgets) {
+    el.querySelector(":scope > .w-del")?.remove();
+    if (!widgetEdit || !REMOVABLE_WIDGETS.has(id)) continue;
+    const b = document.createElement("button");
+    b.className = "w-del";
+    b.title = tr("Remover da barra");
+    b.setAttribute("aria-label", tr("Remover da barra"));
+    b.textContent = "\u2212";
+    b.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      removeWidgetFromBar(id);
+    });
+    el.appendChild(b);
+  }
+  queueFit();
+}
+
+editDone.addEventListener("click", (e) => {
+  e.stopPropagation();
+  invoke("widget_edit", { on: false }).catch(() => setWidgetEdit(false));
+});
+// Em edicao, clicar num widget nao abre o card dele; clicar no fundo vazio encerra.
+bar.addEventListener(
+  "click",
+  (e) => {
+    if (!widgetEdit || e.target.closest(".w-del, .edit-done")) return;
+    e.stopPropagation();
+    e.preventDefault();
+    if (e.target === bar) invoke("widget_edit", { on: false }).catch(() => setWidgetEdit(false));
+  },
+  true,
+);
+listen("widget-edit", (e) => setWidgetEdit(e.payload));
+
 // Quando a barra nao cabe na tela, esconde widgets nesta ordem (o app em foco por ultimo) ate
 // caber. Antes eram larguras fixas de tela (@media), que escondiam o brilho em 1536 px
 // (1920 com escala de 125%) mesmo com espaco sobrando.
@@ -1007,6 +1077,7 @@ bar.addEventListener("pointerdown", (e) => {
   hidePreview(true);
   if (cfg.lock_dock) return; // "Travar a barra"
   if (e.button !== 0 || e.target.closest(".slider")) return; // o slider de brilho tem arrasto proprio
+  if (e.target.closest(".w-del, .edit-done")) return; // "-" do modo de edicao
   const el = itemAt(e.target);
   if (!el) return;
   drag = { el, id: e.pointerId, x: e.clientX, grab: e.clientX - el.getBoundingClientRect().left, active: false };

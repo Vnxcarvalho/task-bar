@@ -2963,6 +2963,10 @@ function openSection(name) {
   reload();
 }
 listen("settings-section", (e) => openSection(e.payload));
+// Widget tirado da barra pelo "-" (modo de edicao): atualiza os interruptores daqui.
+window.addEventListener("storage", (e) => {
+  if (e.key === HIDDEN_KEY) renderWidgets();
+});
 // A janela so e criada ao abrir: a aba pedida fica guardada no backend.
 invoke("take_settings_section")
   .then((s) => openSection(s || "geral"))

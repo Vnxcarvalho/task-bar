@@ -56,6 +56,9 @@ const EN = {
 
   // ----- Menu do clique direito -----
   "Widgets...": "Widgets...",
+  "Concluir": "Done",
+  "Sair da edição dos widgets": "Exit widget editing",
+  "Remover da barra": "Remove from bar",
   "Configurações": "Settings",
   "Gerenciador de Tarefas": "Task Manager",
   "Fechar": "Quit",
