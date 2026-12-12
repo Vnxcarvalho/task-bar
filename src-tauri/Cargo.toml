@@ -1,6 +1,6 @@
 [package]
 name = "taskdock"
-version = "0.3.15"
+version = "0.3.16"
 description = "Dock flutuante para Windows"
 license = "MIT"
 edition = "2021"
