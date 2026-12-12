@@ -1129,23 +1129,8 @@ fn show_toast(title: &str, body: &str, url: &str, tag: &str, reminder: bool) {
     } else {
         String::new()
     };
-    // Logo do PR Agenda dentro do aviso: o icone do cabecalho (IconUri do AUMID) o Windows
-    // guarda em cache e as vezes nao mostra; esta imagem aparece sempre.
-    let logo = DIR
-        .lock()
-        .unwrap()
-        .as_ref()
-        .map(|d| d.join("checklist-pr.png"))
-        .filter(|p| p.exists())
-        .map(|p| {
-            format!(
-                r#"<image placement="appLogoOverride" hint-crop="none" src="file:///{}"/>"#,
-                xml_escape(&p.to_string_lossy().replace('\\', "/"))
-            )
-        })
-        .unwrap_or_default();
     let xml = format!(
-        r#"<toast launch="{u}" activationType="protocol"><visual><binding template="ToastGeneric"><text>{ti}</text><text>{b}</text>{logo}</binding></visual><actions><action content="{open}" activationType="protocol" arguments="{u}"/>{site}</actions><audio src="{sound}"/></toast>"#,
+        r#"<toast launch="{u}" activationType="protocol"><visual><binding template="ToastGeneric"><text>{ti}</text><text>{b}</text></binding></visual><actions><action content="{open}" activationType="protocol" arguments="{u}"/>{site}</actions><audio src="{sound}"/></toast>"#,
         u = xml_escape(url),
         ti = xml_escape(title),
         b = xml_escape(body),
@@ -1183,12 +1168,12 @@ fn register_aumid(dir: &Path) {
     use windows::Win32::System::Registry::{RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ};
     const LOGO: &[u8] = include_bytes!("../icons/pr-agenda.png");
     // O Windows guarda a imagem pelo caminho: a logo nova vai com outro nome para trocar de verdade.
-    let icon = dir.join("checklist-pr.png");
+    let icon = dir.join("checklist-pr-icon.png");
     if std::fs::metadata(&icon).map(|m| m.len() != LOGO.len() as u64).unwrap_or(true) {
         let _ = std::fs::create_dir_all(dir);
         let _ = std::fs::write(&icon, LOGO);
     }
-    for old in ["checklist-icon.png", "pr-agenda.png"] {
+    for old in ["checklist-icon.png", "pr-agenda.png", "checklist-pr.png"] {
         let _ = std::fs::remove_file(dir.join(old)); // nomes de versoes anteriores
     }
     // RegSetKeyValueW cria a chave se ainda nao existir.
